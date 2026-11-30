@@ -206,15 +206,15 @@ func (n *BackendNode) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engin
 }
 
 // SliceAt of the value on the first axis given an index.
-func (n *BackendNode) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
-	return n.SliceArray(expr, index)
+func (n *BackendNode) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return n.SliceArray(expr, index, typ)
 }
 
 // Slice returns a node slicing the array.
 func (n *BackendNode) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
 	return nil, errors.Errorf("not implemented for %T", n)
 }
-func (n *BackendNode) sliceArrayFromConstant(expr ir.Expr, index engine.ConstantElement) (engine.NumericalElement, error) {
+func (n *BackendNode) sliceArrayFromConstant(index engine.ConstantElement, typ ir.Type) (engine.NumericalElement, error) {
 	i, err := elements.IntFromElement(index)
 	if err != nil {
 		return nil, err
@@ -242,10 +242,10 @@ func (n *BackendNode) sliceArrayFromConstant(expr ir.Expr, index engine.Constant
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(n.ao, expr.Type(), sliceNode)
+	return NewBackendNode(n.ao, typ, sliceNode)
 }
 
-func (n *BackendNode) sliceArrayFromNode(expr ir.Expr, index graphNode) (engine.NumericalElement, error) {
+func (n *BackendNode) sliceArrayFromNode(index graphNode, typ ir.Type) (engine.NumericalElement, error) {
 	shape, err := n.EvalShape()
 	if err != nil {
 		return nil, err
@@ -272,16 +272,16 @@ func (n *BackendNode) sliceArrayFromNode(expr ir.Expr, index graphNode) (engine.
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(n.ao, expr.Type(), sliceNode)
+	return NewBackendNode(n.ao, typ, sliceNode)
 }
 
 // SliceArray of the value on the first axis given an index.
-func (n *BackendNode) SliceArray(expr ir.Expr, index engine.NumericalElement) (engine.NumericalElement, error) {
+func (n *BackendNode) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	switch indexT := index.(type) {
 	case engine.ConstantElement:
-		return n.sliceArrayFromConstant(expr, indexT)
+		return n.sliceArrayFromConstant(indexT, typ)
 	case graphNode:
-		return n.sliceArrayFromNode(expr, indexT)
+		return n.sliceArrayFromNode(indexT, typ)
 	default:
 		return nil, errors.Errorf("cannot use %T as an array index: not supported", indexT)
 	}

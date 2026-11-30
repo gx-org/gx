@@ -85,8 +85,8 @@ func (c *core) EvalShape() (shapes.Shape, error) {
 	return EvalShape(c.el.Type())
 }
 
-func (c *core) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
-	return NewIndex(env, expr, c.el, index)
+func (c *core) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return NewIndex(env, expr, c.el, index, typ)
 }
 
 func (c *core) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {

@@ -25,18 +25,18 @@ import (
 
 type arrayIndex struct {
 	core
-	expr ir.Expr
-	x    engine.Element
-	idx  engine.Element
+	x   engine.Element
+	idx engine.Element
+	typ ir.Type
 }
 
-// NewIndex returns a binary operation between two elements.
-func NewIndex(env *engine.Env, expr *ir.IndexExpr, x engine.Element, idx engine.NumericalElement) (_ engine.Element, err error) {
+// NewIndex returns an indexing operation on an element.
+func NewIndex(env *engine.Env, expr *ir.IndexExpr, x engine.Element, idx engine.NumericalElement, typ ir.Type) (_ engine.Element, err error) {
 	idxEl, err := cast.To[engine.Element](idx)
 	el := &arrayIndex{
-		expr: expr,
-		x:    x,
-		idx:  idxEl,
+		x:   x,
+		idx: idxEl,
+		typ: typ,
 	}
 	el.core = core{el: el}
 	return el, err
@@ -44,14 +44,14 @@ func NewIndex(env *engine.Env, expr *ir.IndexExpr, x engine.Element, idx engine.
 
 // Type of the element.
 func (a *arrayIndex) Type() ir.Type {
-	return a.expr.Type()
+	return a.typ
 }
 
 // Expr returns the IR expression represented by the variable.
 func (a *arrayIndex) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
 	x, err := ir.ToSingleExpr(ev, src, a.x)
 	return []ir.Expr{&ir.CastExpr{
-		Typ: a.expr.Type(),
+		Typ: a.typ,
 		X:   x,
 	}}, err
 }

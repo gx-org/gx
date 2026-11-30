@@ -68,8 +68,8 @@ func (a *atomicOps) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.
 	return a.toArraySurrogate(typ)
 }
 
-func (a *atomicOps) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
-	return a.toArraySurrogate(expr.Type())
+func (a *atomicOps) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return a.toArraySurrogate(typ)
 }
 
 func (a *atomicOps) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {

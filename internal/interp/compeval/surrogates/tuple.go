@@ -104,7 +104,7 @@ func (t *tuple) algCmp(other ir.Element) bool {
 	return t.slice.path.Same(otherT.slice.path)
 }
 
-func (*tuple) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
+func (*tuple) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, _ ir.Type) (ir.Element, error) {
 	return nil, fmterr.InternalAt(env.File().FileSet(), expr.Node(), "cannot index a tuple")
 }
 

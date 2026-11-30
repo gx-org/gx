@@ -49,7 +49,7 @@ func (unknown) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.Numer
 	return unknownEl, nil
 }
 
-func (unknown) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
+func (unknown) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
 	return unknownEl, nil
 }
 

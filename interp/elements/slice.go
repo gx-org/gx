@@ -37,7 +37,7 @@ type (
 	// ArraySlicer is a state element with an array that can be sliced.
 	ArraySlicer interface {
 		engine.NumericalElement
-		SliceArray(expr ir.Expr, index engine.NumericalElement) (engine.NumericalElement, error)
+		SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error)
 		Type() ir.Type
 	}
 
@@ -137,7 +137,7 @@ func (n *Slice) lowBound(low engine.NumericalElement) (int, error) {
 }
 
 // SliceAt returns the element at a given position in the slice.
-func (n *Slice) SliceAt(_ *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
+func (n *Slice) SliceAt(_ *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, _ ir.Type) (ir.Element, error) {
 	return SliceVals(expr, index, n.values)
 }
 

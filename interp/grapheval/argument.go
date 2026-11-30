@@ -523,8 +523,8 @@ func (n *arrayArgument) Unflatten(handles hostio.Parser) (hostio.Value, error) {
 }
 
 // SliceAt of the value on the first axis given an index.
-func (n *arrayArgument) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
-	return n.node.SliceAt(env, expr, index)
+func (n *arrayArgument) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return n.node.SliceAt(env, expr, index, typ)
 }
 
 // Slice the argument.
@@ -533,6 +533,6 @@ func (n *arrayArgument) Slice(env *engine.Env, expr *ir.SliceExpr, low, high eng
 }
 
 // SliceArray of the value on the first axis given an index.
-func (n *arrayArgument) SliceArray(expr ir.Expr, index engine.NumericalElement) (engine.NumericalElement, error) {
-	return n.node.SliceArray(expr, index)
+func (n *arrayArgument) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	return n.node.SliceArray(expr, index, typ)
 }

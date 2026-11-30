@@ -126,12 +126,12 @@ func (c *constant) toSlicer(env *engine.Env) (engine.Slicer, error) {
 	return cast.To[engine.Slicer](el)
 }
 
-func (c *constant) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
+func (c *constant) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
 	slicer, err := c.toSlicer(env)
 	if err != nil {
 		return nil, err
 	}
-	return slicer.SliceAt(env, expr, index)
+	return slicer.SliceAt(env, expr, index, typ)
 }
 
 func (c *constant) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
