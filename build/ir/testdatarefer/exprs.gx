@@ -1,0 +1,54 @@
+package exprs
+
+type Pair struct {
+	A int32
+	B int32
+}
+
+func id[T any](x T) T {
+	return x
+}
+
+func swap(a, b int32) (int32, int32) {
+	return b, a
+}
+
+func collect(vals ...int32) []int32 {
+	return vals
+}
+
+func literals() (int32, float32, bool, bool, string, [2]int, []int, Pair, Pair) {
+	return 42, 1.5, true, false, "hi", [2]int{1, 2}, []int{2, 3}, Pair{A: 4}, Pair{}
+}
+
+func ops(m int32, ok bool, s []int32, p Pair) (int32, bool, []int32, []int32, []int32, []int32, int32) {
+	u := -m
+	neg := !ok
+	expr := (u + 1) * 2
+	return expr + p.A + s[0], neg, s[1:], s[:2], s[1:2], s[:], int32(len(s))
+}
+
+func castsAndCalls(x [4]float32, xs []int32) ([2][2]float32, []int32, int32) {
+	reshaped := x.([2][2]float32)
+	fn := func(v int32) int32 {
+		return v + 1
+	}
+	return reshaped, collect(xs...), fn(id[int32](3))
+}
+
+func control(a [3]int32) int32 {
+	var total int32
+	p := Pair{A: 1, B: 2}
+	p.A = 3
+	x, y := swap(p.A, p.B)
+	total += x + y
+	if ok := total > 0; ok {
+		total = total + 1
+	} else {
+		total = 0
+	}
+	for _, v := range a {
+		total = total + v
+	}
+	return total
+}

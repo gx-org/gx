@@ -1,0 +1,21 @@
+package alias
+
+import (
+	mydep "dep"
+	"exprs"
+)
+
+type AliasedStruct struct {
+	A, B mydep.Plain
+	P    exprs.Pair
+}
+
+type AliasedIface interface {
+	int32 | mydep.Plain
+	Eval(x mydep.Plain) mydep.Plain
+}
+
+func UseAliased[U mydep.Num, M int](a mydep.Linear[3], b [M][mydep.N]float32, c []mydep.Plain, rest ...mydep.Plain) (mydep.Plain, mydep.Cfg) {
+	cfg := mydep.Cfg{N: mydep.N}
+	return mydep.F(mydep.Plain(3)), cfg
+}

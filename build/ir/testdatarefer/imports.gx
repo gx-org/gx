@@ -1,0 +1,25 @@
+package imports
+
+import "dep"
+
+var Static dep.Plain
+
+type LocalStruct struct {
+	A, B dep.Plain
+	C    dep.Cfg
+}
+
+type LocalIface interface {
+	int32 | dep.Plain
+	Eval(x dep.Plain) dep.Plain
+	Reset()
+}
+
+func UseNamed[T any, U dep.Num](a dep.Linear[3], b dep.Outer[dep.Linear[3], 5], rest ...dep.Plain) (dep.Plain, dep.Cfg) {
+	cfg := dep.Cfg{N: dep.N}
+	return dep.F(dep.Plain(3)), cfg
+}
+
+func UseArrays[M int, S []int](a [M][dep.N]float32, b [S...][dep.N]float32, c []dep.Plain) []dep.Plain {
+	return c
+}
