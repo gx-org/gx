@@ -46,9 +46,9 @@ func (compArrayOps) Einsum(ctx ir.Evaluator, expr *ir.EinsumExpr, x, y engine.Nu
 }
 
 // BroadcastInDim the data of an array across dimensions.
-func (compArrayOps) BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x engine.NumericalElement, axisLengths []engine.NumericalElement) (engine.NumericalElement, error) {
+func (compArrayOps) BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x engine.NumericalElement, axisLengths []engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	path := storepath.NewUniqueIR(expr)
-	return surrogates.NewArrayFrom(path, expr.Type())
+	return surrogates.NewArrayFrom(path, typ)
 }
 
 // Concat concatenates scalars elements into an array with one axis.

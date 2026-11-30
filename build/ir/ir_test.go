@@ -817,6 +817,7 @@ func TestDefineString(t *testing.T) {
 func TestUnknownAndNamedTypeAssignableTo(t *testing.T) {
 	arr := irhelper.ArrayType(ir.Float32Type(), 2)
 	namedA, namedACopy, namedB := newNamedType("A", ir.Int32Type()), newNamedType("A", ir.Int32Type()), newNamedType("B", ir.Int32Type())
+	namedVec, namedVecCopy := newNamedType("Vec", arr), newNamedType("Vec", arr)
 	for _, tc := range []struct {
 		from, to ir.Type
 		want     bool
@@ -827,6 +828,8 @@ func TestUnknownAndNamedTypeAssignableTo(t *testing.T) {
 		{ir.UnknownType(), namedA, false},
 		{namedA, namedACopy, true},
 		{namedA, namedB, false},
+		{namedVec, namedVecCopy, true},
+		{namedVec, namedB, false},
 	} {
 		t.Run(fmt.Sprintf("%s_to_%s", tc.from.ReferString(nil), tc.to.ReferString(nil)), func(t *testing.T) {
 			got, err := ir.AssignableTo(nil, tc.from, tc.to)

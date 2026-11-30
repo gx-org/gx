@@ -61,15 +61,6 @@ func findConcreteTypeElement(fitp *Interpreter, src ast.Node, tp ir.Type) (*elem
 	return cast.To[*elements.GenericType](ir.BareValue(el))
 }
 
-// findConcreteType returns the concrete type of tp.
-func findConcreteType(fitp *Interpreter, src ast.Node, tp ir.Type) (ir.Type, error) {
-	typeEl, err := findConcreteTypeElement(fitp, src, tp)
-	if err != nil {
-		return nil, err
-	}
-	return typeEl.Value(), nil
-}
-
 func assignTypeParameters(ctx *context.Context, callee ir.Callee, funcFrame *context.Frame, genArgs []ir.Element) {
 	funRef, ok := callee.(*ir.FuncValExpr)
 	if !ok {

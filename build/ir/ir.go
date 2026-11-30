@@ -600,6 +600,9 @@ func (s *NamedType) AssignableTo(tpcmp TypeEval, target Type) (bool, error) {
 
 // AssignableFrom reports whether a given source type is assignable to a named type.
 func (s *NamedType) assignableFrom(tpcmp TypeEval, source Type) (bool, error) {
+	if eq, err := s.Equal(tpcmp, source); eq || err != nil {
+		return eq, err
+	}
 	under := Underlying(s)
 	underIFace, isIFace := under.(*Interface)
 	if isIFace {
@@ -608,7 +611,7 @@ func (s *NamedType) assignableFrom(tpcmp TypeEval, source Type) (bool, error) {
 	if target, ok := under.(assignsFrom); ok {
 		return target.assignableFrom(tpcmp, source)
 	}
-	return s.Equal(tpcmp, source)
+	return false, nil
 }
 
 // ConvertibleTo reports whether a value of the type can be converted to another

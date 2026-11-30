@@ -39,7 +39,7 @@ func newArrayCast(xEl engine.Element, typ ir.Type) engine.Element {
 
 // NewCast applies a cast operator to an element.
 func NewCast(env *engine.Env, expr ir.Expr, xEl engine.Element, target ir.Type) engine.Element {
-	return newArrayCast(xEl, expr.Type())
+	return newArrayCast(xEl, target)
 }
 
 // NewReshape returns a reshape elements.

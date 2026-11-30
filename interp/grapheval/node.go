@@ -25,7 +25,6 @@ import (
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
-	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
@@ -175,18 +174,18 @@ func (n *BackendNode) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) 
 	return NewBackendNode(n.ao, typ, unaryNode)
 }
 
-// Cast an element into a given data type.
+// Cast an element into a given target type.
 func (n *BackendNode) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.NumericalElement, error) {
-	targetKind := target.Kind().DType()
+	targetArray := ir.ToArrayType(target)
+	if targetArray == nil {
+		return nil, fmterr.InternalAt(env.File().FileSet(), expr.Node(), "cannot cast to %s: not an array type", target.ReferString(env.File()))
+	}
+	targetKind := targetArray.DataType().Kind().DType()
 	casted, err := n.ao.Graph().ConvertDType(n.node, targetKind)
 	if err != nil {
 		return nil, err
 	}
-	typ, err := concrete.Concrete(env.ExprEval(), expr.Type())
-	if err != nil {
-		return nil, fmterr.Error(env.File().FileSet(), expr.Node(), err)
-	}
-	return NewBackendNode(n.ao, typ, casted)
+	return NewBackendNode(n.ao, target, casted)
 }
 
 // Reshape an element into a given shape.

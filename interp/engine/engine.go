@@ -33,7 +33,7 @@ type (
 		Einsum(ctx ir.Evaluator, expr *ir.EinsumExpr, x, y NumericalElement, typ ir.Type) (NumericalElement, error)
 
 		// BroadcastInDim the data of an array across dimensions.
-		BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x NumericalElement, axisLengths []NumericalElement) (NumericalElement, error)
+		BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x NumericalElement, axisLengths []NumericalElement, typ ir.Type) (NumericalElement, error)
 
 		// Concat concatenates scalars elements into an array with one axis.
 		Concat(ctx ir.Evaluator, expr ir.Expr, xs []NumericalElement, typ ir.Type) (NumericalElement, error)

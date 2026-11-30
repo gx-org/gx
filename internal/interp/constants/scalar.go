@@ -130,7 +130,7 @@ func (n *scalar) EvalBinary(env *engine.Env, expr *ir.BinaryExpr, y engine.Const
 
 // EvalCast greedily casts an expression.
 func (n *scalar) EvalCast(env *engine.Env, expr ir.Expr, tp ir.Type) (engine.Constant, error) {
-	return NewScalar(expr.Type(), n.nb), nil
+	return NewScalar(tp, n.nb), nil
 }
 
 // AxisLengths returns the lengths of the axes of the constant.
