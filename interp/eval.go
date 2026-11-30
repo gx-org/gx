@@ -512,13 +512,17 @@ func evalBinaryExpression(fitp *Interpreter, expr *ir.BinaryExpr) (ir.Element, e
 }
 
 func evalCompositeLiteral(fitp *Interpreter, expr *ir.StructLitExpr) (ir.Element, error) {
-	if typeParam, ok := expr.Typ.(*ir.GenericTypeParam); ok {
-		return evalTypeParamZero(fitp, expr, typeParam)
+	cType, err := concretizeType(fitp, expr, expr.Typ)
+	if err != nil {
+		return nil, err
 	}
-	if structType, ok := ir.Underlying(expr.Typ).(*ir.StructType); ok {
-		return evalCompositeStructLiteral(fitp, expr, structType)
+	if _, ok := expr.Typ.(*ir.GenericTypeParam); ok {
+		return evalTypeParamZero(fitp, expr, cType)
 	}
-	return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "composite literal of type %s:%T not supported", expr.Typ.ReferString(fitp.File()), expr.Typ)
+	if structType, ok := ir.Underlying(cType).(*ir.StructType); ok {
+		return evalCompositeStructLiteral(fitp, expr, cType, structType)
+	}
+	return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "composite literal of type %s:%T not supported", cType.ReferString(fitp.File()), cType)
 }
 
 // evalTypeParamZero evaluates the zero value of a generic type parameter.
@@ -526,11 +530,7 @@ func evalCompositeLiteral(fitp *Interpreter, expr *ir.StructLitExpr) (ir.Element
 // body of a generic function called with type arguments), the zero value of
 // the concrete type is returned. Otherwise, a zero element is returned until
 // the concrete type is known.
-func evalTypeParamZero(fitp *Interpreter, expr *ir.StructLitExpr, typeParam *ir.GenericTypeParam) (ir.Element, error) {
-	cType, err := concretizeType(fitp, expr, typeParam)
-	if err != nil {
-		return nil, err
-	}
+func evalTypeParamZero(fitp *Interpreter, expr *ir.StructLitExpr, cType ir.Type) (ir.Element, error) {
 	if _, isParam := cType.(*ir.GenericTypeParam); isParam {
 		return elements.NewZero(cType)
 	}
@@ -545,18 +545,25 @@ func evalTypeParamZero(fitp *Interpreter, expr *ir.StructLitExpr, typeParam *ir.
 	return evalExpr(fitp, zero)
 }
 
-func evalCompositeStructLiteral(fitp *Interpreter, expr *ir.StructLitExpr, structType *ir.StructType) (ir.Element, error) {
+func evalCompositeStructLiteral(fitp *Interpreter, expr *ir.StructLitExpr, cType ir.Type, structType *ir.StructType) (ir.Element, error) {
 	fields := make(map[string]ir.Element, structType.NumFields())
 	for _, fieldLit := range expr.Elts {
 		valX := fieldLit.X
 		if valX == nil {
 			// No expression for the field:
-			// build a zero expression, then evaluate it.
-			zeroer, err := cast.To[ir.Zeroer](fieldLit.Type())
+			// build a zero expression from the concrete field type, then evaluate it.
+			fieldType, err := concretizeType(fitp, fieldLit, fieldLit.Type())
+			if err != nil {
+				return nil, err
+			}
+			zeroer, err := cast.To[ir.Zeroer](fieldType)
 			if err != nil {
 				return nil, err
 			}
 			valX = zeroer.Zero()
+			if valX == nil {
+				return nil, fmterr.Errorf(fitp.File().FileSet(), fieldLit.Node(), "type %s has no zero value", fieldType.ReferString(fitp.File()))
+			}
 		}
 		node, err := evalExpr(fitp, valX)
 		if err != nil {
@@ -568,13 +575,9 @@ func evalCompositeStructLiteral(fitp *Interpreter, expr *ir.StructLitExpr, struc
 	if err != nil {
 		return nil, err
 	}
-	nType, ok := expr.Typ.(*ir.NamedType)
+	nType, ok := cType.(*ir.NamedType)
 	if !ok {
 		return strct, nil
-	}
-	nType, err = concrete.NamedType(fitp.env.For(compEvalNature).ExprEval(), nType)
-	if err != nil {
-		return nil, err
 	}
 	return elements.NewNamedType(nType, strct), nil
 }
