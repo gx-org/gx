@@ -31,7 +31,7 @@ type (
 		// Note that the receiver can be either the left or right argument.
 		BinaryOp(env *Env, expr *ir.BinaryExpr, y NumericalElement, typ ir.Type) (NumericalElement, error)
 
-		// Cast an element into a given data type.
+		// Cast an element into a given target type.
 		Cast(env *Env, expr ir.Expr, target ir.Type) (NumericalElement, error)
 
 		// Reshape an element.

@@ -357,7 +357,13 @@ func evalCastToScalarExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.Nume
 		return nil, fmterr.Error(fitp.File().FileSet(), expr.Node(), err)
 	}
 	if len(xShape.Dimensions) > 0 {
-		return x.Reshape(fitp.env, expr, nil, targetType)
+		if xShape.DType == targetType.DataType().Kind().DType() {
+			return x.Reshape(fitp.env, expr, nil, targetType)
+		}
+		x, err = x.Reshape(fitp.env, expr, nil, ir.TypeFromKind(irkind.Kind(xShape.DType)))
+		if err != nil {
+			return nil, err
+		}
 	}
 	return x.Cast(fitp.env, expr, targetType)
 }
@@ -395,7 +401,7 @@ func evalArrayAxes(fitp *Interpreter, src ir.Node, typ ir.ArrayType) ([]engine.N
 	return axes, nil
 }
 
-func evalCastAtomToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.NumericalElement, axes []engine.NumericalElement) (ir.Element, error) {
+func evalCastAtomToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.NumericalElement, axes []engine.NumericalElement, targetType ir.ArrayType) (ir.Element, error) {
 	arrayOps := fitp.engine()
 	shapeOfOnes := make([]engine.NumericalElement, len(axes))
 	for i := range axes {
@@ -405,30 +411,29 @@ func evalCastAtomToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.N
 			return nil, err
 		}
 	}
-	reshaped, err := x.Reshape(fitp.env, expr, shapeOfOnes, expr.Type())
+	reshaped, err := x.Reshape(fitp.env, expr, shapeOfOnes, targetType)
 	if err != nil {
 		return nil, err
 	}
-	return arrayOps.BroadcastInDim(fitp, expr, reshaped, axes)
+	return arrayOps.BroadcastInDim(fitp, expr, reshaped, axes, targetType)
 }
 
 func evalCastToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.NumericalElement, targetType ir.ArrayType) (ir.Element, error) {
-	origType := expr.Orig().Type()
-	origRank, xDType := ir.Shape(origType)
-	targetDType, err := findConcreteType(fitp, expr.Node(), targetType.DataType())
+	origType, err := concretizeType(fitp, expr.Orig(), expr.Orig().Type())
 	if err != nil {
 		return nil, err
 	}
-	targetArrayType := ir.NewArrayType(expr.Expr(), targetDType, targetType.Rank())
-	expr = &ir.CastExpr{
-		Src: expr.Expr(),
-		Typ: targetArrayType,
-		X:   expr.Orig(),
+	origRank, xDType := ir.Shape(origType)
+	if origRank == nil {
+		return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast %T to %s", origType, reflect.TypeFor[ir.ArrayType]().Name())
 	}
-	targetDTypeKind := targetDType.Kind()
-	if xDType.Kind() != targetDTypeKind {
-		var err error
-		x, err = x.Cast(fitp.env, expr, targetDType)
+	targetDType := targetType.DataType()
+	if xDType.Kind() != targetDType.Kind() {
+		castType := targetDType
+		if !origRank.IsAtomic() {
+			castType = ir.NewArrayType(expr.Expr(), targetDType, origRank)
+		}
+		x, err = x.Cast(fitp.env, expr, castType)
 		if err != nil {
 			return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast expression %q to %s: %v", expr.SourceString(fitp.File()), targetDType, err)
 		}
@@ -438,32 +443,18 @@ func evalCastToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.Numer
 		return nil, err
 	}
 	if origRank.IsAtomic() {
-		return evalCastAtomToArrayExpr(fitp, expr, x, axes)
+		return evalCastAtomToArrayExpr(fitp, expr, x, axes, targetType)
 	}
-	reshape, err := x.Reshape(fitp.env, expr, axes, expr.Type())
+	reshape, err := x.Reshape(fitp.env, expr, axes, targetType)
 	if err != nil {
 		return nil, fmterr.Error(fitp.File().FileSet(), expr.Node(), err)
 	}
-	sourceType, ok := origType.(ir.ArrayType)
-	if !ok {
-		return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast %T to %s", origType, reflect.TypeFor[ir.ArrayType]().Name())
-	}
-	if sourceType.DataType().Kind() == targetDTypeKind {
-		return reshape, nil
-	}
-	return reshape.Cast(fitp.env, expr, targetDType)
+	return reshape, nil
 }
 
 func evalCastExprTo(fitp *Interpreter, expr ir.TypeCastExpr, target ir.Type, x ir.Element) (ir.Element, error) {
-	switch targetT := target.(type) {
-	case *ir.NamedType:
+	if targetT, ok := target.(*ir.NamedType); ok {
 		return elements.NewNamedType(targetT, x), nil
-	case *ir.GenericTypeParam:
-		var err error
-		target, err = findConcreteType(fitp, expr.Node(), targetT)
-		if err != nil {
-			return nil, err
-		}
 	}
 	arrayType, ok := target.(ir.ArrayType)
 	if !ok {
@@ -485,7 +476,11 @@ func evalCastExpr(fitp *Interpreter, expr ir.TypeCastExpr) (ir.Element, error) {
 	if err != nil {
 		return nil, err
 	}
-	return evalCastExprTo(fitp, expr, expr.Type(), x)
+	target, err := concretizeType(fitp, expr, expr.Type())
+	if err != nil {
+		return nil, err
+	}
+	return evalCastExprTo(fitp, expr, target, x)
 }
 
 func evalUnaryExpression(fitp *Interpreter, expr *ir.UnaryExpr) (ir.Element, error) {

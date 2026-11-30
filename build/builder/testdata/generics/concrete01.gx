@@ -115,3 +115,31 @@ func TestLocalAxisArrayLiteral() ([3]float32, [2]float32) {
 	// 0: [3]float32{0, 0, 0}
 	// 1: [2]float32{1, 2}
 }
+
+func castValues[Src, Dst dtype.Floats, M, N int](s Src, a1 [1]Src, flat [M * N]Src) (Dst, Dst, [N]Dst, [M][N]Dst, Dst) {
+	c := genericLiteral[Src]()
+	return Dst(s), Dst(c), [N]Dst(s), [M][N]Dst(flat), Dst(a1)
+}
+
+func castEmptySlice[S []int, N int, Src, Dst dtype.Floats](a1 [1]Src, x [S...]Src) ([S...]Dst, [S...]Dst, [N]Dst) {
+	return a1.([S...]Dst), [S...]Dst(x), x.([N]Dst)
+}
+
+func TestGenericCasts() (float64, float64, [2]float64, [2][2]float64, float64, float64, float64, [2]float64) {
+	s := scalarFromArray([1]float32{3.5})
+	a, b, c, d, e := castValues[float32, float64, 2, 2](s, [1]float32{4.5}, [4]float32{1, 2, 3, 4})
+	f, g, h := castEmptySlice[[]int{}, 2, float32, float64]([1]float32{5.5}, s)
+	return a, b, c, d, e, f, g, h
+	// Want:
+	// 0: float64(3.5)
+	// 1: float64(2.5)
+	// 2: [2]float64{3.5, 3.5}
+	// 3: [2][2]float64{
+	// 	{1, 2},
+	// 	{3, 4},
+	// }
+	// 4: float64(4.5)
+	// 5: float64(5.5)
+	// 6: float64(3.5)
+	// 7: [2]float64{3.5, 3.5}
+}

@@ -88,7 +88,7 @@ func elementsToInt(els []engine.NumericalElement) ([]int, error) {
 }
 
 // BroadcastInDim the data of an array across dimensions.
-func (ao *Ops) BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x engine.NumericalElement, axisLengths []engine.NumericalElement) (engine.NumericalElement, error) {
+func (ao *Ops) BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x engine.NumericalElement, axisLengths []engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	axes, err := elementsToInt(axisLengths)
 	if err != nil {
 		return nil, err
@@ -112,7 +112,7 @@ func (ao *Ops) BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x engine.Numerical
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(ao, expr.Type(), reshaped)
+	return NewBackendNode(ao, typ, reshaped)
 }
 
 // Concat concatenates elements into a 1D array.
