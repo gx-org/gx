@@ -1,0 +1,105 @@
+package dep
+
+const N = 4
+
+const Scale float32 = 1.5
+
+var Dim int
+
+type Plain int32
+
+type Empty struct{}
+
+type Cfg struct {
+	A, B Plain
+	N    int
+}
+
+type Num interface {
+	int32 | int64 | float32
+}
+
+type Blank interface{}
+
+type Single interface {
+	int32
+}
+
+type Evaler interface {
+	int32 | Plain
+	Eval(x Plain) Plain
+	Reset()
+}
+
+type Linear[Size int] struct {
+	W [Size]float32
+}
+
+type Tensor[Shape []int] struct {
+	Data [Shape...]float32
+}
+
+type Matrix[Rows, Cols int] struct {
+	Data [Rows][Cols]float32
+}
+
+type Box[T any] struct {
+	Val T
+}
+
+type Outer[T any, N int] struct {
+	Item T
+	Data [N]float32
+}
+
+type Callback func(x Plain) Plain
+
+func Noop() {
+}
+
+func F(x Plain) Plain {
+	return x
+}
+
+func NamedResult(x Plain) (out Plain) {
+	return x
+}
+
+func MultiResult(a, b Plain) (Plain, int) {
+	return a, N
+}
+
+func Variadic(vals ...int32) []int32
+
+func GenericFree[T any, U Num, N int](x [N]U, y T) ([N]U, T) {
+	return x, y
+}
+
+func UseNamedGenerics[T any, Size, M int](a Linear[3], b Linear[Size], c Linear[M+1], d Tensor[[]int{2, 3}], e Matrix[2, 4], f Box[float64], g Box[T], h Outer[Linear[3], 5]) Box[T] {
+	return g
+}
+
+func UseArrays[M int, S []int](arr [M][N]Plain, grp [S...][N]float32, dyn [M + 1]float32, sl [][2]Plain, grid [][]int32, cb func(x Plain) Plain) Plain {
+	return cb(arr[0][0])
+}
+
+func (c Cfg) Value() int {
+	return c.N
+}
+
+func (m Linear[N]) Apply(x [N]Plain) Plain {
+	return x[0]
+}
+
+func (m Linear[N]) Project[T Num, M int](x [M]T) T {
+	return x[0]
+}
+
+func (m Linear[N]) Combine[T, U Num, M int](x [M]T, y U) T {
+	return x[0]
+}
+
+func CallMethods(c Cfg, m Linear[3], xs [3]Plain, ys [2]int32) (int, Plain, int32) {
+	Noop()
+	return c.Value(), m.Apply(xs), m.Project[int32](ys)
+}
