@@ -165,3 +165,34 @@ func TestGenericStructZeroFields() (Box[2, float32], Box[2, float32]) {
 	// 	opt: float32(0),
 	// }
 }
+
+func makeGenericSlices[N int, T dtype.Floats](s T, a [N]T) ([]T, []T, [][N]T, [][N]T, []Box[N, T], [][]T) {
+	return []T{s, s + 1}, []T{}, [][N]T{a, a + 1}, [][N]T{}, []Box[N, T]{Box[N, T]{val: a}, Box[N, T]{}}, [][]T{{s}, {s + 1}}
+}
+
+func TestGenericSliceLiteral() ([]float32, []float32, [][2]float32, [][2]float32, []Box[2, float32], [][]float32) {
+	s := scalarFromArray([1]float32{1})
+	return makeGenericSlices(s, [2]float32{1, 2})
+	// Want:
+	// 0: []float32{1, 2}
+	// 1: []float32{}
+	// 2: [][2]float32{
+	// 	{1, 2},
+	// 	{2, 3},
+	// }
+	// 3: [][2]float32{}
+	// 4: []Box[2, float32]{
+	// 	Box[2, float32]{
+	// 		val: [2]float32{1, 2},
+	// 		opt: float32(0),
+	// 	},
+	// 	Box[2, float32]{
+	// 		val: [2]float32{0, 0},
+	// 		opt: float32(0),
+	// 	},
+	// }
+	// 5: [][]float32{
+	// 	{1},
+	// 	{2},
+	// }
+}

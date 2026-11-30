@@ -608,6 +608,10 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 }
 
 func evalSliceLiteral(fitp *Interpreter, expr *ir.SliceLitExpr) (ir.Element, error) {
+	cType, err := concretizeType(fitp, expr, expr.Type())
+	if err != nil {
+		return nil, err
+	}
 	els := make([]ir.Element, len(expr.Elts))
 	for i, expr := range expr.Elts {
 		elt, err := evalExpr(fitp, expr)
@@ -616,7 +620,7 @@ func evalSliceLiteral(fitp *Interpreter, expr *ir.SliceLitExpr) (ir.Element, err
 		}
 		els[i] = elt
 	}
-	return elements.NewSlice(expr.Type(), els)
+	return elements.NewSlice(cType, els)
 }
 
 // evalExpr evaluates an expression within the Context.
