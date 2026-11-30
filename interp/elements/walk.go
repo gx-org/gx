@@ -82,9 +82,33 @@ func Walk(cb func(ir.Element) error, el ir.Element) error {
 	return roWalker{cb: cb}.process(el)
 }
 
+// Factory creates composite elements when transforming an element tree.
+type Factory interface {
+	NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error)
+	NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error)
+	NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error)
+}
+
+type defaultFactory struct{}
+
+var _ Factory = defaultFactory{}
+
+func (defaultFactory) NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error) {
+	return NewNamedType(typ, under), nil
+}
+
+func (defaultFactory) NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error) {
+	return NewStruct(typ, fields)
+}
+
+func (defaultFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error) {
+	return NewSlice(typ, values)
+}
+
 // trWalker transforms the leaves of the elements it walks through.
 type trWalker struct {
-	cb func(ir.Element) (ir.Element, error)
+	factory Factory
+	cb      func(ir.Element) (ir.Element, error)
 }
 
 func (w trWalker) process(el ir.Element) (ir.Element, error) {
@@ -104,7 +128,7 @@ func (w trWalker) NamedType(n *NamedType) (ir.Element, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NewNamedType(n.typ, under), nil
+	return w.factory.NewNamedType(n.typ, under)
 }
 
 // Struct returns a new structure with the transformed field values.
@@ -117,7 +141,7 @@ func (w trWalker) Struct(s *Struct) (ir.Element, error) {
 		}
 		fields[name] = val
 	}
-	return NewStruct(s.typ, fields)
+	return w.factory.NewStruct(s.typ, fields)
 }
 
 // Slice returns a new slice with the transformed elements.
@@ -129,10 +153,16 @@ func (w trWalker) Slice(s *Slice) (ir.Element, error) {
 			return nil, err
 		}
 	}
-	return NewSlice(s.typ, values)
+	return w.factory.NewSlice(s.typ, values)
 }
 
-// Transform recursively transform an element into another.
+// TransformWith recursively transforms an element using factory to create
+// NamedType, Struct, and Slice elements and cb to transform leaves.
+func TransformWith(factory Factory, cb func(ir.Element) (ir.Element, error), el ir.Element) (ir.Element, error) {
+	return trWalker{factory: factory, cb: cb}.process(el)
+}
+
+// Transform recursively transforms an element into another.
 func Transform(cb func(ir.Element) (ir.Element, error), el ir.Element) (ir.Element, error) {
-	return trWalker{cb: cb}.process(el)
+	return TransformWith(defaultFactory{}, cb, el)
 }
