@@ -72,11 +72,6 @@ func (n *String) ToHost() (hostio.Value, error) {
 	return n, nil
 }
 
-// Finalize is a no-op for string values.
-func (n *String) Finalize() error {
-	return nil
-}
-
 // Copy returns the receiver.
 func (n *String) Copy() engine.Copier {
 	return n

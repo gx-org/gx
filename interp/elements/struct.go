@@ -128,24 +128,6 @@ func (n *Struct) ToHost() (hostio.Value, error) {
 	return NewStructFromElements(n.typ, hostio.ToElements(hostVals))
 }
 
-// Finalize releases the resources allocated for the field values of the structure.
-// Fields without a value are skipped.
-func (n *Struct) Finalize() error {
-	for _, el := range n.orderedFieldValues() {
-		if el == nil {
-			continue
-		}
-		val, err := cast.To[hostio.Value](el)
-		if err != nil {
-			return err
-		}
-		if err := val.Finalize(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // Select returns the value of a field of a structure given its index.
 func (n *Struct) Select(env *engine.Env, expr *ir.SelectorExpr) (ir.Element, error) {
 	name := expr.Stor.NameDef().Name

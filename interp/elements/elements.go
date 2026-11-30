@@ -144,15 +144,21 @@ func ToNumericalElement(el ir.Element) (engine.NumericalElement, error) {
 	return coreiface.Cast[engine.NumericalElement](el)
 }
 
-// Finalize the element.
+// Finalize the elements.
 // Named types, structures, and slices are walked to finalize their content.
 // Other elements are finalized if they implement Finalizer.
-func Finalize(el ir.Element) error {
-	return Walk(func(el ir.Element) error {
-		f, ok := el.(coreiface.Finalizer)
-		if !ok {
-			return nil
+func Finalize[T ir.Element](els ...T) error {
+	for _, el := range els {
+		err := Walk(func(el ir.Element) error {
+			f, ok := el.(coreiface.Finalizer)
+			if !ok {
+				return nil
+			}
+			return f.Finalize()
+		}, el)
+		if err != nil {
+			return err
 		}
-		return f.Finalize()
-	}, el)
+	}
+	return nil
 }

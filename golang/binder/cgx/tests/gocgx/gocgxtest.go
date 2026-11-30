@@ -31,6 +31,7 @@ import (
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/cgx/handle"
 	cgxtesting "github.com/gx-org/gx/golang/binder/cgx/testing"
+	"github.com/gx-org/gx/interp/elements"
 
 	// Required for the C headers.
 	_ "github.com/gx-org/gx/golang/binder/cgx"
@@ -156,7 +157,7 @@ func TestValueHostBufferToHostError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Unwrap() unexpected error: %v", err)
 	}
-	if err := valGo.Finalize(); err != nil {
+	if err := elements.Finalize(valGo); err != nil {
 		t.Fatalf("Finalize() unexpected error: %v", err)
 	}
 

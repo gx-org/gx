@@ -28,6 +28,7 @@ import (
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/fmt/fmtarray"
+	"github.com/gx-org/gx/internal/interp/coreiface"
 	"github.com/gx-org/gx/internal/togo"
 )
 
@@ -77,7 +78,10 @@ type DeviceArray struct {
 	handle compute.Buffer
 }
 
-var _ Array = (*DeviceArray)(nil)
+var (
+	_ Array               = (*DeviceArray)(nil)
+	_ coreiface.Finalizer = (*DeviceArray)(nil)
+)
 
 // NewDeviceArray returns a new array managed by GX.
 func NewDeviceArray(typ ir.Type, handle compute.Buffer) (*DeviceArray, error) {
@@ -299,11 +303,6 @@ func (a *HostArray) Bytes() []byte {
 // ToHost returns receiver.
 func (a *HostArray) ToHost() (Value, error) {
 	return a, nil
-}
-
-// Finalize is a no-op for arrays on the host.
-func (a *HostArray) Finalize() error {
-	return nil
 }
 
 // ToHostArray returns the receiver.

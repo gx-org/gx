@@ -30,6 +30,7 @@ import (
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/cfunc"
 	"github.com/gx-org/gx/internal/tracer/processor"
+	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp"
 	"github.com/gx-org/gx/interp/materialise"
@@ -156,6 +157,6 @@ func TraceAndRun(dev *api.Device, fn *ir.FuncDecl, recv hostio.Value, args []hos
 	if err != nil {
 		return nil, err
 	}
-	defer hostio.Finalize(outs...)
+	defer elements.Finalize(outs...)
 	return hostio.ToHost(outs)
 }

@@ -143,15 +143,6 @@ func (n *NamedType) ToHost() (hostio.Value, error) {
 	return NewNamedType(n.typ, hostVal), nil
 }
 
-// Finalize releases the resources allocated for the underlying value.
-func (n *NamedType) Finalize() error {
-	val, err := cast.To[hostio.Value](n.under)
-	if err != nil {
-		return err
-	}
-	return val.Finalize()
-}
-
 // Type of the element.
 func (n *NamedType) Type() ir.Type {
 	return n.typ
