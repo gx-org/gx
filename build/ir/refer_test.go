@@ -411,6 +411,16 @@ func TestFieldStructAndVarArgsRefer(t *testing.T) {
 		t.Errorf("anon FieldGroup.Refer(otherFile) formatted as %q, want %q", got, "func() ir_test.Plain")
 	}
 
+	unnamedGroup := &ir.FieldGroup{Type: ir.TypeExpr(nil, plain)}
+	unnamedGroup.Fields = []*ir.Field{{Group: unnamedGroup}}
+	unnamedField := unnamedGroup.Refer(otherFile)
+	if unnamedField.Names != nil {
+		t.Errorf("unnamed FieldGroup.Refer(otherFile).Names = %v, want nil", unnamedField.Names)
+	}
+	if got := gxfmt.Format(&ast.FuncType{Params: &ast.FieldList{}, Results: &ast.FieldList{List: []*ast.Field{unnamedField}}}); got != "func() ir_test.Plain" {
+		t.Errorf("unnamed FieldGroup.Refer(otherFile) formatted as %q, want %q", got, "func() ir_test.Plain")
+	}
+
 	namedFields := irhelper.Fields("a", "b", plain, "c", ir.IntType())
 	if got := gxfmt.Format(&ast.FuncType{Params: namedFields.Refer(aliasFile)}); got != "func(a, b myir.Plain, c int)" {
 		t.Errorf("FieldList.Refer(aliasFile) formatted as %q, want %q", got, "func(a, b myir.Plain, c int)")
@@ -489,6 +499,8 @@ func TestInterfaceRefer(t *testing.T) {
 		{"TypeUnionCrossPackage", unionTypes, otherFile, "interface {\n\tint32 | int64 | ir_test.Plain\n}", "*ast.InterfaceType"},
 		{"TypeUnionCrossPackageAlias", unionTypes, aliasFile, "interface {\n\tint32 | int64 | myir.Plain\n}", "*ast.InterfaceType"},
 		{"MethodsSamePackage", methodsOnly, testFile, "interface {\n\tEval(x Plain) Plain\n\tReset()\n}", "*ast.InterfaceType"},
+		{"MethodsCrossPackage", methodsOnly, otherFile, "interface {\n\tEval(x ir_test.Plain) ir_test.Plain\n\tReset()\n}", "*ast.InterfaceType"},
+		{"MethodsCrossPackageAlias", methodsOnly, aliasFile, "interface {\n\tEval(x myir.Plain) myir.Plain\n\tReset()\n}", "*ast.InterfaceType"},
 		{"TypesAndMethodsCrossPackage", combined, otherFile, "interface {\n\tint32 | ir_test.Plain\n\tReset()\n}", "*ast.InterfaceType"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -498,6 +510,252 @@ func TestInterfaceRefer(t *testing.T) {
 			}
 			if gotStr := gxfmt.Format(got); gotStr != tc.want {
 				t.Errorf("gxfmt.Format(Interface.Refer(%v)) = %q, want %q", tc.file, gotStr, tc.want)
+			}
+		})
+	}
+}
+
+type testSpecialiser struct {
+	ir.Specialiser
+	target          ir.GenericType
+	typeParamFields []*ir.Field
+	defined         []ir.GenericValue
+}
+
+func newTestSpecialiser(target ir.GenericType, defined []ir.GenericValue) *testSpecialiser {
+	return &testSpecialiser{
+		target:          target,
+		typeParamFields: target.Origin().Generics().Fields.Fields(),
+		defined:         defined,
+	}
+}
+
+func (s *testSpecialiser) Target() ir.GenericType { return s.target }
+func (s *testSpecialiser) Fetcher() ir.Fetcher    { return nil }
+func (s *testSpecialiser) IsDefined(pos int) bool {
+	return pos < len(s.defined) && s.defined[pos] != nil
+}
+func (s *testSpecialiser) Values() []ir.GenericValue {
+	return s.defined
+}
+
+func (s *testSpecialiser) valueOf(param ir.GenericParam) ir.GenericValue {
+	field := param.OrigField()
+	if field.Pos >= len(s.typeParamFields) || field != s.typeParamFields[field.Pos] {
+		return nil
+	}
+	return s.defined[field.Pos]
+}
+
+func (s *testSpecialiser) NonTypeFor(param ir.GenericParam) *ir.NonTypeGenericValue {
+	value, _ := s.valueOf(param).(*ir.NonTypeGenericValue)
+	return value
+}
+
+func (s *testSpecialiser) TypeFor(param ir.GenericParam) *ir.TypeGenericValue {
+	value, _ := s.valueOf(param).(*ir.TypeGenericValue)
+	return value
+}
+
+func assignFieldPositions(fieldList *ir.FieldList) *ir.FieldList {
+	for i, field := range fieldList.Fields() {
+		field.Pos = i
+	}
+	return fieldList
+}
+
+func TestFuncTypeRefer(t *testing.T) {
+	otherFile, aliasFile := referTestFiles()
+	plain := newNamedType("Plain", ir.Int32Type())
+	constraint := newNamedType("Num", ir.NewInterface(&ast.InterfaceType{}, []ir.Type{ir.Int32Type(), ir.Float32Type()}, nil))
+
+	staleSource := &ast.FuncType{
+		Params:  &ast.FieldList{List: []*ast.Field{{Names: []*ast.Ident{{Name: "stale"}}, Type: &ast.Ident{Name: "Stale"}}}},
+		Results: &ast.FieldList{List: []*ast.Field{{Type: &ast.Ident{Name: "Stale"}}}},
+	}
+	emptyNil := &ir.FuncType{}
+	emptyLists := &ir.FuncType{
+		BaseType:  ir.BaseType[*ast.FuncType]{Src: staleSource},
+		GenParams: ir.GenericParams{Fields: &ir.FieldList{}},
+		Params:    &ir.FieldList{},
+		Results:   &ir.FieldList{},
+	}
+	unnamedParamGroup := &ir.FieldGroup{Type: ir.TypeExpr(nil, ir.AnyType())}
+	unnamedParamGroup.Fields = []*ir.Field{{Group: unnamedParamGroup}}
+	unnamedResultGroup := &ir.FieldGroup{Type: ir.TypeExpr(nil, plain)}
+	unnamedResultGroup.Fields = []*ir.Field{{Group: unnamedResultGroup}}
+	unnamedBuiltinStyle := &ir.FuncType{
+		Params:  &ir.FieldList{List: []*ir.FieldGroup{unnamedParamGroup}},
+		Results: &ir.FieldList{List: []*ir.FieldGroup{unnamedResultGroup}},
+	}
+	singleAnonymousResult := &ir.FuncType{
+		BaseType: ir.BaseType[*ast.FuncType]{Src: staleSource},
+		Params:   irhelper.Fields("x", plain),
+		Results:  irhelper.Fields(plain),
+	}
+	singleNamedResult := &ir.FuncType{
+		BaseType: ir.BaseType[*ast.FuncType]{Src: staleSource},
+		Params:   irhelper.Fields("x", plain),
+		Results:  irhelper.Fields("out", plain),
+	}
+	multipleResults := &ir.FuncType{
+		BaseType: ir.BaseType[*ast.FuncType]{Src: staleSource},
+		Params:   irhelper.Fields("a", "b", plain),
+		Results:  irhelper.Fields(plain, ir.IntType()),
+	}
+	varArgsPlain := &ir.VarArgsType{
+		Src: &ast.Ellipsis{Ellipsis: 1, Elt: &ast.Ident{Name: "Stale"}},
+		Typ: &ir.SliceType{DType: ir.TypeExpr(nil, plain), Rank: 1},
+	}
+	withVarArgs := &ir.FuncType{
+		BaseType: ir.BaseType[*ast.FuncType]{Src: staleSource},
+		Params:   irhelper.Fields("x", ir.IntType(), "rest", varArgsPlain),
+		VarArgs:  varArgsPlain,
+	}
+
+	genericFields := assignFieldPositions(irhelper.Fields("T", ir.AnyType(), "U", constraint, "N", ir.IntType()))
+	typeParamT := ir.NewGenericTypeParam(genericFields.Fields()[0])
+	axisParamN := ir.NewGenericNonTypeParam(genericFields.Fields()[2])
+	arrayNT := ir.NewArrayType(nil, typeParamT, &ir.Rank{Ax: []ir.AxisLengths{&ir.AxisExpr{X: ir.NewIdent(axisParamN)}}})
+	genericFree := &ir.FuncType{
+		BaseType:  ir.BaseType[*ast.FuncType]{Src: staleSource},
+		GenParams: ir.GenericParams{Fields: genericFields},
+		Params:    irhelper.Fields("x", arrayNT),
+		Results:   irhelper.Fields(arrayNT),
+	}
+
+	receiverFields := assignFieldPositions(irhelper.Fields("N", ir.IntType()))
+	receiverN := ir.NewGenericNonTypeParam(receiverFields.Fields()[0])
+	linear := newGenericNamedType("Linear", receiverFields)
+	methodNoOwnTypeParams := &ir.FuncType{
+		BaseType:  ir.BaseType[*ast.FuncType]{Src: staleSource},
+		GenParams: ir.GenericParams{Fields: receiverFields},
+		Receiver:  irhelper.Fields("m", linear),
+		Params:    irhelper.Fields("x", ir.NewArrayType(nil, plain, &ir.Rank{Ax: []ir.AxisLengths{&ir.AxisExpr{X: ir.NewIdent(receiverN)}}})),
+		Results:   irhelper.Fields(plain),
+	}
+
+	methodAllTypeParams := assignFieldPositions(irhelper.Fields("N", ir.IntType(), "T", constraint, "M", ir.IntType()))
+	methodN := ir.NewGenericNonTypeParam(methodAllTypeParams.Fields()[0])
+	methodT := ir.NewGenericTypeParam(methodAllTypeParams.Fields()[1])
+	methodM := ir.NewGenericNonTypeParam(methodAllTypeParams.Fields()[2])
+	methodSourceWithOwn := &ast.FuncType{
+		TypeParams: &ast.FieldList{List: []*ast.Field{
+			{Names: []*ast.Ident{{Name: "T"}}, Type: &ast.Ident{Name: "Num"}},
+			{Names: []*ast.Ident{{Name: "M"}}, Type: &ast.Ident{Name: "int"}},
+		}},
+	}
+	methodWithOwnTypeParams := &ir.FuncType{
+		BaseType: ir.BaseType[*ast.FuncType]{Src: methodSourceWithOwn},
+		Receiver: irhelper.Fields("m", linear),
+		Params:   irhelper.Fields("x", ir.NewArrayType(nil, methodT, &ir.Rank{Ax: []ir.AxisLengths{&ir.AxisExpr{X: ir.NewIdent(methodM)}}})),
+		Results:  irhelper.Fields(methodT),
+	}
+	methodWithOwnTypeParams.GenParams.SetFields(methodAllTypeParams)
+
+	methodSpecializedReceiver, ok := methodWithOwnTypeParams.SpecialiseFType(newTestSpecialiser(methodWithOwnTypeParams, []ir.GenericValue{
+		ir.NewNonTypeGenericValue(methodN, intLitAs(4, ir.IntType())),
+		nil,
+		nil,
+	}))
+	if !ok {
+		t.Fatalf("SpecialiseFType(receiver) failed")
+	}
+	methodSpecializedOwnParam, ok := methodWithOwnTypeParams.SpecialiseFType(newTestSpecialiser(methodWithOwnTypeParams, []ir.GenericValue{
+		nil,
+		nil,
+		ir.NewNonTypeGenericValue(methodM, intLitAs(4, ir.IntType())),
+	}))
+	if !ok {
+		t.Fatalf("SpecialiseFType(method param) failed")
+	}
+	methodSpecializedAllOwnParams, ok := methodWithOwnTypeParams.SpecialiseFType(newTestSpecialiser(methodWithOwnTypeParams, []ir.GenericValue{
+		nil,
+		ir.NewTypeGenericValue(methodT, ir.Float32Type()),
+		ir.NewNonTypeGenericValue(methodM, intLitAs(4, ir.IntType())),
+	}))
+	if !ok {
+		t.Fatalf("SpecialiseFType(all method params) failed")
+	}
+
+	groupedAllTypeParams := assignFieldPositions(irhelper.Fields("N", ir.IntType(), "T", "U", constraint, "M", ir.IntType()))
+	groupedT := ir.NewGenericTypeParam(groupedAllTypeParams.Fields()[1])
+	groupedU := ir.NewGenericTypeParam(groupedAllTypeParams.Fields()[2])
+	groupedM := ir.NewGenericNonTypeParam(groupedAllTypeParams.Fields()[3])
+	groupedSourceWithOwn := &ast.FuncType{
+		TypeParams: &ast.FieldList{List: []*ast.Field{
+			{Names: []*ast.Ident{{Name: "T"}, {Name: "U"}}, Type: &ast.Ident{Name: "Num"}},
+			{Names: []*ast.Ident{{Name: "M"}}, Type: &ast.Ident{Name: "int"}},
+		}},
+	}
+	methodGroupedOwnTypeParams := &ir.FuncType{
+		BaseType: ir.BaseType[*ast.FuncType]{Src: groupedSourceWithOwn},
+		Receiver: irhelper.Fields("m", linear),
+		Params: irhelper.Fields(
+			"x", ir.NewArrayType(nil, groupedT, &ir.Rank{Ax: []ir.AxisLengths{&ir.AxisExpr{X: ir.NewIdent(groupedM)}}}),
+			"y", groupedU,
+		),
+		Results: irhelper.Fields(groupedT),
+	}
+	methodGroupedOwnTypeParams.GenParams.SetFields(groupedAllTypeParams)
+	methodGroupedPartiallySpecialized, ok := methodGroupedOwnTypeParams.SpecialiseFType(newTestSpecialiser(methodGroupedOwnTypeParams, []ir.GenericValue{
+		nil,
+		ir.NewTypeGenericValue(groupedT, ir.Float32Type()),
+		nil,
+		ir.NewNonTypeGenericValue(groupedM, intLitAs(4, ir.IntType())),
+	}))
+	if !ok {
+		t.Fatalf("SpecialiseFType(grouped method params) failed")
+	}
+
+	for _, tc := range []struct {
+		name              string
+		funcType          *ir.FuncType
+		file              *ir.File
+		want              string
+		wantNilTypeParams bool
+		wantNilResults    bool
+	}{
+		{"EmptyNilFields", emptyNil, testFile, "func()", true, true},
+		{"UnknownFuncType", ir.UnknownFType(), testFile, "func()", true, true},
+		{"EmptyNonNilFields", emptyLists, testFile, "func()", true, true},
+		{"UnnamedFieldsLikeBuiltins", unnamedBuiltinStyle, otherFile, "func(any) ir_test.Plain", true, false},
+		{"SingleAnonResultSamePackage", singleAnonymousResult, testFile, "func(x Plain) Plain", true, false},
+		{"SingleAnonResultCrossPackage", singleAnonymousResult, otherFile, "func(x ir_test.Plain) ir_test.Plain", true, false},
+		{"SingleAnonResultCrossPackageAlias", singleAnonymousResult, aliasFile, "func(x myir.Plain) myir.Plain", true, false},
+		{"SingleNamedResultCrossPackage", singleNamedResult, otherFile, "func(x ir_test.Plain) (out ir_test.Plain)", true, false},
+		{"MultipleResultsCrossPackage", multipleResults, otherFile, "func(a, b ir_test.Plain) (ir_test.Plain, int)", true, false},
+		{"VarArgsCrossPackage", withVarArgs, otherFile, "func(x int, rest ...ir_test.Plain)", true, true},
+		{"GenericFreeSamePackage", genericFree, testFile, "func[T any, U Num, N int](x [N]T) [N]T", false, false},
+		{"GenericFreeCrossPackage", genericFree, otherFile, "func[T any, U ir_test.Num, N int](x [N]T) [N]T", false, false},
+		{"GenericFreeCrossPackageAlias", genericFree, aliasFile, "func[T any, U myir.Num, N int](x [N]T) [N]T", false, false},
+		{"MethodDropsReceiverTypeParams", methodNoOwnTypeParams, otherFile, "func(x [N]ir_test.Plain) ir_test.Plain", true, false},
+		{"MethodKeepsOwnTrailingTypeParams", methodWithOwnTypeParams, otherFile, "func[T ir_test.Num, M int](x [M]T) T", false, false},
+		{"MethodKeepsOwnTrailingTypeParamsAlias", methodWithOwnTypeParams, aliasFile, "func[T myir.Num, M int](x [M]T) T", false, false},
+		{"MethodSpecializedReceiverKeepsOwnTypeParams", methodSpecializedReceiver, otherFile, "func[T ir_test.Num, M int](x [M]T) T", false, false},
+		{"MethodSpecializedOwnParamDropsReceiverTypeParams", methodSpecializedOwnParam, otherFile, "func[T ir_test.Num](x [4]T) T", false, false},
+		{"MethodSpecializedAllOwnParamsDropsReceiverTypeParams", methodSpecializedAllOwnParams, otherFile, "func(x [4]float32) float32", true, false},
+		{"MethodGroupedOwnTypeParamsPartiallySpecialized", methodGroupedPartiallySpecialized, otherFile, "func[U ir_test.Num](x [4]float32, y U) float32", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.funcType.Refer(tc.file)
+			gotFuncType, ok := got.(*ast.FuncType)
+			if !ok {
+				t.Fatalf("FuncType.Refer(%v) returned %T, want *ast.FuncType", tc.file, got)
+			}
+			if gotFuncType.Params == nil {
+				t.Errorf("FuncType.Refer(%v).Params = nil, want non-nil", tc.file)
+			}
+			_ = gotFuncType.Pos()
+			_ = gotFuncType.End()
+			if (gotFuncType.TypeParams == nil) != tc.wantNilTypeParams {
+				t.Errorf("FuncType.Refer(%v).TypeParams = %v, wantNil = %v", tc.file, gotFuncType.TypeParams, tc.wantNilTypeParams)
+			}
+			if (gotFuncType.Results == nil) != tc.wantNilResults {
+				t.Errorf("FuncType.Refer(%v).Results = %v, wantNil = %v", tc.file, gotFuncType.Results, tc.wantNilResults)
+			}
+			if gotFormatted := gxfmt.Format(got); gotFormatted != tc.want {
+				t.Errorf("gxfmt.Format(FuncType.Refer(%v)) = %q, want %q", tc.file, gotFormatted, tc.want)
 			}
 		})
 	}

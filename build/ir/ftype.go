@@ -57,9 +57,48 @@ func (*FuncType) node() {}
 // Kind returns the function kind.
 func (s *FuncType) Kind() irkind.Kind { return irkind.Func }
 
-// Refer to the function type.
+// Refer returns an AST expression referencing the function type from file.
 func (s *FuncType) Refer(file *File) ast.Expr {
-	return s.Src
+	params := s.Params.Refer(file)
+	if params == nil {
+		params = &ast.FieldList{}
+	}
+	var results *ast.FieldList
+	if s.Results.Len() > 0 {
+		results = s.Results.Refer(file)
+	}
+	return &ast.FuncType{
+		TypeParams: s.referTypeParams(file),
+		Params:     params,
+		Results:    results,
+	}
+}
+
+func (s *FuncType) referTypeParams(file *File) *ast.FieldList {
+	if s.GenParams.Fields == nil || len(s.GenParams.Fields.List) == 0 {
+		return nil
+	}
+	if s.Receiver == nil {
+		return s.GenParams.Fields.Refer(file)
+	}
+	if s.Src == nil || s.Src.TypeParams == nil || len(s.Src.TypeParams.List) == 0 {
+		return nil
+	}
+	numReceiverTypeParams := s.originFType().GenParams.Fields.Len() - s.Src.TypeParams.NumFields()
+	if numReceiverTypeParams <= 0 {
+		return s.GenParams.Fields.Refer(file)
+	}
+	var list []*ast.Field
+	for _, group := range s.GenParams.Fields.List {
+		if len(group.Fields) == 0 || group.Fields[0].Pos < numReceiverTypeParams {
+			continue
+		}
+		list = append(list, group.Refer(file))
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	return &ast.FieldList{List: list}
 }
 
 // Generics returns the generic values.
