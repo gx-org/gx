@@ -1,12 +1,17 @@
 package eagereval
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/notimplemented"
+	"github.com/gomlx/compute/shapes"
+	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irhelper"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/interp/elements"
@@ -20,9 +25,12 @@ type fakeFunction struct{ notimplemented.Function }
 
 func (*fakeFunction) Constant(any, ...int) (compute.Value, error) { return &fakeNode{}, nil }
 
-type fakeBackend struct{}
+type fakeBackend struct {
+	toElementCalls int
+}
 
-func (*fakeBackend) ToElement(compute.Value, ir.Type) (NumericalNode, error) {
+func (b *fakeBackend) ToElement(compute.Value, ir.Type) (NumericalNode, error) {
+	b.toElementCalls++
 	return &fakeNode{}, nil
 }
 
@@ -32,7 +40,7 @@ func TestConstantCanonical(t *testing.T) {
 	if err := pkg.Build(`package testpkg`); err != nil {
 		t.Fatal(err)
 	}
-	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{})
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -84,5 +92,64 @@ func TestConstantCanonical(t *testing.T) {
 	}
 	if eq, err := cmp.Equal(fitp, s23a, s24); err != nil || eq {
 		t.Errorf("cmp.Equal(s23a, s24) = (%v, %v), want (false, nil)", eq, err)
+	}
+}
+
+func TestElementFromArgValueGenericParams(t *testing.T) {
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(`package testpkg
+func GenericFn[N int, Shape []int](x [Shape...]float32) [Shape...]float32 { return x }`); err != nil {
+		t.Fatal(err)
+	}
+	fn := pkg.IR().FindFunc("GenericFn").(*ir.FuncDecl)
+	bck := &fakeBackend{}
+	reg, ops := newRegistry(bck, bld, &fakeFunction{}, fn.FType)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fitp, err := itp.ForFile(pkg.IR().File(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	genFields := fn.FType.GenParams.Fields.Fields()
+
+	nHost, err := hostio.NewHostArrayFromFlat(ir.IntType(), []int64{shapes.DynamicDim})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nEl, err := ops.ElementFromArgValue(fitp, genFields[0], 0, nHost)
+	if err != nil {
+		t.Fatalf("ElementFromArgValue(N) failed: %v", err)
+	}
+	if gotN, err := elements.IntFromElement(nEl); err != nil || gotN != shapes.DynamicDim {
+		t.Errorf("IntFromElement(N) = (%d, %v), want (%d, nil)", gotN, err, shapes.DynamicDim)
+	}
+	if gotShape, err := elements.ShapeFromElement(nEl); err != nil || !gotShape.Equal(shapes.Make(dtypes.Int64)) {
+		t.Errorf("ShapeFromElement(N) = (%v, %v), want (scalar Int64, nil)", gotShape, err)
+	}
+
+	shapeHost, err := hostio.NewHostArrayFromFlat(irhelper.ArrayType(ir.IntType(), 2), []int64{shapes.DynamicDim, 3}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shapeEl, err := ops.ElementFromArgValue(fitp, genFields[1], 1, shapeHost)
+	if err != nil {
+		t.Fatalf("ElementFromArgValue(Shape) failed: %v", err)
+	}
+	wantAxes := []int{shapes.DynamicDim, 3}
+	if gotAxes, err := elements.AxesFromElement(shapeEl); err != nil || !slices.Equal(gotAxes, wantAxes) {
+		t.Errorf("AxesFromElement(Shape) = (%v, %v), want (%v, nil)", gotAxes, err, wantAxes)
+	}
+
+	toElementBefore := bck.toElementCalls
+	tfShape := &fakeNode{}
+	gotPassthrough, err := ops.ElementFromArgValue(fitp, genFields[1], 1, tfShape)
+	if err != nil {
+		t.Fatalf("ElementFromArgValue(tfShape) failed: %v", err)
+	}
+	if gotPassthrough != tfShape || bck.toElementCalls != toElementBefore {
+		t.Errorf("passthrough = (%v, toElementCalls=%d), want (%v, %d)", gotPassthrough, bck.toElementCalls, tfShape, toElementBefore)
 	}
 }

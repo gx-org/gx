@@ -17,6 +17,7 @@ package eagereval
 
 import (
 	"fmt"
+	"slices"
 	"unsafe"
 
 	"github.com/pkg/errors"
@@ -58,6 +59,7 @@ type (
 type Ops struct {
 	bck   EagerBackend
 	graph compute.Function
+	fType *ir.FuncType
 }
 
 var (
@@ -66,8 +68,8 @@ var (
 	_ hostio.InputConverter    = (*Ops)(nil)
 )
 
-func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function) (*engine.Registry, *Ops) {
-	ao := &Ops{bck: bck, graph: fn}
+func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function, fType *ir.FuncType) (*engine.Registry, *Ops) {
+	ao := &Ops{bck: bck, graph: fn, fType: fType}
 	proc := processor.New()
 	return &engine.Registry{
 		Importer:       importer,
@@ -269,12 +271,22 @@ type constant struct {
 var (
 	_ cmp.Canonical                   = (*constant)(nil)
 	_ engine.ConstantElement          = (*constant)(nil)
+	_ engine.EvalShaper               = (*constant)(nil)
 	_ togo.CompileValue               = (*constant)(nil)
 	_ materialise.ElementMaterialiser = (*constant)(nil)
 )
 
 func (c *constant) Type() ir.Type {
 	return c.ctyp
+}
+
+func (c *constant) EvalShape() (shapes.Shape, error) {
+	dims, err := c.cst.AxisLengths()
+	if err != nil {
+		return shapes.Invalid(), err
+	}
+	cArray := ir.ToArrayType(c.ctyp)
+	return shapes.Make(cArray.DataType().Kind().DType(), dims...), nil
 }
 
 // GoValue of the underlying element.
@@ -467,6 +479,13 @@ func mapValue(val hostio.Value, fn func(hostio.Value) (hostio.Value, error)) (ho
 }
 
 func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
+	if ao.fType != nil && slices.Contains(ao.fType.GenParams.Fields.Fields(), field) {
+		array, isArray := val.(hostio.Array)
+		if !isArray {
+			return val, nil
+		}
+		return interp.HostArrayToElement(ao, ev, field, array)
+	}
 	tev, err := cast.To[ir.TypeEval](ev)
 	if err != nil {
 		return nil, err
