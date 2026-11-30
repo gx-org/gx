@@ -44,7 +44,7 @@ func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.
 	}
 	// Create an evaluator for the interpreter executing operations eagerly on the backend.
 	builder := dev.Runtime().Backend().Builder(fn.FullyQualifiedName())
-	reg, ops := newRegistry(bck, dev.Runtime().Builder(), builder.Main())
+	reg, ops := newRegistry(bck, dev.Runtime().Builder(), builder.Main(), fn.FType)
 	// Create the interpreter.
 	itp, err := interp.New(reg, options)
 	if err != nil {
