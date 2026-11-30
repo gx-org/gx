@@ -186,6 +186,10 @@ func NamedType(fr ir.Evaluator, ntp *ir.NamedType) (*ir.NamedType, error) {
 			val := gvT.Value()
 			el, err := fr.EvalExpr(val)
 			if err == nil {
+				if !canConvertToExpr(el) {
+					values[i] = gv
+					continue
+				}
 				var expr ir.Expr
 				if expr, err = ir.ToSingleExpr(fr, val.Expr(), el); err == nil {
 					values[i] = ir.NewNonTypeGenericValue(gvT.Generic().(*ir.GenericNonTypeParam), expr)
@@ -227,6 +231,9 @@ func concreteNamedType(fr ir.Evaluator, ntp *ir.NamedType, done concretized) (ir
 	under, err := concreteType(fr, ntp.Underlying.Val(), done)
 	if err != nil {
 		return nil, err
+	}
+	if cNamed == ntp && under == ntp.Underlying.Val() {
+		return ntp, nil
 	}
 	res.Underlying = ir.TypeExpr(ntp.Underlying.Expr(), under)
 	return &res, nil
@@ -272,26 +279,24 @@ func concreteSliceType(fr ir.Evaluator, st *ir.SliceType, done concretized) (*ir
 }
 
 func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
-	if typeParam, isParam := tp.(*ir.GenericTypeParam); isParam {
-		return concreteTypeParam(fr, typeParam)
-	}
-	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || ir.IsUnknown(tp) {
-		return tp, nil
-	}
 	switch tpT := tp.(type) {
+	case *ir.GenericTypeParam:
+		return concreteTypeParam(fr, tpT)
 	case *ir.NamedType:
 		return concreteNamedType(fr, tpT, done)
 	case *ir.StructType:
 		return concreteStructType(fr, tpT, done)
 	case *ir.SliceType:
 		return concreteSliceType(fr, tpT, done)
-	default:
-		return tp, fmterr.Internalf("cannot compute the concrete atomic type of %s:%T: not supported", tp.ReferString(fr.File()), tpT)
 	}
+	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || ir.IsUnknown(tp) {
+		return tp, nil
+	}
+	return tp, fmterr.Internalf("cannot compute the concrete atomic type of %s:%T: not supported", tp.ReferString(fr.File()), tp)
 }
 
-func concreteArrayType(fr ir.Evaluator, tp ir.ArrayType) (ir.ArrayType, error) {
-	dtype, err := Concrete(fr, tp.DataType())
+func concreteArrayType(fr ir.Evaluator, tp ir.ArrayType, done concretized) (ir.ArrayType, error) {
+	dtype, err := concreteType(fr, tp.DataType(), done)
 	if err != nil {
 		return tp, err
 	}
@@ -328,5 +333,5 @@ func concreteType(fr ir.Evaluator, tp ir.Type, done concretized) (_ ir.Type, err
 		}
 		return dtype, nil
 	}
-	return concreteArrayType(fr, arrayType)
+	return concreteArrayType(fr, arrayType, done)
 }
