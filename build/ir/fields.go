@@ -55,10 +55,9 @@ func (l *FieldList) FieldListAST(from *File) *ast.FieldList {
 // Refer returns an AST field referencing the field group from file.
 func (l *FieldGroup) Refer(file *File) *ast.Field {
 	var names []*ast.Ident
-	if len(l.Fields) > 0 {
-		names = make([]*ast.Ident, len(l.Fields))
-		for i, field := range l.Fields {
-			names[i] = field.Name
+	for _, field := range l.Fields {
+		if field.Name != nil {
+			names = append(names, field.Name)
 		}
 	}
 	return &ast.Field{
