@@ -116,8 +116,8 @@ func (a *array) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.Nume
 }
 
 // SliceAt returns an element of the array given an index.
-func (a *array) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
-	return cpevops.NewIndex(env, expr, a, index)
+func (a *array) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return cpevops.NewIndex(env, expr, a, index, typ)
 }
 
 // Slice the array given a low and high value.

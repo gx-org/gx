@@ -95,7 +95,7 @@ func (n *Tuple) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
 }
 
 // SliceAt of the tuple.
-func (n *Tuple) SliceAt(_ *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
+func (n *Tuple) SliceAt(_ *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, _ ir.Type) (ir.Element, error) {
 	return SliceVals(expr, index, n.elements)
 }
 

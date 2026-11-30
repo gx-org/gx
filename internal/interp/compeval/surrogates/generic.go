@@ -63,8 +63,8 @@ func (g *genericType) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engin
 }
 
 // SliceAt returns an element of the array given an index.
-func (g *genericType) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement) (ir.Element, error) {
-	return cpevops.NewIndex(env, expr, g, index)
+func (g *genericType) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return cpevops.NewIndex(env, expr, g, index, typ)
 }
 
 // Slice the array given a low and high value.

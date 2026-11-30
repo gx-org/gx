@@ -143,7 +143,7 @@ func evalRangeStmtForLoopOverArray[T gotype.ScalarNotComplex](fitp *Interpreter,
 				Src: stmt.Src.X,
 				Typ: array.Type(), // TODO(396633820): compute the correct type (the dtype will be correct but not the shape)
 			}
-			elementI, err := array.SliceArray(valueExpr, iElement)
+			elementI, err := array.SliceArray(valueExpr, iElement, valueExpr.Type())
 			if err != nil {
 				return nil, false, err
 			}
@@ -795,7 +795,14 @@ func evalIndexExpr(fitp *Interpreter, indexExpr *ir.IndexExpr) (ir.Element, erro
 		if err != nil {
 			return nil, err
 		}
-		return slicer.SliceAt(fitp.env, indexExpr, indexT)
+		typ := indexExpr.Typ
+		if _, isNum := xUnder.(engine.NumericalElement); isNum {
+			typ, err = concretizeType(fitp, indexExpr, typ)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return slicer.SliceAt(fitp.env, indexExpr, indexT, typ)
 	case elements.FieldPath:
 		return indexT.FollowOn(indexExpr, xUnder)
 	default:

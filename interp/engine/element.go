@@ -61,7 +61,7 @@ type (
 
 	// Slicer is a state element that can be sliced.
 	Slicer interface {
-		SliceAt(env *Env, expr *ir.IndexExpr, index NumericalElement) (ir.Element, error)
+		SliceAt(env *Env, expr *ir.IndexExpr, index NumericalElement, typ ir.Type) (ir.Element, error)
 		Slice(env *Env, expr *ir.SliceExpr, low, high NumericalElement) (ir.Element, error)
 	}
 

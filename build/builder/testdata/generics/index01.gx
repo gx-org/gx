@@ -1,0 +1,70 @@
+package index01
+
+import "dtype"
+
+func get[A int, T dtype.Floats](x [A]T, i int32) T {
+	return x[i]
+}
+
+func TestGenericIndexConst() float32 {
+	return get([3]float32{1, 2, 3}, 1)
+	// Want:
+	// float32(2)
+}
+
+func TestGenericIndexRuntime() (float32, float64) {
+	idx := int32([1]int32{2})
+	x := [3]float32{1, 2, 3} + 10
+	return get(x, idx), get([3]float64{10, 20, 30}, idx)
+	// Want:
+	// 0: float32(13)
+	// 1: float64(30)
+}
+
+func getRow[A, B int, T dtype.Floats](x [A][B]T, i int32) [B]T {
+	return x[i]
+}
+
+func TestGenericIndex2D() ([2]float32, [2]float64) {
+	idx := int32([1]int32{1})
+	a := [3][2]float32{{1, 2}, {3, 4}, {5, 6}}
+	b := [2][2]float64{{10, 20}, {30, 40}}
+	return getRow(a, 2), getRow(b, idx)
+	// Want:
+	// 0: [2]float32{5, 6}
+	// 1: [2]float64{30, 40}
+}
+
+func getSecond[A int, T dtype.Floats](x [A]T) T {
+	return x[1]
+}
+
+func TestGenericIndexLiteral() float64 {
+	return getSecond([3]float64{4, 5, 6})
+	// Want:
+	// float64(5)
+}
+
+func getSub[A int, S []int, T dtype.Floats](x [A][S...]T, i int32) [S...]T {
+	return x[i]
+}
+
+func TestGenericIndexUnpackedAxes() (float32, [2]float64) {
+	idx := int32([1]int32{1})
+	return getSub[3, []int{}, float32]([3]float32{1, 2, 3}, idx),
+		getSub[2, []int{2}, float64]([2][2]float64{{1, 2}, {3, 4}}, idx)
+	// Want:
+	// 0: float32(2)
+	// 1: [2]float64{3, 4}
+}
+
+func first[T any](xs []T) T {
+	return xs[0]
+}
+
+func TestGenericSliceIndex() (float32, string) {
+	return first([]float32{1, 2}), first([]string{"a", "b"})
+	// Want:
+	// 0: float32(1)
+	// 1: a
+}
