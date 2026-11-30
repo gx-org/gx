@@ -353,7 +353,6 @@ type stubValue struct {
 func (v stubValue) Type() ir.Type                 { return v.typ }
 func (v stubValue) SourceString(*ir.File) string  { return v.typ.ReferString(nil) }
 func (v stubValue) ToHost() (hostio.Value, error) { return v, nil }
-func (v stubValue) Finalize() error               { return nil }
 
 type stubNamedValue struct {
 	stubValue

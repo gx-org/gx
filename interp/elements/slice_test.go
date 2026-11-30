@@ -84,8 +84,8 @@ func TestSliceValue(t *testing.T) {
 	if got, want := ir.DefineString(nil, host), slice.DefineString(nil); got != want {
 		t.Errorf("slice.ToHost().DefineString(nil) = %q, want %q", got, want)
 	}
-	if err := slice.Finalize(); err != nil {
-		t.Errorf("slice.Finalize() returned an error: %v", err)
+	if err := elements.Finalize(slice); err != nil {
+		t.Errorf("elements.Finalize(slice) returned an error: %v", err)
 	}
 }
 

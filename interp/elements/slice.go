@@ -202,15 +202,6 @@ func (n *Slice) ToHost() (hostio.Value, error) {
 	return &Slice{typ: n.typ, values: hostio.ToElements(hostVals)}, nil
 }
 
-// Finalize releases the resources allocated for the slice elements.
-func (n *Slice) Finalize() error {
-	vals, err := n.gxValues()
-	if err != nil {
-		return err
-	}
-	return hostio.Finalize(vals...)
-}
-
 // Expr returns the IR expression representing the slice.
 func (n *Slice) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
 	ext := &ir.SliceLitExpr{
