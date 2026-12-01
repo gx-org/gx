@@ -20,12 +20,13 @@ import (
 )
 
 type nilExpr struct {
-	x *ir.NilCastExpr
+	x   *ir.NilCastExpr
+	typ ir.Type
 }
 
 // NewNil returns a algebraic expression representing nil.
-func NewNil(x *ir.NilCastExpr) cmp.Expr {
-	return &nilExpr{x: x}
+func NewNil(x *ir.NilCastExpr, typ ir.Type) cmp.Expr {
+	return &nilExpr{x: x, typ: typ}
 }
 
 func (n *nilExpr) Simplify(srcf ir.SourceFile) (cmp.Comparable, error) {
@@ -38,7 +39,10 @@ func (n *nilExpr) Equal(other cmp.Comparable) bool {
 }
 
 func (n *nilExpr) BuildIR() ir.Expr {
-	return n.x
+	return &ir.NilCastExpr{
+		X:   n.x.X,
+		Typ: n.typ,
+	}
 }
 
 func (n *nilExpr) String() string {

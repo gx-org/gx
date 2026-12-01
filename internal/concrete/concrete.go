@@ -289,7 +289,7 @@ func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 	case *ir.SliceType:
 		return concreteSliceType(fr, tpT, done)
 	}
-	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || ir.IsUnknown(tp) {
+	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || tp.Kind() == irkind.Interface || ir.IsUnknown(tp) {
 		return tp, nil
 	}
 	return tp, fmterr.Internalf("cannot compute the concrete atomic type of %s:%T: not supported", tp.ReferString(fr.File()), tp)

@@ -196,3 +196,20 @@ func TestGenericSliceLiteral() ([]float32, []float32, [][2]float32, [][2]float32
 	// 	{2},
 	// }
 }
+
+//gx:compeval
+func makeGenericNils[N int, T dtype.Floats]() ([]T, [][N]T, []Box[N, T], [][]T, error, []any) {
+	return nil, nil, nil, nil, nil, nil
+}
+
+//gx:compeval
+func TestGenericNilCast() ([]float32, [][2]float32, []Box[2, float32], [][]float32, error, []any) {
+	return makeGenericNils[2, float32]()
+	// Want:
+	// 0: nil
+	// 1: nil
+	// 2: nil
+	// 3: nil
+	// 4: nil
+	// 5: nil
+}

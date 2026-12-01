@@ -31,7 +31,8 @@ var (
 )
 
 type nilEl struct {
-	x *ir.NilCastExpr
+	x   *ir.NilCastExpr
+	typ ir.Type
 }
 
 var _ cmp.Canonical = (*nilEl)(nil)
@@ -42,20 +43,23 @@ func NilStorage() *ir.Nil {
 }
 
 // NewNil returns a new nil element.
-func NewNil(x *ir.NilCastExpr) ir.Element {
-	return &nilEl{x: x}
+func NewNil(x *ir.NilCastExpr, typ ir.Type) ir.Element {
+	return &nilEl{x: x, typ: typ}
 }
 
 func (el *nilEl) Type() ir.Type {
-	return el.x.Typ
+	return el.typ
 }
 
 func (el *nilEl) AlgExpr(ev ir.Evaluator) (cmp.Expr, error) {
-	return algexpr.NewNil(el.x), nil
+	return algexpr.NewNil(el.x, el.typ), nil
 }
 
 func (el *nilEl) Expr(ev ir.Evaluator, expr ast.Expr) ([]ir.Expr, error) {
-	return []ir.Expr{el.x}, nil
+	return []ir.Expr{&ir.NilCastExpr{
+		X:   el.x.X,
+		Typ: el.typ,
+	}}, nil
 }
 
 func (el *nilEl) SourceString(from *ir.File) string {
