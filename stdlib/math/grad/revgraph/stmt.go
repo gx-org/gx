@@ -16,6 +16,7 @@ package revgraph
 
 import (
 	"go/token"
+	"slices"
 
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -94,22 +95,22 @@ func (p *processor) processReturnStmt(isrc *ir.ReturnStmt) (*returnStmt, bool) {
 	return out, true
 }
 
-func (n *returnStmt) buildVJPExprWRT(out *astOutWRT) (*special.Expr, bool) {
-	switch wrtT := out.wrt.(type) {
+func (n *returnStmt) buildVJPExprWRT(out *astOut, outWRT *astOutWRT) (*special.Expr, bool) {
+	switch wrtT := outWRT.wrt.(type) {
 	case *wrt.Array:
-		astOutArray := out.newASTOutWRTArray(wrtT)
-		return n.buildVJPBodyWRTArray(astOutArray)
+		astOutArray := outWRT.newASTOutWRTArray(wrtT)
+		return n.buildVJPBodyWRTArray(out, astOutArray)
 	case *wrt.Struct:
-		astOutStruct := out.newASTOutWRTStruct(wrtT)
-		return n.buildVJPBodyWRTStruct(astOutStruct)
+		astOutStruct := outWRT.newASTOutWRTStruct(wrtT)
+		return n.buildVJPBodyWRTStruct(out, astOutStruct)
 	default:
-		return nil, n.err().AppendInternalf(out.wrt.FuncType(), "gradient with respect to %T not supported", wrtT)
+		return nil, n.err().AppendInternalf(outWRT.wrt.FuncType(), "gradient with respect to %T not supported", wrtT)
 	}
 }
 
-func (n *returnStmt) buildVJPFunctionWRT(outCore *astOutCore, gradParam wrt.WRT) (*ast.FuncLit, bool) {
-	outWRT := outCore.newASTOutWRT(gradParam)
-	ret, ok := n.buildVJPExprWRT(outWRT)
+func (n *returnStmt) buildVJPFunctionWRT(out *astOut, gradParam wrt.WRT) (*ast.FuncLit, bool) {
+	outWRT := out.newASTOutWRT(gradParam)
+	ret, ok := n.buildVJPExprWRT(out, outWRT)
 	if !ok {
 		return nil, false
 	}
@@ -124,22 +125,36 @@ func (n *returnStmt) buildVJPFunctionWRT(outCore *astOutCore, gradParam wrt.WRT)
 	}, true
 }
 
-func (n *returnStmt) buildVJPBodyWRTWholeStruct(outWRT *astOutWRTStruct) ([]*special.Expr, bool) {
-	rets := make([]*special.Expr, len(n.exprs))
+func (n *returnStmt) buildVJPBackward(out *astOut, outWRT *astOutWRT) ([]*special.Expr, bool) {
+	retGrads := make([]*special.Expr, len(n.exprs))
 	for i, x := range n.exprs {
 		var ok bool
-		rets[i], ok = buildBackward(outWRT.astOutWRT, special.New(
+		retGrads[i], ok = buildBackward(outWRT, special.New(
 			&ast.Ident{Name: n.graph.nResults.names[i]},
 		), x)
 		if !ok {
 			return nil, false
 		}
 	}
-	return rets, true
+	var assignedGrads []*special.Expr
+	for i := len(out.assigned) - 1; i >= 0; i-- {
+		assigned := out.assigned[i]
+		adj := outWRT.takeAdjoint(assigned)
+		if adj.IsZero() {
+			continue
+		}
+		grad, ok := buildBackward(outWRT, adj, assigned.expr)
+		if !ok {
+			return nil, false
+		}
+		assignedGrads = append(assignedGrads, grad)
+	}
+	slices.Reverse(assignedGrads)
+	return append(assignedGrads, retGrads...), true
 }
 
-func (n *returnStmt) buildVJPBodyWRTStruct(outWRT *astOutWRTStruct) (*special.Expr, bool) {
-	wholeStructAddToFields, ok := n.buildVJPBodyWRTWholeStruct(outWRT)
+func (n *returnStmt) buildVJPBodyWRTStruct(out *astOut, outWRT *astOutWRTStruct) (*special.Expr, bool) {
+	wholeStructAddToFields, ok := n.buildVJPBackward(out, outWRT.astOutWRT)
 	if !ok {
 		return nil, false
 	}
@@ -157,7 +172,7 @@ func (n *returnStmt) buildVJPBodyWRTStruct(outWRT *astOutWRTStruct) (*special.Ex
 		if err != nil {
 			return nil, n.err().AppendAt(n.source(), err)
 		}
-		val, ok := n.buildVJPExprWRT(outField)
+		val, ok := n.buildVJPExprWRT(out, outField)
 		if !ok {
 			return nil, false
 		}
@@ -169,16 +184,10 @@ func (n *returnStmt) buildVJPBodyWRTStruct(outWRT *astOutWRTStruct) (*special.Ex
 	return special.New(ext), true
 }
 
-func (n *returnStmt) buildVJPBodyWRTArray(outWRT *astOutWRTArray) (*special.Expr, bool) {
-	rets := make([]*special.Expr, len(n.exprs))
-	for i, expr := range n.exprs {
-		var ok bool
-		rets[i], ok = expr.buildBackward(outWRT.astOutWRT, special.New(
-			&ast.Ident{Name: n.graph.nResults.names[i]},
-		))
-		if !ok {
-			return nil, false
-		}
+func (n *returnStmt) buildVJPBodyWRTArray(out *astOut, outWRT *astOutWRTArray) (*special.Expr, bool) {
+	rets, ok := n.buildVJPBackward(out, outWRT.astOutWRT)
+	if !ok {
+		return nil, false
 	}
 	val := special.Add(rets...).RemoveParen()
 	return outWRT.add(outWRT.whole, val), true
@@ -199,7 +208,7 @@ func (n *returnStmt) build(out *astOut) bool {
 	// Build a backward function for each function parameter.
 	names := make([]ast.Expr, len(n.graph.wrts))
 	for _, gradParam := range n.graph.wrts {
-		vjpFuncLit, ok := n.buildVJPFunctionWRT(out.astOutCore, gradParam)
+		vjpFuncLit, ok := n.buildVJPFunctionWRT(out, gradParam)
 		if !ok {
 			return false
 		}
@@ -241,8 +250,9 @@ func (p *processor) processAssignExprStmt(isrc *ir.AssignExprStmt) (*assignExprS
 
 type assignedExpr struct {
 	expr
-
-	fwd *ast.Ident
+	typ  ir.Type
+	name string
+	fwd  *ast.Ident
 }
 
 func (n *assignedExpr) buildForward(astmts *fwdStmts) ([]ast.Expr, bool) {
@@ -251,6 +261,20 @@ func (n *assignedExpr) buildForward(astmts *fwdStmts) ([]ast.Expr, bool) {
 
 func (n *assignedExpr) forwardValue() (*special.Expr, bool) {
 	return special.New(n.fwd), true
+}
+
+func (n *assignedExpr) dependsOn(bckstmts *astOutWRT) bool {
+	if dep, ok := bckstmts.depends[n]; ok {
+		return dep
+	}
+	dep := n.expr.dependsOn(bckstmts)
+	bckstmts.depends[n] = dep
+	return dep
+}
+
+func (n *assignedExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
+	bckstmts.addAdjoint(n, bck)
+	return special.ZeroExpr(), true
 }
 
 func (n *assignExprStmt) build(outStmts *astOut) bool {
@@ -272,10 +296,14 @@ func (n *assignExprStmt) build(outStmts *astOut) bool {
 		name := n.irnode.List[i].NameDef().Name
 		uname := &ast.Ident{Name: n.graph.unames.Name(name)}
 		out.Lhs[i] = uname
-		outStmts.setIdentExpr(name, &assignedExpr{
+		assigned := &assignedExpr{
 			expr: x,
+			typ:  n.irnode.List[i].Type(),
+			name: name,
 			fwd:  uname,
-		})
+		}
+		outStmts.setIdentExpr(name, assigned)
+		outStmts.assigned = append(outStmts.assigned, assigned)
 	}
 	outStmts.append(out)
 	return true

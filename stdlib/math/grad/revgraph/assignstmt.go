@@ -42,7 +42,8 @@ func (a *astOut) err() *fmterr.Appender {
 
 type astOut struct {
 	*astOutCore
-	stmts []ast.Stmt
+	stmts    []ast.Stmt
+	assigned []*assignedExpr
 }
 
 func (g *Graph) newASTOut(fetcher ir.Fetcher) *astOut {
@@ -193,8 +194,10 @@ func (a *astOut) newStmt() *fwdStmts {
 
 type astOutWRT struct {
 	*astOut
-	wrt   wrt.WRT
-	whole *special.Expr
+	wrt      wrt.WRT
+	whole    *special.Expr
+	adjoints map[*assignedExpr][]*special.Expr
+	depends  map[*assignedExpr]bool
 }
 
 func (a *astOutCore) newASTOutWRT(w wrt.WRT) *astOutWRT {
@@ -206,8 +209,32 @@ func (a *astOutCore) newASTOutWRT(w wrt.WRT) *astOutWRT {
 				uroot:   "bck",
 			},
 		},
-		wrt:   w,
-		whole: special.ZeroExpr(),
+		wrt:      w,
+		whole:    special.ZeroExpr(),
+		adjoints: make(map[*assignedExpr][]*special.Expr),
+		depends:  make(map[*assignedExpr]bool),
+	}
+}
+
+func (a *astOutWRT) addAdjoint(assigned *assignedExpr, expr *special.Expr) {
+	a.adjoints[assigned] = append(a.adjoints[assigned], expr)
+}
+
+func (a *astOutWRT) takeAdjoint(assigned *assignedExpr) *special.Expr {
+	terms := a.adjoints[assigned]
+	switch len(terms) {
+	case 0:
+		return special.ZeroExpr()
+	case 1:
+		return terms[0]
+	default:
+		// Reverse terms pushed during right-to-left traversal so sums match forward operand order.
+		ordered := make([]*special.Expr, len(terms))
+		for i, t := range terms {
+			ordered[len(terms)-1-i] = t
+		}
+		sum := special.AddForType(a.graph.fn.File(), assigned.typ, ordered...)
+		return a.assignSpecialExprSuffix(-1, sum, assigned.name)
 	}
 }
 
@@ -256,8 +283,10 @@ func (a *astOutWRTStruct) newASTOutFromField(whole *special.Expr, field *ir.Fiel
 		return nil, err
 	}
 	return &astOutWRT{
-		astOut: a.astOut,
-		wrt:    wrtField,
-		whole:  whole.Select(field.Name),
+		astOut:   a.astOut,
+		wrt:      wrtField,
+		whole:    whole.Select(field.Name),
+		adjoints: make(map[*assignedExpr][]*special.Expr),
+		depends:  make(map[*assignedExpr]bool),
 	}, nil
 }

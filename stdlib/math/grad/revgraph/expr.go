@@ -521,8 +521,7 @@ func (n *fieldRef) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*speci
 type ident struct {
 	node[*ir.Ident]
 
-	fwd                expr
-	skipBackwardAssign bool
+	fwd expr
 }
 
 func (p *processor) processIdent(isrc *ir.Ident) (expr, bool) {
@@ -559,7 +558,6 @@ func (n *ident) buildForward(astmts *fwdStmts) ([]ast.Expr, bool) {
 		if !ok {
 			return nil, false
 		}
-		n.skipBackwardAssign = true
 	}
 	return n.fwd.buildForward(astmts)
 }
@@ -569,11 +567,7 @@ func (n *ident) forwardValue() (*special.Expr, bool) {
 }
 
 func (n *ident) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
-	bckExpr, ok := buildBackward(bckstmts, bck, n.fwd)
-	if n.skipBackwardAssign || !ok {
-		return bckExpr, ok
-	}
-	return bckstmts.assignSpecialExprSuffix(n.id, bckExpr, n.irnode.Src.Name), true
+	return buildBackward(bckstmts, bck, n.fwd)
 }
 
 type parenExpr struct {
