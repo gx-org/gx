@@ -29,9 +29,9 @@ type (
 	}
 
 	// Unflattener uses the parser to build values.
-	Unflattener[T any] interface {
+	Unflattener interface {
 		// Unflatten creates a value from the next handles available in the Parser.
-		Unflatten(handles *Parser[T]) (T, error)
+		Unflatten(handles *Parser) (ir.Element, error)
 	}
 )
 

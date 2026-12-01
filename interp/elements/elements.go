@@ -27,6 +27,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/coreiface"
+	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/interp/engine"
 )
 
@@ -161,4 +162,39 @@ func Finalize[T ir.Element](els ...T) error {
 		}
 	}
 	return nil
+}
+
+// Unflatten consumes the next available handles from parser and returns a value
+// of type T matching the structure of el.
+func Unflatten[T ir.Element](parser *flatten.Parser, el ir.Element) (T, error) {
+	var zero T
+	res, err := Transform(func(leaf ir.Element) (ir.Element, error) {
+		unf, ok := leaf.(flatten.Unflattener)
+		if !ok {
+			val, ok := leaf.(T)
+			if !ok {
+				return nil, errors.Errorf("cannot unflatten element type %T", leaf)
+			}
+			return val, nil
+		}
+		val, err := unf.Unflatten(parser)
+		if err != nil {
+			return nil, err
+		}
+		if val == nil {
+			return nil, errors.Errorf("state element %T returned a nil value", leaf)
+		}
+		if _, ok := val.(T); !ok {
+			return nil, errors.Errorf("cannot unflatten element type %T: got %T, want %s", leaf, val, reflect.TypeFor[T]())
+		}
+		return val, nil
+	}, el)
+	if err != nil {
+		return zero, err
+	}
+	val, ok := res.(T)
+	if !ok {
+		return zero, errors.Errorf("cannot unflatten element type %T: got %T, want %s", el, res, reflect.TypeFor[T]())
+	}
+	return val, nil
 }

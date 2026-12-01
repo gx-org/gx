@@ -20,7 +20,6 @@ import (
 	"github.com/gomlx/compute/dtypes/gotype"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/coreiface"
-	"github.com/gx-org/gx/internal/interp/flatten"
 )
 
 type (
@@ -42,9 +41,6 @@ type (
 	Valuer interface {
 		GXValue() Value
 	}
-
-	// Parser unflattens the output of a graph computation into GX values.
-	Parser = *flatten.Parser[Value]
 )
 
 // Underlying returns the underlying value of a value.

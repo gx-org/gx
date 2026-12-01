@@ -15,10 +15,10 @@
 package elements
 
 import (
-	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
+	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/interp/engine"
 )
 
@@ -54,8 +54,9 @@ type elFunc struct {
 }
 
 var (
-	_ engine.Func  = (*elFunc)(nil)
-	_ ir.WithStore = (*elFunc)(nil)
+	_ engine.Func         = (*elFunc)(nil)
+	_ ir.WithStore        = (*elFunc)(nil)
+	_ flatten.Unflattener = (*elFunc)(nil)
 )
 
 // NewFunc creates a function given an IR and a receiver.
@@ -98,7 +99,7 @@ func (f *elFunc) Recv() *engine.Receiver {
 }
 
 // Unflatten creates a GX value from the next handles available in the parser.
-func (f *elFunc) Unflatten(handles hostio.Parser) (hostio.Value, error) {
+func (f *elFunc) Unflatten(handles *flatten.Parser) (ir.Element, error) {
 	return NewIRNode(f.fn), nil
 }
 

@@ -15,8 +15,8 @@
 package interp
 
 import (
-	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/interp/context"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
@@ -28,7 +28,10 @@ type funcLit struct {
 	ctx *context.Context
 }
 
-var _ engine.Func = (*funcLit)(nil)
+var (
+	_ engine.Func         = (*funcLit)(nil)
+	_ flatten.Unflattener = (*funcLit)(nil)
+)
 
 // NewFuncLit creates a new function literal.
 func NewFuncLit(lit *ir.FuncLit, ctx *context.Context) engine.Func {
@@ -70,7 +73,7 @@ func (runners) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, c
 }
 
 // Unflatten creates a GX value from the next handles available in the parser.
-func (sg *funcLit) Unflatten(handles hostio.Parser) (hostio.Value, error) {
+func (sg *funcLit) Unflatten(handles *flatten.Parser) (ir.Element, error) {
 	return elements.NewIRNode(sg.lit), nil
 }
 

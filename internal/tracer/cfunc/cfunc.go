@@ -25,6 +25,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
+	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/materialise"
 )
 
@@ -47,7 +48,7 @@ func extractGraphNodes(ao materialise.Materialiser, els []ir.Element) ([]compute
 	for _, el := range flatten {
 		if _, isValue := el.(hostio.Value); isValue {
 			// GX values (e.g. Python objects) are not computed by the graph:
-			// they are returned as is when the outputs are unflattened (see flatten.Parser.Unflatten).
+			// they are returned as is when the outputs are unflattened (see elements.Unflatten).
 			continue
 		}
 		mat, ok := el.(materialise.ElementMaterialiser)
@@ -150,17 +151,17 @@ func (g *CompiledFunc) Run(receiver hostio.Value, args []hostio.Value, tracer tr
 			_ = b.Finalize()
 		}
 	}()
-	if err := processor.ProcessTraces(g.process, tracer, traced); err != nil {
+	if err := processor.ProcessTraces(g.process, tracer, traced, elements.Unflatten[hostio.Value]); err != nil {
 		return nil, err
 	}
 	return g.handlesToValues(out)
 }
 
 func (g *CompiledFunc) handlesToValues(handles []compute.Buffer) ([]hostio.Value, error) {
-	reader := flatten.NewParser[hostio.Value](handles)
+	reader := flatten.NewParser(handles)
 	values := make([]hostio.Value, len(g.outs))
 	for i, el := range g.outs {
-		val, err := reader.Unflatten(el)
+		val, err := elements.Unflatten[hostio.Value](reader, el)
 		if err != nil {
 			return nil, err
 		}

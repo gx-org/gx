@@ -32,11 +32,11 @@ type traceProcessor struct {
 	traced []ir.Element
 }
 
-func parseTrace[T any](t *traceProcessor, tracer TraceCallback[T], parser *flatten.Parser[T]) error {
+func parseTrace[T any](t *traceProcessor, tracer TraceCallback[T], parser *flatten.Parser, unflatten func(*flatten.Parser, ir.Element) (T, error)) error {
 	vals := make([]T, len(t.traced))
 	for i, tr := range t.traced {
 		var err error
-		vals[i], err = parser.Unflatten(tr)
+		vals[i], err = unflatten(parser, tr)
 		if err != nil {
 			return err
 		}
@@ -67,13 +67,13 @@ func (ts *traces) RegisterTrace(ctx ir.Evaluator, call *ir.FuncCallExpr, args []
 }
 
 // ProcessTraces processes the graph outputs related to traces.
-func ProcessTraces[T any](p *Processor, tracer TraceCallback[T], aux []compute.Buffer) error {
+func ProcessTraces[T any](p *Processor, tracer TraceCallback[T], aux []compute.Buffer, unflatten func(*flatten.Parser, ir.Element) (T, error)) error {
 	if tracer == nil || len(p.traces.traces) == 0 {
 		return nil
 	}
-	parser := flatten.NewParser[T](aux)
+	parser := flatten.NewParser(aux)
 	for _, trace := range p.traces.traces {
-		if err := parseTrace(trace, tracer, parser); err != nil {
+		if err := parseTrace(trace, tracer, parser, unflatten); err != nil {
 			return err
 		}
 	}

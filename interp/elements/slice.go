@@ -166,16 +166,6 @@ func (n *Slice) AppendInPlace(el ir.Element) {
 	n.values = append(n.values, unpack(el)...)
 }
 
-// Unflatten consumes the next handles to return a GX value.
-func (n *Slice) Unflatten(handles hostio.Parser) (hostio.Value, error) {
-	return handles.ParseComposite(newSliceFromValues, n.typ, n.values)
-}
-
-// newSliceFromValues returns a slice from a slice of GX values.
-func newSliceFromValues(typ ir.Type, vals []hostio.Value) (hostio.Value, error) {
-	return NewSlice(typ, hostio.ToElements(vals))
-}
-
 // gxValues returns the elements of the slice as GX values.
 // An error is returned if an element is not a GX value.
 func (n *Slice) gxValues() ([]hostio.Value, error) {
