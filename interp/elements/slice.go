@@ -354,19 +354,22 @@ func SliceFromElement(el ir.Element) (*Slice, error) {
 	return cast.To[*Slice](under)
 }
 
-// Flatten replaces the slices in a list of values by their elements, recursively.
-// An error is returned if an element of a slice is not a GX value.
-func Flatten(vals []hostio.Value) ([]hostio.Value, error) {
-	var flat []hostio.Value
+// Flatten replaces the slices in a list of elements by their elements, recursively.
+// An error is returned if an element of a slice cannot be converted to T.
+func Flatten[T ir.Element](vals []T) ([]T, error) {
+	var flat []T
 	for _, val := range vals {
-		slice, ok := val.(*Slice)
+		slice, ok := any(val).(*Slice)
 		if !ok {
 			flat = append(flat, val)
 			continue
 		}
-		sliceVals, err := slice.gxValues()
-		if err != nil {
-			return nil, err
+		sliceVals := make([]T, len(slice.values))
+		for i, el := range slice.values {
+			var err error
+			if sliceVals[i], err = cast.To[T](el); err != nil {
+				return nil, err
+			}
 		}
 		flatSlice, err := Flatten(sliceVals)
 		if err != nil {

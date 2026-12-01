@@ -1,7 +1,9 @@
 package elements_test
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/gx-org/gx/api/hostio"
@@ -9,7 +11,25 @@ import (
 	"github.com/gx-org/gx/interp/elements"
 )
 
-func mustAtomInt(t *testing.T, v int32) hostio.Value {
+// testValue is a sub-interface of ir.Element implemented by testInt,
+// *elements.Slice, and *elements.String, but not by elements.Unknown().
+type testValue interface {
+	ir.Element
+	fmt.Stringer
+}
+
+type testInt int32
+
+var (
+	_ testValue        = testInt(0)
+	_ ir.StringSourcer = testInt(0)
+)
+
+func (testInt) Type() ir.Type                  { return ir.Int32Type() }
+func (v testInt) SourceString(*ir.File) string { return strconv.Itoa(int(v)) }
+func (v testInt) String() string               { return strconv.Itoa(int(v)) }
+
+func mustAtomInt(t *testing.T, v int32) *hostio.HostArray {
 	t.Helper()
 	val, err := hostio.AtomIntegerValue[int32](ir.Int32Type(), v)
 	if err != nil {
@@ -18,9 +38,9 @@ func mustAtomInt(t *testing.T, v int32) hostio.Value {
 	return val
 }
 
-func mustSlice(t *testing.T, els ...hostio.Value) *elements.Slice {
+func mustSlice(t *testing.T, els ...ir.Element) *elements.Slice {
 	t.Helper()
-	val, err := elements.NewSlice(ir.IntSliceType(), hostio.ToElements(els))
+	val, err := elements.NewSlice(ir.IntSliceType(), els)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +48,7 @@ func mustSlice(t *testing.T, els ...hostio.Value) *elements.Slice {
 }
 
 func TestFlatten(t *testing.T) {
-	v1, v2, v3 := mustAtomInt(t, 1), mustAtomInt(t, 2), mustAtomInt(t, 3)
+	v1, v2, v3 := testInt(1), testInt(2), testInt(3)
 	s1, err := elements.NewString("gx", ir.StringType())
 	if err != nil {
 		t.Fatal(err)
@@ -36,15 +56,15 @@ func TestFlatten(t *testing.T) {
 
 	tests := []struct {
 		name string
-		in   []hostio.Value
-		want []hostio.Value
+		in   []testValue
+		want []testValue
 	}{
 		{name: "empty input", in: nil, want: nil},
-		{name: "non-slice values", in: []hostio.Value{v1, v2, s1}, want: []hostio.Value{v1, v2, s1}},
-		{name: "empty slices", in: []hostio.Value{mustSlice(t), mustSlice(t, mustSlice(t))}, want: nil},
-		{name: "empty slice mixed with values", in: []hostio.Value{v1, mustSlice(t), v2}, want: []hostio.Value{v1, v2}},
-		{name: "flat slice", in: []hostio.Value{mustSlice(t, v1, v2)}, want: []hostio.Value{v1, v2}},
-		{name: "nested slices", in: []hostio.Value{v1, mustSlice(t, v2, mustSlice(t, v3, mustSlice(t)), s1)}, want: []hostio.Value{v1, v2, v3, s1}},
+		{name: "non-slice values", in: []testValue{v1, v2, s1}, want: []testValue{v1, v2, s1}},
+		{name: "empty slices", in: []testValue{mustSlice(t), mustSlice(t, mustSlice(t))}, want: nil},
+		{name: "empty slice mixed with values", in: []testValue{v1, mustSlice(t), v2}, want: []testValue{v1, v2}},
+		{name: "flat slice", in: []testValue{mustSlice(t, v1, v2)}, want: []testValue{v1, v2}},
+		{name: "nested slices", in: []testValue{v1, mustSlice(t, v2, mustSlice(t, v3, mustSlice(t)), s1)}, want: []testValue{v1, v2, v3, s1}},
 	}
 
 	for _, test := range tests {
@@ -66,32 +86,34 @@ func TestFlattenNotAValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := elements.Flatten([]hostio.Value{slice}); err == nil {
+	if got, err := elements.Flatten([]testValue{slice}); err == nil {
 		t.Errorf("elements.Flatten(%v) = %v, want an error", slice, got)
 	}
 }
 
 func TestSliceValue(t *testing.T) {
-	v1, v2 := mustAtomInt(t, 1), mustAtomInt(t, 2)
+	v1, v2 := testInt(1), testInt(2)
 	slice := mustSlice(t, v1, mustSlice(t, v2))
 	if got, want := slice.DefineString(nil), "[]int{1, {2}}"; got != want {
 		t.Errorf("slice.DefineString(nil) = %q, want %q", got, want)
 	}
-	host, err := slice.ToHost()
-	if err != nil {
-		t.Fatalf("slice.ToHost() returned an error: %v", err)
-	}
-	if got, want := ir.DefineString(nil, host), slice.DefineString(nil); got != want {
-		t.Errorf("slice.ToHost().DefineString(nil) = %q, want %q", got, want)
-	}
 	if err := elements.Finalize(slice); err != nil {
 		t.Errorf("elements.Finalize(slice) returned an error: %v", err)
+	}
+
+	hostSlice := mustSlice(t, mustAtomInt(t, 1), mustSlice(t, mustAtomInt(t, 2)))
+	host, err := hostSlice.ToHost()
+	if err != nil {
+		t.Fatalf("hostSlice.ToHost() returned an error: %v", err)
+	}
+	if got, want := ir.DefineString(nil, host), hostSlice.DefineString(nil); got != want {
+		t.Errorf("hostSlice.ToHost().DefineString(nil) = %q, want %q", got, want)
 	}
 }
 
 func TestSliceString(t *testing.T) {
-	v1, v2, v3 := mustAtomInt(t, 1), mustAtomInt(t, 2), mustAtomInt(t, 3)
-	v4, v5, v6 := mustAtomInt(t, 4), mustAtomInt(t, 5), mustAtomInt(t, 6)
+	v1, v2, v3 := testInt(1), testInt(2), testInt(3)
+	v4, v5, v6 := testInt(4), testInt(5), testInt(6)
 
 	slice1DType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.Int32Type()), Rank: 1}
 	slice2DType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.Int32Type()), Rank: 2}
