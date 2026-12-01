@@ -57,10 +57,17 @@ func (w roWalker) NamedType(n *NamedType) (ir.Element, error) {
 	return n, w.process(under)
 }
 
-// Struct finalizes the field values of a structure.
+// Struct walks the field values of a structure in declaration order.
 func (w roWalker) Struct(s *Struct) (ir.Element, error) {
-	for _, field := range s.fields {
-		if err := w.process(field); err != nil {
+	for _, field := range s.typ.Fields.Fields() {
+		if !ir.ValidIdent(field.Name) {
+			continue
+		}
+		fieldVal, ok := s.fields[field.Name.Name]
+		if !ok {
+			continue
+		}
+		if err := w.process(fieldVal); err != nil {
 			return nil, err
 		}
 	}
@@ -131,11 +138,19 @@ func (w trWalker) NamedType(n *NamedType) (ir.Element, error) {
 	return w.factory.NewNamedType(n.typ, under)
 }
 
-// Struct returns a new structure with the transformed field values.
+// Struct returns a new structure with the transformed field values, iterating in declaration order.
 func (w trWalker) Struct(s *Struct) (ir.Element, error) {
 	fields := make(map[string]ir.Element, len(s.fields))
-	for name, field := range s.fields {
-		val, err := w.process(field)
+	for _, field := range s.typ.Fields.Fields() {
+		if !ir.ValidIdent(field.Name) {
+			continue
+		}
+		name := field.Name.Name
+		fieldVal, ok := s.fields[name]
+		if !ok {
+			continue
+		}
+		val, err := w.process(fieldVal)
 		if err != nil {
 			return nil, err
 		}
