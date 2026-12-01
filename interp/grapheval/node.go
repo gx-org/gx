@@ -25,6 +25,7 @@ import (
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
+	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
@@ -53,6 +54,7 @@ var (
 	_ engine.WithAxes                 = (*BackendNode)(nil)
 	_ graphNode                       = (*BackendNode)(nil)
 	_ engine.EvalShaper               = (*BackendNode)(nil)
+	_ flatten.Unflattener             = (*BackendNode)(nil)
 )
 
 // NewBackendNode returns an element representing a node in the backend graph.
@@ -313,7 +315,7 @@ func (n *BackendNode) Length(ev ir.Evaluator) (int, error) {
 }
 
 // Unflatten consumes the next handles to return a GX value.
-func (n *BackendNode) Unflatten(handles hostio.Parser) (hostio.Value, error) {
+func (n *BackendNode) Unflatten(handles *flatten.Parser) (ir.Element, error) {
 	return hostio.NewDeviceArray(n.typ, handles.Next())
 }
 

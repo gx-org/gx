@@ -62,11 +62,6 @@ func NewString(val string, typ ir.Type) (*String, error) {
 // StrEl is only useful to implement the IString interface and has no other purpose.
 func (*String) StrEl() {}
 
-// Unflatten consumes the next handles to return a GX value.
-func (n *String) Unflatten(handles hostio.Parser) (hostio.Value, error) {
-	return n, nil
-}
-
 // ToHost transfers the value to the host.
 func (n *String) ToHost() (hostio.Value, error) {
 	return n, nil

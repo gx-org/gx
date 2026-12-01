@@ -86,21 +86,6 @@ func (n *Struct) Flatten() ([]ir.Element, error) {
 	return flatten.Flatten(n.orderedFieldValues()...)
 }
 
-// Unflatten consumes the next handles to return a GX value.
-func (n *Struct) Unflatten(parser hostio.Parser) (hostio.Value, error) {
-	elts := n.orderedFieldValues()
-	return parser.ParseComposite(newStructFromValues, n.typ, elts)
-}
-
-// newStructFromValues returns a structure from the GX values of its fields.
-func newStructFromValues(typ ir.Type, vals []hostio.Value) (hostio.Value, error) {
-	structType, err := cast.To[*ir.StructType](typ)
-	if err != nil {
-		return nil, err
-	}
-	return NewStructFromElements(structType, hostio.ToElements(vals))
-}
-
 // gxValues returns the values of the fields of the structure as GX values.
 // An error is returned if a field value is not a GX value.
 func (n *Struct) gxValues() ([]hostio.Value, error) {

@@ -118,15 +118,6 @@ func (n *NamedType) TypeMethods() ir.TypeMethods {
 	return n.typ
 }
 
-// Unflatten consumes the next handles to return a GX value.
-func (n *NamedType) Unflatten(parser hostio.Parser) (hostio.Value, error) {
-	val, err := parser.Unflatten(n.under)
-	if err != nil {
-		return nil, err
-	}
-	return NewNamedType(n.typ, val), nil
-}
-
 // ToHost transfers the underlying value to the host.
 func (n *NamedType) ToHost() (hostio.Value, error) {
 	val, err := cast.To[hostio.Value](n.under)
