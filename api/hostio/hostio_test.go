@@ -359,7 +359,7 @@ type stubNamedValue struct {
 	under hostio.Value
 }
 
-func (v stubNamedValue) Underlying() hostio.Value { return v.under }
+func (v stubNamedValue) Under() (ir.Element, error) { return v.under, nil }
 
 type stubStructValue struct {
 	stubValue

@@ -41,7 +41,6 @@ var (
 	_ ir.WithExpr           = (*NamedType)(nil)
 	_ engine.NamedType      = (*NamedType)(nil)
 	_ hostio.Value          = (*NamedType)(nil)
-	_ hostio.Under          = (*NamedType)(nil)
 	_ cmp.Canonical         = (*NamedType)(nil)
 	_ coreiface.IndexSetter = (*NamedType)(nil)
 	_ walkable              = (*NamedType)(nil)
@@ -104,11 +103,9 @@ func (n *NamedType) Under() (ir.Element, error) {
 	return n.under, nil
 }
 
-// Underlying returns the underlying GX value of the named type.
-// Returns nil if the underlying element is not a GX value.
-func (n *NamedType) Underlying() hostio.Value {
-	val, _ := n.under.(hostio.Value)
-	return val
+// Underlying returns the underlying element of the named type.
+func (n *NamedType) Underlying() ir.Element {
+	return n.under
 }
 
 // Flatten returns the named type in a slice of elements.

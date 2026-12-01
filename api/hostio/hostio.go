@@ -19,6 +19,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/gomlx/compute/dtypes/gotype"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/interp/coreiface"
 	"github.com/gx-org/gx/internal/interp/flatten"
 )
 
@@ -42,22 +43,19 @@ type (
 		GXValue() Value
 	}
 
-	// Under is implemented by values with an underlying type.
-	Under interface {
-		Underlying() Value
-	}
-
 	// Parser unflattens the output of a graph computation into GX values.
 	Parser = *flatten.Parser[Value]
 )
 
 // Underlying returns the underlying value of a value.
+// Returns nil if unwrapping fails or the underlying element is not a Value.
 func Underlying(v Value) Value {
-	under, hasUnder := v.(Under)
-	if !hasUnder {
-		return v
+	under, err := coreiface.Underlying(v)
+	if err != nil {
+		return nil
 	}
-	return Underlying(under.Underlying())
+	val, _ := under.(Value)
+	return val
 }
 
 // AtomFloatValue returns an array GX value given a Go value.
