@@ -43,8 +43,8 @@ func (f *fieldPath) Type() ir.Type {
 	return ir.MetaType()
 }
 
-func (f *fieldPath) FollowOn(x *ir.IndexExpr, _ ir.Element) (ir.Element, error) {
-	return New(f.path, x.Typ)
+func (f *fieldPath) FollowOn(_ ir.Element, typ ir.Type) (ir.Element, error) {
+	return New(f.path, typ)
 }
 
 func (f *fieldPath) Root() (*storepath.Proxy, error) {

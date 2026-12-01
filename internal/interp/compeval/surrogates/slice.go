@@ -46,8 +46,8 @@ func (f *slice) Unpack(ev ir.Evaluator) (ir.Element, error) {
 	return newTuple(f)
 }
 
-func (f *slice) SliceAt(_ *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, _ ir.Type) (ir.Element, error) {
-	return New(storepath.NewUniqueIR(expr), f.typ.DType.Val())
+func (f *slice) SliceAt(_ *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return New(storepath.NewUniqueIR(expr), typ)
 }
 
 func (f *slice) Slice(_ *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {

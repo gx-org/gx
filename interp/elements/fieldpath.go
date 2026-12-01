@@ -38,7 +38,7 @@ func (f *fieldPath) Root() (*storepath.Proxy, error) {
 	return cast.To[*storepath.Proxy](root)
 }
 
-func (f *fieldPath) FollowOn(fieldIndex *ir.IndexExpr, el ir.Element) (ir.Element, error) {
+func (f *fieldPath) FollowOn(el ir.Element, _ ir.Type) (ir.Element, error) {
 	return followOn(f.path, el)
 }
 

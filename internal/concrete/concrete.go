@@ -278,6 +278,38 @@ func concreteSliceType(fr ir.Evaluator, st *ir.SliceType, done concretized) (*ir
 	return &cSlice, nil
 }
 
+func concreteFieldPathType(fr ir.Evaluator, fp *ir.FieldPathType, done concretized) (*ir.FieldPathType, error) {
+	srcValues := fp.Generics().Values
+	var values []ir.GenericValue
+	for i, gv := range srcValues {
+		if gv == nil {
+			continue
+		}
+		gvT, ok := gv.(*ir.TypeGenericValue)
+		if !ok {
+			return nil, fmterr.Internalf("cannot compute concrete fieldpath generic value of %s:%T: not supported", gv.SourceString(fr.File()), gv)
+		}
+		cType, err := concreteType(fr, gvT.DefinedType(), done)
+		if err != nil {
+			return nil, err
+		}
+		if cType == gvT.DefinedType() {
+			continue
+		}
+		if values == nil {
+			values = make([]ir.GenericValue, len(srcValues))
+			copy(values, srcValues)
+		}
+		values[i] = ir.NewTypeExprGenericValue(gvT.Generic().(*ir.GenericTypeParam), ir.TypeExpr(gvT.Value().Expr(), cType))
+	}
+	if values == nil {
+		return fp, nil
+	}
+	cFP := *fp
+	cFP.Generics().Values = values
+	return &cFP, nil
+}
+
 func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 	switch tpT := tp.(type) {
 	case *ir.GenericTypeParam:
@@ -288,6 +320,8 @@ func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 		return concreteStructType(fr, tpT, done)
 	case *ir.SliceType:
 		return concreteSliceType(fr, tpT, done)
+	case *ir.FieldPathType:
+		return concreteFieldPathType(fr, tpT, done)
 	}
 	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || tp.Kind() == irkind.Interface || ir.IsUnknown(tp) {
 		return tp, nil

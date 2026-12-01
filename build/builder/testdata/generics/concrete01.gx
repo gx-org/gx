@@ -2,6 +2,7 @@ package concrete01
 
 import (
 	"dtype"
+	"reflect"
 	"testcpundef"
 )
 
@@ -212,4 +213,27 @@ func TestGenericNilCast() ([]float32, [][2]float32, []Box[2, float32], [][]float
 	// 3: nil
 	// 4: nil
 	// 5: nil
+}
+
+type NumBox[N int, T dtype.Nums] struct {
+	val [N]T
+	opt T
+}
+
+func scaleBoxFields[N int, T dtype.Nums](b NumBox[N, T], factor T) NumBox[N, T] {
+	paths := reflect.Arrays[NumBox[N, T], T]()
+	b[paths[0]] = b[paths[0]] * factor
+	for _, k := range paths {
+		b[k] = b[k] + 1
+	}
+	return b
+}
+
+func TestGenericIndexAndFieldPath() NumBox[2, float32] {
+	return scaleBoxFields(NumBox[2, float32]{val: [2]float32{2, 3}, opt: 4}, float32(5))
+	// Want:
+	// NumBox[2, float32]{
+	// 	val: [2]float32{11, 16},
+	// 	opt: float32(5),
+	// }
 }
