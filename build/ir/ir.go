@@ -1110,8 +1110,8 @@ func (s *arrayType) Instantiate(ev Fetcher, spec Instantiator) (Type, bool) {
 
 // UnifyWith recursively unifies a type parameters with types.
 func (s *arrayType) UnifyWith(uni Unifier, typ Type) bool {
-	other, ok := typ.(ArrayType)
-	if !ok {
+	other := ToArrayType(typ)
+	if other == nil {
 		return true
 	}
 	if !s.DTypeF.UnifyWith(uni, other.DataType()) {
