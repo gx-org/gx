@@ -1,0 +1,132 @@
+package noduplication
+
+import (
+	"math"
+	"math/grad"
+	"num"
+)
+
+type Params struct {
+	W1 [2][3]float32
+	B1 [2]float32
+	W2 [2]float32
+	B2 float32
+}
+
+func predict(params Params, x [3]float32) float32 {
+	hidden := math.Logistic(num.MatVecMul(params.W1, x) + params.B1)
+	return num.Dot(params.W2, hidden) + params.B2
+}
+
+func loss(params Params, x [3]float32, y float32) float32 {
+	err := predict(params, x) - y
+	return err * err
+}
+
+func TestMLPLossGrad() Params {
+	params := Params{
+		W1: [2][3]float32{{0.5, -0.5, 0.25}, {-0.25, 0.5, -0.25}},
+		B1: [2]float32{-0.5, 0.25},
+		W2: [2]float32{1, -2},
+		B2: 0.5,
+	}
+	x := [3]float32{1, 2, 4}
+	trace(grad.Reverse(loss))
+	_, lossVJPParams, _, _ := grad.Reverse(loss)(params, x, 1.5)
+	return lossVJPParams(1)
+	// Want:
+	// Params{
+	// 	W1: [2][3]float32{
+	// 		{-0.75, -1.5, -3},
+	// 		{1.5, 3, 6},
+	// 	},
+	// 	B1: [2]float32{-0.75, 1.5},
+	// 	W2: [2]float32{-1.5, -1.5},
+	// 	B2: float32(-3),
+	// }
+	// Trace:
+	// noduplication.gx:0
+	// 	func(params Params, x [3]float32, y float32) (float32, func(res float32) Params, func(res float32) [3]float32, func(res float32) float32) {
+	// 		fwd0, predictVJPparams, predictVJPx := grad.Reverse(predict)(params, x)
+	// 		fwd1 := fwd0-y
+	// 		err := fwd1
+	// 		fwd2 := err*err
+	// 		selfVJPFuncWRTparams := func(res float32) Params {
+	// 			bck2y := err*res
+	// 			bck2x := res*err
+	// 			bckerr := bck2x+bck2y
+	// 			bck0params := predictVJPparams(bckerr)
+	// 			return Params{
+	// 				W1: bck0params.W1,
+	// 				B1: bck0params.B1,
+	// 				W2: bck0params.W2,
+	// 				B2: bck0params.B2,
+	// 			}
+	// 		}
+	// 		selfVJPFuncWRTx := func(res float32) [3]float32 {
+	// 			bck2y1 := err*res
+	// 			bck2x1 := res*err
+	// 			bckerr1 := bck2x1+bck2y1
+	// 			bck0x := predictVJPx(bckerr1)
+	// 			return bck0x
+	// 		}
+	// 		selfVJPFuncWRTy := func(res float32) float32 {
+	// 			bck2y2 := err*res
+	// 			bck2x2 := res*err
+	// 			bckerr2 := bck2x2+bck2y2
+	// 			bck1y := -bckerr2
+	// 			return bck1y
+	// 		}
+	// 		return fwd2, selfVJPFuncWRTparams, selfVJPFuncWRTx, selfVJPFuncWRTy
+	// 	}
+}
+
+type Pair struct {
+	a float32
+	b float32
+}
+
+func makePair(x float32) Pair {
+	return Pair{a: 2 * x, b: 3 * x}
+}
+
+func use1(p Pair) float32 {
+	return p.a + 4*p.b
+}
+
+func use2(p Pair) float32 {
+	return 5*p.a + p.b
+}
+
+func reuseStructIntermediate(x float32) float32 {
+	p := makePair(x)
+	return use1(p) + use2(p)
+}
+
+func TestStructIntermediateReuse() (float32, float32) {
+	y, bck := grad.Reverse(reuseStructIntermediate)(2)
+	return y, bck(1)
+	// Want:
+	// 0: float32(54)
+	// 1: float32(27)
+}
+
+func inc(x float32) float32 {
+	return x + 1
+}
+
+func deepChain(x float32) float32 {
+	a := inc(x)
+	b := a * a
+	c := b * b
+	return c * c
+}
+
+func TestDeepChain() (float32, float32) {
+	// (x+1)^8 at x=1 -> 2^8 = 256, derivative = 8 * 2^7 = 1024
+	y, bck := grad.Reverse(deepChain)(1)
+	return y, bck(1)
+	// Want:
+	// 0: float32(256)
+	// 1: float32(1024)
+}
