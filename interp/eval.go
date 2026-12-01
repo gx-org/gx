@@ -623,6 +623,14 @@ func evalSliceLiteral(fitp *Interpreter, expr *ir.SliceLitExpr) (ir.Element, err
 	return elements.NewSlice(cType, els)
 }
 
+func evalNilCastExpr(fitp *Interpreter, expr *ir.NilCastExpr) (ir.Element, error) {
+	cType, err := concretizeType(fitp, expr, expr.Type())
+	if err != nil {
+		return nil, err
+	}
+	return elements.NewNil(expr, cType), nil
+}
+
 // evalExpr evaluates an expression within the Context.
 func evalExpr(fitp *Interpreter, expr ir.Expr) (_ ir.Element, err error) {
 	if expr == nil {
@@ -632,7 +640,7 @@ func evalExpr(fitp *Interpreter, expr ir.Expr) (_ ir.Element, err error) {
 	case *ir.ArrayLitExpr:
 		return evalArrayLiteral(fitp, exprT)
 	case *ir.NilCastExpr:
-		return elements.NewNil(exprT), nil
+		return evalNilCastExpr(fitp, exprT)
 	case *ir.NumberCastExpr:
 		return evalNumberCastExpr(fitp, exprT)
 	case *ir.SliceLitExpr:
