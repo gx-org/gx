@@ -804,22 +804,19 @@ func evalIndexExpr(fitp *Interpreter, indexExpr *ir.IndexExpr) (ir.Element, erro
 	if err != nil {
 		return nil, err
 	}
+	typ, err := concretizeType(fitp, indexExpr, indexExpr.Typ)
+	if err != nil {
+		return nil, err
+	}
 	switch indexT := index.(type) {
 	case engine.NumericalElement:
 		slicer, err := cast.To[engine.Slicer](xUnder)
 		if err != nil {
 			return nil, err
 		}
-		typ := indexExpr.Typ
-		if _, isNum := xUnder.(engine.NumericalElement); isNum {
-			typ, err = concretizeType(fitp, indexExpr, typ)
-			if err != nil {
-				return nil, err
-			}
-		}
 		return slicer.SliceAt(fitp.env, indexExpr, indexT, typ)
 	case elements.FieldPath:
-		return indexT.FollowOn(indexExpr, xUnder)
+		return indexT.FollowOn(xUnder, typ)
 	default:
 		return nil, fmterr.Errorf(fitp.File().FileSet(), indexExpr.Node(), "index %T not supported", indexT)
 	}
