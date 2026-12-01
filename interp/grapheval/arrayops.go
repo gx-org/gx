@@ -123,7 +123,7 @@ func (ao *Ops) Concat(ctx ir.Evaluator, expr ir.Expr, xs []engine.NumericalEleme
 		if err != nil {
 			return nil, err
 		}
-		size := iShape.Size()
+		size := iShape.DynamicSize()
 		// Reshape elements to 1D arrays to work with Concat.
 		iNodeArray, err := ao.graph.Reshape(iNode, size)
 		if err != nil {
