@@ -1,6 +1,7 @@
 package eagereval
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -17,13 +18,54 @@ import (
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp"
+	"github.com/gx-org/gx/interp/materialise"
 )
 
-type fakeNode struct{ NumericalNode }
+type fakeNode struct {
+	NumericalNode
+	shape shapes.Shape
+}
 
-type fakeFunction struct{ notimplemented.Function }
+func (n *fakeNode) Materialise(materialise.Materialiser) (materialise.Node, error) {
+	return n, nil
+}
+
+func (n *fakeNode) Value() compute.Value {
+	return n
+}
+
+type fakeBuilder struct {
+	notimplemented.Builder
+}
+
+func (*fakeBuilder) OpShape(op compute.Value) (shapes.Shape, error) {
+	if n, ok := op.(*fakeNode); ok {
+		return n.shape, nil
+	}
+	return shapes.Invalid(), fmt.Errorf("unexpected op %T", op)
+}
+
+type fakeFunction struct {
+	notimplemented.Function
+	reshapeDims  [][]int
+	concatAxis   int
+	concatInputs []compute.Value
+}
+
+func (*fakeFunction) Builder() compute.Builder { return &fakeBuilder{} }
 
 func (*fakeFunction) Constant(any, ...int) (compute.Value, error) { return &fakeNode{}, nil }
+
+func (f *fakeFunction) Reshape(operand compute.Value, dimensions ...int) (compute.Value, error) {
+	f.reshapeDims = append(f.reshapeDims, slices.Clone(dimensions))
+	return operand, nil
+}
+
+func (f *fakeFunction) Concatenate(axis int, operands ...compute.Value) (compute.Value, error) {
+	f.concatAxis = axis
+	f.concatInputs = slices.Clone(operands)
+	return &fakeNode{}, nil
+}
 
 type fakeBackend struct {
 	toElementCalls int
@@ -151,5 +193,41 @@ func GenericFn[N int, Shape []int](x [Shape...]float32) [Shape...]float32 { retu
 	}
 	if gotPassthrough != tfShape || bck.toElementCalls != toElementBefore {
 		t.Errorf("passthrough = (%v, toElementCalls=%d), want (%v, %d)", gotPassthrough, bck.toElementCalls, tfShape, toElementBefore)
+	}
+}
+
+func TestConcatDynamicShape(t *testing.T) {
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(`package testpkg`); err != nil {
+		t.Fatal(err)
+	}
+	fn := &fakeFunction{concatAxis: -1}
+	reg, ops := newRegistry(&fakeBackend{}, bld, fn, nil)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fitp, err := itp.ForFile(pkg.IR().File(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dynNode := &fakeNode{shape: shapes.Shape{DType: dtypes.Float32, Dimensions: []int{shapes.DynamicDim, 3}}}
+	staticNode := &fakeNode{shape: shapes.Make(dtypes.Float32, 2, 3)}
+	got, err := ops.Concat(fitp, nil, []engine.NumericalElement{dynNode, staticNode}, irhelper.ArrayType(ir.Float32Type(), 1))
+	if err != nil {
+		t.Fatalf("Concat() unexpected error: %v", err)
+	}
+	if got == nil {
+		t.Fatal("Concat() returned nil element")
+	}
+	wantReshapeDims := [][]int{{shapes.DynamicDim}, {6}}
+	if !slices.EqualFunc(fn.reshapeDims, wantReshapeDims, slices.Equal) {
+		t.Errorf("Reshape dims = %v, want %v", fn.reshapeDims, wantReshapeDims)
+	}
+	wantInputs := []compute.Value{dynNode, staticNode}
+	if fn.concatAxis != 0 || !slices.Equal(fn.concatInputs, wantInputs) {
+		t.Errorf("Concatenate(axis=%d, inputs=%v), want (axis=0, inputs=%v)", fn.concatAxis, fn.concatInputs, wantInputs)
 	}
 }
