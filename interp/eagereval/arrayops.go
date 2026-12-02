@@ -363,54 +363,20 @@ func (ao *Ops) axesFromShape(ctx ir.Evaluator, axlens []int) (*elements.Slice, e
 	return elements.NewSlice(ir.IntSliceType(), axes)
 }
 
-func checkCompositeChildren(tev ir.TypeEval, name string, el ir.Element) error {
-	switch elT := el.(type) {
-	case *elements.NamedType:
-		under, err := elT.Under()
-		if err != nil {
-			return err
-		}
-		valNamed, err := cast.To[*ir.NamedType](elT.Type())
-		if err != nil {
-			return err
-		}
-		return checkElement(tev, name, valNamed.Underlying.Val(), under)
-	case *elements.Struct:
-		for _, field := range elT.StructType().Fields.Fields() {
-			fieldName := field.Name.Name
-			childName := fieldName
-			if name != "" {
-				childName = name + "." + fieldName
-			}
-			if err := checkElement(tev, childName, field.Type(), elT.FieldValue(fieldName)); err != nil {
-				return err
-			}
-		}
-	case *elements.Slice:
-		sliceType, err := cast.To[*ir.SliceType](ir.Underlying(elT.Type()))
-		if err != nil {
-			return err
-		}
-		elementType, ok := sliceType.ElementType()
-		if !ok {
-			return fmterr.Internalf("cannot get element type of %s", elT.Type().ReferString(tev.File()))
-		}
-		for i, item := range elT.Elements() {
-			if err := checkElement(tev, fmt.Sprintf("%s[%d]", name, i), elementType, item); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+type inputFactory struct {
+	tev  ir.TypeEval
+	name string
 }
 
-func checkElement(tev ir.TypeEval, name string, want ir.Type, el ir.Element) error {
-	if el == nil {
-		return hostio.InputTypeError(name, want, nil)
+var _ elements.Factory = inputFactory{}
+
+func (f inputFactory) checkElement(name string, want ir.Type, el ir.Element) error {
+	if el == nil || el.Type() == nil {
+		return hostio.InputTypeError(name, want, el)
 	}
 	if tp, ok := want.(*ir.GenericTypeParam); ok {
 		var err error
-		if want, err = concrete.Concrete(tev, tp); err != nil {
+		if want, err = concrete.Concrete(f.tev, tp); err != nil {
 			return err
 		}
 	}
@@ -421,61 +387,59 @@ func checkElement(tev ir.TypeEval, name string, want ir.Type, el ir.Element) err
 		}
 		return nil
 	}
-	ok, err := ir.AssignableTo(tev, el.Type(), want)
+	ok, err := ir.AssignableTo(f.tev, el.Type(), want)
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return hostio.InputTypeError(name, want, el)
 	}
-	return checkCompositeChildren(tev, name, el)
+	return nil
 }
 
-func mapValue(val hostio.Value, fn func(hostio.Value) (hostio.Value, error)) (hostio.Value, error) {
-	switch valT := val.(type) {
-	case *elements.NamedType:
-		under, err := valT.Under()
-		if err != nil {
-			return nil, err
-		}
-		underVal, err := cast.To[hostio.Value](under)
-		if err != nil {
-			return nil, err
-		}
-		mapped, err := mapValue(underVal, fn)
-		if err != nil {
-			return nil, err
-		}
-		return elements.NewNamedType(valT.TypeMethods(), mapped), nil
-	case *elements.Struct:
-		fields := valT.StructType().Fields.Fields()
-		els := make([]ir.Element, len(fields))
-		for i, field := range fields {
-			fieldVal, err := cast.To[hostio.Value](valT.FieldValue(field.Name.Name))
-			if err != nil {
-				return nil, err
-			}
-			if els[i], err = mapValue(fieldVal, fn); err != nil {
-				return nil, err
-			}
-		}
-		return elements.NewStructFromElements(valT.StructType(), els)
-	case *elements.Slice:
-		src := valT.Elements()
-		els := make([]ir.Element, len(src))
-		for i, el := range src {
-			elVal, err := cast.To[hostio.Value](el)
-			if err != nil {
-				return nil, err
-			}
-			if els[i], err = mapValue(elVal, fn); err != nil {
-				return nil, err
-			}
-		}
-		return elements.NewSlice(valT.Type(), els)
-	default:
-		return fn(val)
+func (f inputFactory) NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error) {
+	valNamed, err := cast.To[*ir.NamedType](typ)
+	if err != nil {
+		return nil, err
 	}
+	if err := f.checkElement(f.name, valNamed.Underlying.Val(), under); err != nil {
+		return nil, err
+	}
+	return elements.NewNamedType(typ, under), nil
+}
+
+func (f inputFactory) NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error) {
+	for _, field := range typ.Fields.Fields() {
+		if !ir.ValidIdent(field.Name) {
+			continue
+		}
+		fieldName := field.Name.Name
+		childName := fieldName
+		if f.name != "" {
+			childName = f.name + "." + fieldName
+		}
+		if err := f.checkElement(childName, field.Type(), fields[fieldName]); err != nil {
+			return nil, err
+		}
+	}
+	return elements.NewStruct(typ, fields)
+}
+
+func (f inputFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error) {
+	sliceType, err := cast.To[*ir.SliceType](ir.Underlying(typ))
+	if err != nil {
+		return nil, err
+	}
+	elementType, ok := sliceType.ElementType()
+	if !ok {
+		return nil, fmterr.Internalf("cannot get element type of %s", typ.ReferString(f.tev.File()))
+	}
+	for i, item := range values {
+		if err := f.checkElement(fmt.Sprintf("%s[%d]", f.name, i), elementType, item); err != nil {
+			return nil, err
+		}
+	}
+	return elements.NewSlice(typ, values)
 }
 
 func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
@@ -494,15 +458,22 @@ func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Val
 	if field.Name != nil {
 		name = field.Name.Name
 	}
-	if err := checkCompositeChildren(tev, name, val); err != nil {
+	factory := inputFactory{tev: tev, name: name}
+	if _, err := elements.TransformWith(factory, func(leaf ir.Element) (ir.Element, error) {
+		return leaf, nil
+	}, val); err != nil {
 		return nil, err
 	}
-	return mapValue(val, func(leaf hostio.Value) (hostio.Value, error) {
-		if arr, ok := leaf.(*hostio.HostArray); ok {
+	return elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+		leafVal, err := cast.To[hostio.Value](leaf)
+		if err != nil {
+			return nil, err
+		}
+		if arr, ok := leafVal.(*hostio.HostArray); ok {
 			return ao.nodeFromArray(arr, arr.Type())
 		}
-		return ao.toElement(ev, leaf, leaf.Type())
-	})
+		return ao.toElement(ev, leafVal, leafVal.Type())
+	}, val)
 }
 
 // ElementFromReceiverValue converts a function receiver value into an element.
@@ -530,13 +501,16 @@ func (ao *Ops) Values(els []ir.Element) ([]hostio.Value, error) {
 		return nil, err
 	}
 	for i, val := range vals {
-		vals[i], err = mapValue(val, func(leaf hostio.Value) (hostio.Value, error) {
+		el, err := elements.Transform(func(leaf ir.Element) (ir.Element, error) {
 			if _, ok := leaf.(engine.ConstantElement); ok {
 				return togo.CpValueT[hostio.Value](leaf)
 			}
-			return leaf, nil
-		})
+			return cast.To[hostio.Value](leaf)
+		}, val)
 		if err != nil {
+			return nil, err
+		}
+		if vals[i], err = cast.To[hostio.Value](el); err != nil {
 			return nil, err
 		}
 	}

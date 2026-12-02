@@ -3,6 +3,7 @@ package eagereval
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gomlx/compute"
@@ -23,7 +24,16 @@ import (
 
 type fakeNode struct {
 	NumericalNode
-	shape shapes.Shape
+	typ          ir.Type
+	shape        shapes.Shape
+	fromConstant bool
+}
+
+func (n *fakeNode) Type() ir.Type {
+	if n.typ == nil {
+		return ir.UnknownType()
+	}
+	return n.typ
 }
 
 func (n *fakeNode) Materialise(materialise.Materialiser) (materialise.Node, error) {
@@ -47,14 +57,20 @@ func (*fakeBuilder) OpShape(op compute.Value) (shapes.Shape, error) {
 
 type fakeFunction struct {
 	notimplemented.Function
-	reshapeDims  [][]int
-	concatAxis   int
-	concatInputs []compute.Value
+	arrayConstantCalls int
+	reshapeDims        [][]int
+	concatAxis         int
+	concatInputs       []compute.Value
 }
 
 func (*fakeFunction) Builder() compute.Builder { return &fakeBuilder{} }
 
-func (*fakeFunction) Constant(any, ...int) (compute.Value, error) { return &fakeNode{}, nil }
+func (f *fakeFunction) Constant(_ any, dims ...int) (compute.Value, error) {
+	if len(dims) > 0 {
+		f.arrayConstantCalls++
+	}
+	return &fakeNode{fromConstant: true}, nil
+}
 
 func (f *fakeFunction) Reshape(operand compute.Value, dimensions ...int) (compute.Value, error) {
 	f.reshapeDims = append(f.reshapeDims, slices.Clone(dimensions))
@@ -68,12 +84,20 @@ func (f *fakeFunction) Concatenate(axis int, operands ...compute.Value) (compute
 }
 
 type fakeBackend struct {
-	toElementCalls int
+	toElementCalls     int
+	leafToElementCalls int
 }
 
-func (b *fakeBackend) ToElement(compute.Value, ir.Type) (NumericalNode, error) {
+func (b *fakeBackend) ToElement(val compute.Value, tp ir.Type) (NumericalNode, error) {
 	b.toElementCalls++
-	return &fakeNode{}, nil
+	node, ok := val.(*fakeNode)
+	if !ok {
+		return nil, fmt.Errorf("cannot convert %T to element", val)
+	}
+	if !node.fromConstant {
+		b.leafToElementCalls++
+	}
+	return &fakeNode{typ: tp}, nil
 }
 
 func TestConstantCanonical(t *testing.T) {
@@ -229,5 +253,396 @@ func TestConcatDynamicShape(t *testing.T) {
 	wantInputs := []compute.Value{dynNode, staticNode}
 	if fn.concatAxis != 0 || !slices.Equal(fn.concatInputs, wantInputs) {
 		t.Errorf("Concatenate(axis=%d, inputs=%v), want (axis=0, inputs=%v)", fn.concatAxis, fn.concatInputs, wantInputs)
+	}
+}
+
+func TestElementFromValueComposite(t *testing.T) {
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(`package testpkg
+
+type Vec [2]int32
+
+type Inner struct {
+	B [3]float32
+}
+
+type Outer struct {
+	A     [2]int32
+	Inner Inner
+	Items []int32
+}
+
+type WithBlank struct {
+	_ int32
+	A [2]int32
+}
+
+func UseOuter(o Outer) int32 { return o.Items[0] }
+func (Outer) UnnamedRecv() int32 { return 0 }
+func UseVec(v Vec) Vec { return v }
+func UseWithBlank(w WithBlank) [2]int32 { return w.A }`); err != nil {
+		t.Fatal(err)
+	}
+	useOuter := pkg.IR().FindFunc("UseOuter").(*ir.FuncDecl)
+	useVec := pkg.IR().FindFunc("UseVec").(*ir.FuncDecl)
+	useWithBlank := pkg.IR().FindFunc("UseWithBlank").(*ir.FuncDecl)
+
+	vecType := pkg.IR().Decls.TypeByName("Vec")
+	innerType := pkg.IR().Decls.TypeByName("Inner")
+	innerStructType := innerType.Underlying.Val().(*ir.StructType)
+	outerType := pkg.IR().Decls.TypeByName("Outer")
+	outerStructType := outerType.Underlying.Val().(*ir.StructType)
+	withBlankType := pkg.IR().Decls.TypeByName("WithBlank")
+	withBlankStructType := withBlankType.Underlying.Val().(*ir.StructType)
+	unnamedRecv := ir.MethodByName(outerType, "UnnamedRecv").(*ir.FuncDecl)
+
+	int32Array2 := irhelper.ArrayType(ir.Int32Type(), 2)
+	float32Array3 := irhelper.ArrayType(ir.Float32Type(), 3)
+	int32SliceType := outerStructType.Fields.Fields()[2].Type()
+
+	bck := &fakeBackend{}
+	fn := &fakeFunction{}
+	reg, ops := newRegistry(bck, bld, fn, useOuter.FType)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fitp, err := itp.ForFile(pkg.IR().File(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mustInt32HostArray := func(typ ir.Type, flat []int32, dims ...int) *hostio.HostArray {
+		t.Helper()
+		arr, err := hostio.NewHostArrayFromFlat(typ, flat, dims...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return arr
+	}
+	mustSlice := func(typ ir.Type, els ...ir.Element) *elements.Slice {
+		t.Helper()
+		s, err := elements.NewSlice(typ, els)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	mustStruct := func(typ *ir.StructType, fields map[string]ir.Element) *elements.Struct {
+		t.Helper()
+		s, err := elements.NewStruct(typ, fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	makeOuter := func(a, inner, items ir.Element) *elements.NamedType {
+		t.Helper()
+		return elements.NewNamedType(outerType, mustStruct(outerStructType, map[string]ir.Element{
+			"A":     a,
+			"Inner": inner,
+			"Items": items,
+		}))
+	}
+	validInner := func() *elements.NamedType {
+		return elements.NewNamedType(innerType, mustStruct(innerStructType, map[string]ir.Element{
+			"B": &fakeNode{typ: float32Array3},
+		}))
+	}
+	validItems := func() *elements.Slice {
+		return mustSlice(int32SliceType, &fakeNode{typ: ir.Int32Type()}, &fakeNode{typ: ir.Int32Type()})
+	}
+
+	outerField := useOuter.FType.Params.Fields()[0]
+	inB := &fakeNode{typ: float32Array3}
+	inInner := elements.NewNamedType(innerType, mustStruct(innerStructType, map[string]ir.Element{
+		"B": inB,
+	}))
+	inItem0, inItem1 := &fakeNode{typ: ir.Int32Type()}, &fakeNode{typ: ir.Int32Type()}
+	validOuter := makeOuter(
+		mustInt32HostArray(int32Array2, []int32{1, 2}, 2),
+		inInner,
+		mustSlice(int32SliceType, inItem0, inItem1),
+	)
+	arrayConstantsBefore := fn.arrayConstantCalls
+	leafToElementBefore := bck.leafToElementCalls
+	gotEl, err := ops.ElementFromArgValue(fitp, outerField, 0, validOuter)
+	if err != nil {
+		t.Fatalf("ElementFromArgValue(validOuter) unexpected error: %v", err)
+	}
+	if got := fn.arrayConstantCalls - arrayConstantsBefore; got != 1 {
+		t.Errorf("validOuter arrayConstantCalls = %d, want 1", got)
+	}
+	if got := bck.leafToElementCalls - leafToElementBefore; got != 3 {
+		t.Errorf("validOuter leafToElementCalls = %d, want 3", got)
+	}
+	gotNamed, ok := gotEl.(*elements.NamedType)
+	if !ok {
+		t.Fatalf("ElementFromArgValue returned %T, want *elements.NamedType", gotEl)
+	}
+	gotStruct := gotNamed.Underlying().(*elements.Struct)
+	if gotA, ok := gotStruct.FieldValue("A").(*fakeNode); !ok || gotA.Type() != int32Array2 {
+		t.Errorf("field A = %T (type %v), want *fakeNode with type %v", gotStruct.FieldValue("A"), gotStruct.FieldValue("A").Type(), int32Array2)
+	}
+	gotInnerStruct := gotStruct.FieldValue("Inner").(*elements.NamedType).Underlying().(*elements.Struct)
+	gotB, ok := gotInnerStruct.FieldValue("B").(*fakeNode)
+	if !ok || gotB == inB || gotB.Type().ReferString(nil) != "[3]float32" {
+		t.Errorf("field Inner.B = %T (same=%v, type=%s), want converted *fakeNode with type [3]float32", gotInnerStruct.FieldValue("B"), gotB == inB, gotInnerStruct.FieldValue("B").Type().ReferString(nil))
+	}
+	gotItems := gotStruct.FieldValue("Items").(*elements.Slice).Elements()
+	if len(gotItems) != 2 {
+		t.Fatalf("len(Items) = %d, want 2", len(gotItems))
+	}
+	for i, inItem := range []*fakeNode{inItem0, inItem1} {
+		gotItem, ok := gotItems[i].(*fakeNode)
+		if !ok || gotItem == inItem || gotItem.Type() != ir.Int32Type() {
+			t.Errorf("Items[%d] = %T (same=%v, type=%v), want converted *fakeNode with type int32", i, gotItems[i], gotItem == inItem, gotItems[i].Type())
+		}
+	}
+
+	// Unknown-typed backend leaf is accepted for non-composite fields and unnamed receivers.
+	unknownAOuter := makeOuter(&fakeNode{}, validInner(), validItems())
+	if _, err := ops.ElementFromReceiverValue(fitp, unnamedRecv.FType.ReceiverField(), unknownAOuter); err != nil {
+		t.Fatalf("ElementFromReceiverValue(unknownAOuter) unexpected error: %v", err)
+	}
+
+	vecField := useVec.FType.Params.Fields()[0]
+	validVec := elements.NewNamedType(vecType, mustInt32HostArray(int32Array2, []int32{3, 4}, 2))
+	if _, err := ops.ElementFromArgValue(fitp, vecField, 0, validVec); err != nil {
+		t.Fatalf("ElementFromArgValue(validVec) unexpected error: %v", err)
+	}
+
+	// Blank (_) and unnamed struct fields are skipped during traversal and validation.
+	withBlankField := useWithBlank.FType.Params.Fields()[0]
+	validWithBlank := elements.NewNamedType(withBlankType, mustStruct(withBlankStructType, map[string]ir.Element{
+		"A": mustInt32HostArray(int32Array2, []int32{5, 6}, 2),
+	}))
+	gotWithBlank, err := ops.ElementFromArgValue(fitp, withBlankField, 0, validWithBlank)
+	if err != nil {
+		t.Fatalf("ElementFromArgValue(validWithBlank) unexpected error: %v", err)
+	}
+	gotBlankA := gotWithBlank.(*elements.NamedType).Underlying().(*elements.Struct).FieldValue("A")
+	if gotA, ok := gotBlankA.(*fakeNode); !ok || gotA.Type() != int32Array2 {
+		t.Errorf("WithBlank.A = %T (type %v), want *fakeNode with type %v", gotBlankA, gotBlankA.Type(), int32Array2)
+	}
+
+	unnamedFieldStructType := &ir.StructType{
+		Fields: irhelper.Fields(ir.Int32Type(), "A", int32Array2),
+	}
+	validUnnamedFieldStruct := mustStruct(unnamedFieldStructType, map[string]ir.Element{
+		"A": mustInt32HostArray(int32Array2, []int32{7, 8}, 2),
+	})
+	gotUnnamedField, err := ops.ElementFromArgValue(fitp, outerField, 0, validUnnamedFieldStruct)
+	if err != nil {
+		t.Fatalf("ElementFromArgValue(validUnnamedFieldStruct) unexpected error: %v", err)
+	}
+	gotUnnamedA := gotUnnamedField.(*elements.Struct).FieldValue("A")
+	if gotA, ok := gotUnnamedA.(*fakeNode); !ok || gotA.Type() != int32Array2 {
+		t.Errorf("unnamedFieldStruct.A = %T (type %v), want *fakeNode with type %v", gotUnnamedA, gotUnnamedA.Type(), int32Array2)
+	}
+
+	strVal, err := elements.NewString("bad", ir.StringType())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unnamedRecvField := unnamedRecv.FType.ReceiverField()
+	badInner := elements.NewNamedType(innerType, mustStruct(innerStructType, map[string]ir.Element{
+		"B": &fakeNode{typ: int32Array2},
+	}))
+
+	tests := []struct {
+		name     string
+		receiver bool
+		field    *ir.Field
+		val      hostio.Value
+		wantErr  string
+	}{
+		{
+			name:    "wrong array shape in struct field",
+			field:   outerField,
+			val:     makeOuter(mustInt32HostArray(irhelper.ArrayType(ir.Int32Type(), 1), []int32{1}, 1), validInner(), validItems()),
+			wantErr: "cannot use [1]int32 as [2]int32 for argument o.A",
+		},
+		{
+			name:     "wrong array shape in unnamed receiver struct field",
+			receiver: true,
+			field:    unnamedRecvField,
+			val:      makeOuter(mustInt32HostArray(irhelper.ArrayType(ir.Int32Type(), 1), []int32{1}, 1), validInner(), validItems()),
+			wantErr:  "cannot use [1]int32 as [2]int32 for argument A",
+		},
+		{
+			name:    "wrong dtype in struct field",
+			field:   outerField,
+			val:     makeOuter(&fakeNode{typ: irhelper.ArrayType(ir.Float32Type(), 2)}, validInner(), validItems()),
+			wantErr: "cannot use [2]float32 as [2]int32 for argument o.A",
+		},
+		{
+			name:    "non-numeric leaf in struct field",
+			field:   outerField,
+			val:     makeOuter(strVal, validInner(), validItems()),
+			wantErr: "cannot use string as [2]int32 for argument o.A",
+		},
+		{
+			name:    "nested struct field mismatch avoids sibling conversion",
+			field:   outerField,
+			val:     makeOuter(mustInt32HostArray(int32Array2, []int32{1, 2}, 2), badInner, validItems()),
+			wantErr: "cannot use [2]int32 as [3]float32 for argument o.B",
+		},
+		{
+			name:    "nil struct field",
+			field:   outerField,
+			val:     makeOuter(nil, validInner(), validItems()),
+			wantErr: "cannot use <nil> as [2]int32 for argument o.A",
+		},
+		{
+			name:  "missing struct field",
+			field: outerField,
+			val: elements.NewNamedType(outerType, mustStruct(outerStructType, map[string]ir.Element{
+				"Inner": validInner(),
+				"Items": validItems(),
+			})),
+			wantErr: "cannot use <nil> as [2]int32 for argument o.A",
+		},
+		{
+			name:    "unknown leaf for struct field",
+			field:   outerField,
+			val:     makeOuter(&fakeNode{typ: int32Array2}, &fakeNode{}, validItems()),
+			wantErr: "cannot use *eagereval.fakeNode as testpkg.Inner for argument o.Inner",
+		},
+		{
+			name:    "unknown leaf for slice field",
+			field:   outerField,
+			val:     makeOuter(&fakeNode{typ: int32Array2}, validInner(), &fakeNode{}),
+			wantErr: "cannot use *eagereval.fakeNode as []int32 for argument o.Items",
+		},
+		{
+			name:    "wrong slice element type",
+			field:   outerField,
+			val:     makeOuter(&fakeNode{typ: int32Array2}, validInner(), mustSlice(int32SliceType, &fakeNode{typ: ir.Float32Type()})),
+			wantErr: "cannot use float32 as int32 for argument o[0]",
+		},
+		{
+			name:    "wrong underlying type for named type",
+			field:   vecField,
+			val:     elements.NewNamedType(vecType, &fakeNode{typ: float32Array3}),
+			wantErr: "cannot use [3]float32 as [2]int32 for argument v",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			arrayConstantBefore := fn.arrayConstantCalls
+			leafToElementBefore := bck.leafToElementCalls
+			var err error
+			if tc.receiver {
+				_, err = ops.ElementFromReceiverValue(fitp, tc.field, tc.val)
+			} else {
+				_, err = ops.ElementFromArgValue(fitp, tc.field, 0, tc.val)
+			}
+			if err == nil {
+				t.Fatalf("ElementFromValue(%s) succeeded, want InputTypeError", tc.name)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("ElementFromValue(%s) error = %q, want substring %q", tc.name, err.Error(), tc.wantErr)
+			}
+			if fn.arrayConstantCalls != arrayConstantBefore || bck.leafToElementCalls != leafToElementBefore {
+				t.Errorf("ElementFromValue(%s) converted input leaves (arrayConstant=%d->%d, leafToElement=%d->%d), want none on invalid composite",
+					tc.name, arrayConstantBefore, fn.arrayConstantCalls, leafToElementBefore, bck.leafToElementCalls)
+			}
+		})
+	}
+}
+
+func TestValuesUnwrapsConstants(t *testing.T) {
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(`package testpkg
+
+type S struct {
+	C     int
+	D     int32
+	Items []int
+}`); err != nil {
+		t.Fatal(err)
+	}
+	sType := pkg.IR().Decls.TypeByName("S")
+	sStructType := sType.Underlying.Val().(*ir.StructType)
+
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fitp, err := itp.ForFile(pkg.IR().File(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newConst := func(v int) engine.ConstantElement {
+		t.Helper()
+		cst, err := numbers.NewConstant(ir.IntType(), v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		el, err := ops.ElementFromHostValue(fitp, cst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return el
+	}
+
+	topConst := newConst(1)
+	fieldConst := newConst(2)
+	sliceConst := newConst(3)
+	dynNode := &fakeNode{typ: ir.Int32Type()}
+
+	nestedSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{sliceConst})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sVal, err := elements.NewStruct(sStructType, map[string]ir.Element{
+		"C":     fieldConst,
+		"D":     dynNode,
+		"Items": nestedSlice,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	namedS := elements.NewNamedType(sType, sVal)
+	topSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{topConst})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	vals, err := ops.Values([]ir.Element{topSlice, namedS})
+	if err != nil {
+		t.Fatalf("Values() unexpected error: %v", err)
+	}
+	if len(vals) != 2 {
+		t.Fatalf("len(Values()) = %d, want 2", len(vals))
+	}
+	if _, isConst := vals[0].(engine.ConstantElement); isConst {
+		t.Errorf("vals[0] is still ConstantElement (%T), want unwrapped node", vals[0])
+	}
+	if _, ok := vals[0].(*fakeNode); !ok {
+		t.Errorf("vals[0] = %T, want *fakeNode", vals[0])
+	}
+	gotNamed, ok := vals[1].(*elements.NamedType)
+	if !ok {
+		t.Fatalf("vals[1] = %T, want *elements.NamedType", vals[1])
+	}
+	gotStruct := gotNamed.Underlying().(*elements.Struct)
+	if _, ok := gotStruct.FieldValue("C").(*fakeNode); !ok {
+		t.Errorf("field C = %T, want unwrapped *fakeNode", gotStruct.FieldValue("C"))
+	}
+	if gotStruct.FieldValue("D") != dynNode {
+		t.Errorf("field D = %v, want %v", gotStruct.FieldValue("D"), dynNode)
+	}
+	gotItems := gotStruct.FieldValue("Items").(*elements.Slice).Elements()
+	if len(gotItems) != 1 {
+		t.Fatalf("len(Items) = %d, want 1", len(gotItems))
+	}
+	if _, ok := gotItems[0].(*fakeNode); !ok {
+		t.Errorf("Items[0] = %T, want unwrapped *fakeNode", gotItems[0])
 	}
 }
