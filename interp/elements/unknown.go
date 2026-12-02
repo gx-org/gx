@@ -53,7 +53,7 @@ func (unknown) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.Numeric
 	return unknownEl, nil
 }
 
-func (unknown) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
+func (unknown) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
 	return unknownEl, nil
 }
 

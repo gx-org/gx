@@ -213,7 +213,7 @@ func (n *BackendNode) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.
 }
 
 // Slice returns a node slicing the array.
-func (n *BackendNode) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
+func (n *BackendNode) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
 	return nil, errors.Errorf("not implemented for %T", n)
 }
 func (n *BackendNode) sliceArrayFromConstant(index engine.ConstantElement, typ ir.Type) (engine.NumericalElement, error) {

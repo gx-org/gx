@@ -608,11 +608,18 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 			return nil, err
 		}
 	}
+	typ, err := concretizeType(fitp, expr, expr.Type())
+	if err != nil {
+		return nil, err
+	}
+	if vt, ok := typ.(*ir.VarArgsType); ok {
+		typ = vt.Typ
+	}
 	slice, isSlice := el.(engine.Slicer)
 	if !isSlice {
 		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "index expression not supported for %s expression (element: %T)", expr.X.SourceString(nil), el)
 	}
-	return slice.Slice(fitp.env, expr, low, high)
+	return slice.Slice(fitp.env, expr, low, high, typ)
 }
 
 func evalSliceLiteral(fitp *Interpreter, expr *ir.SliceLitExpr) (ir.Element, error) {

@@ -25,13 +25,13 @@ import (
 
 type arraySlice struct {
 	core
-	expr      ir.Expr
 	x         engine.Element
 	low, high engine.Element
+	typ       ir.Type
 }
 
 // NewSlice returns a slice operation.
-func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, low, high engine.NumericalElement) (_ engine.Element, err error) {
+func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, low, high engine.NumericalElement, typ ir.Type) (_ engine.Element, err error) {
 	lowEl, err := cast.To[engine.Element](low)
 	if err != nil {
 		return nil, err
@@ -41,10 +41,10 @@ func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, low, high e
 		return nil, err
 	}
 	el := &arraySlice{
-		expr: expr,
 		x:    x,
 		low:  lowEl,
 		high: highEl,
+		typ:  typ,
 	}
 	el.core = core{el: el}
 	return el, nil
@@ -52,14 +52,14 @@ func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, low, high e
 
 // Type of the element.
 func (a *arraySlice) Type() ir.Type {
-	return a.expr.Type()
+	return a.typ
 }
 
 // Expr returns the IR expression represented by the variable.
 func (a *arraySlice) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
 	x, err := ir.ToSingleExpr(ev, src, a.x)
 	return []ir.Expr{&ir.CastExpr{
-		Typ: a.expr.Type(),
+		Typ: a.typ,
 		X:   x,
 	}}, err
 }

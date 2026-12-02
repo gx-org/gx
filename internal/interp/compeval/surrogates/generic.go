@@ -68,8 +68,8 @@ func (g *genericType) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.
 }
 
 // Slice the array given a low and high value.
-func (g *genericType) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
-	return cpevops.NewSlice(env, expr, g, low, high)
+func (g *genericType) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return cpevops.NewSlice(env, expr, g, low, high, typ)
 }
 
 // Reshape an element.

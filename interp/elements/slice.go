@@ -96,7 +96,7 @@ func (n *Slice) Flatten() ([]ir.Element, error) {
 }
 
 // Slice returns a slice of a slice.
-func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
+func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
 	lowIndex, err := n.lowBound(low)
 	if err != nil {
 		return nil, err
@@ -105,7 +105,7 @@ func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, low, high engine.Numeri
 	if err != nil {
 		return nil, err
 	}
-	return NewSlice(n.typ, n.values[lowIndex:highIndex])
+	return NewSlice(typ, n.values[lowIndex:highIndex])
 }
 
 func (n *Slice) highBound(high engine.NumericalElement) (int, error) {
