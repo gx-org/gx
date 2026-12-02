@@ -6,26 +6,26 @@ package binary
 func TestAdd(a, b int) int {
 	return a + b
 	// Want:
-	// a+b
+	// a + b
 }
 
 //gx:compeval
 func TestSub(a, b int) int {
 	return a - b
 	// Want:
-	// a-b
+	// a - b
 }
 
 //gx:compeval
 func TestMul(a, b int) int {
 	return a * b
 	// Want:
-	// a*b
+	// a * b
 }
 
 //gx:compeval
 func TestQuo(a, b int) int {
 	return a / b
 	// Want:
-	// a/b
+	// a / b
 }

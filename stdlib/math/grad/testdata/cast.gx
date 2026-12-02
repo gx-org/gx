@@ -23,11 +23,11 @@ func TestCastGrad() ([2][3]float64, [6]float32) {
 	// Trace:
 	// cast.gx:0
 	// 	func(x [6]float32) ([2][3]float64, func(res [2][3]float64) [6]float32) {
-	// 		fwd0 := 2*x
+	// 		fwd0 := 2 * x
 	// 		fwd1 := [2][3]float64(fwd0)
 	// 		selfVJPFunc := func(res [2][3]float64) [6]float32 {
 	// 			bck1 := [6]float32(res)
-	// 			bck0y := 2*bck1
+	// 			bck0y := 2 * bck1
 	// 			return bck0y
 	// 		}
 	// 		return fwd1, selfVJPFunc

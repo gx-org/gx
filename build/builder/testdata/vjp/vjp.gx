@@ -39,10 +39,10 @@ func TestVJPSoftMax() (float32, float32) {
 	// 	func(x float32) (float32, func(res float32) float32) {
 	// 		fwd0 := -x
 	// 		fwd1, ExpVJP := grad.Reverse(math.Exp)(fwd0)
-	// 		fwd2 := 1+fwd1
-	// 		fwd3 := 1/fwd2
+	// 		fwd2 := 1 + fwd1
+	// 		fwd3 := 1 / fwd2
 	// 		selfVJPFunc := func(res float32) float32 {
-	// 			bck3y := -res/(fwd2*fwd2)
+	// 			bck3y := -res / (fwd2 * fwd2)
 	// 			bck1 := ExpVJP(bck3y)
 	// 			bck0 := -bck1
 	// 			return bck0
@@ -122,9 +122,9 @@ func TestVJPLog() (float64, float64) {
 	// Trace:
 	// vjp.gx:0
 	// 	func[T dtype.Nums, S []int](par [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
-	// 		fwd0 := Log[T][S](par)
+	// 		fwd0 := math.Log[T][S](par)
 	// 		selfVJPFunc := func(res [S...]T) [S...]T {
-	// 			return res*inverse[T][S](par)
+	// 			return res * math.inverse[T][S](par)
 	// 		}
 	// 		return fwd0, selfVJPFunc
 	// 	}

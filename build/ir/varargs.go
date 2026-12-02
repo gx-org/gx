@@ -15,6 +15,7 @@
 package ir
 
 import (
+	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -169,7 +170,7 @@ func (expr *VarArgsExpr) Type() Type {
 
 // SourceString returns the GX source code of the expression.
 func (expr *VarArgsExpr) SourceString(from *File) string {
-	return "..." + expr.Elt.Typ.DType.SourceString(from)
+	return gxfmt.Format(expr.Refer(from))
 }
 
 // Visit traverses the varargs type expression.
@@ -211,7 +212,7 @@ func (s *VarArgsIndex) Node() ast.Node {
 
 // SourceString returns a GX code source string.
 func (s *VarArgsIndex) SourceString(from *File) string {
-	return s.X.SourceString(from)
+	return gxfmt.Format(s.Refer(from))
 }
 
 // IndexForVarArgs returns the expression at the ith position.

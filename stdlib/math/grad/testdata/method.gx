@@ -26,15 +26,15 @@ func TestMethod() (float32, S, float32) {
 	// Trace:
 	// method.gx:0
 	// 	func (s S)(x float32) (float32, func(res float32) S, func(res float32) float32) {
-	// 		fwd0 := x*s.a
+	// 		fwd0 := x * s.a
 	// 		selfVJPFuncWRTs := func(res float32) S {
-	// 			bck0y := x*res
+	// 			bck0y := x * res
 	// 			return S{
 	// 				a: bck0y,
 	// 			}
 	// 		}
 	// 		selfVJPFuncWRTx := func(res float32) float32 {
-	// 			bck0x := res*s.a
+	// 			bck0x := res * s.a
 	// 			return bck0x
 	// 		}
 	// 		return fwd0, selfVJPFuncWRTs, selfVJPFuncWRTx

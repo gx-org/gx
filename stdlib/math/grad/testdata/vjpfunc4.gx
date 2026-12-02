@@ -21,12 +21,12 @@ func TestVJPAssign() (float32, float32) {
 	// vjpfunc4.gx:0
 	// 	func(x float32) (float32, func(res float32) float32) {
 	// 		a := x
-	// 		fwd0 := a*x
+	// 		fwd0 := a * x
 	// 		a1 := fwd0
 	// 		selfVJPFunc := func(res float32) float32 {
-	// 			bck0y := a*res
-	// 			bck0x := res*x
-	// 			return bck0x+bck0y
+	// 			bck0y := a * res
+	// 			bck0x := res * x
+	// 			return bck0x + bck0y
 	// 		}
 	// 		return a1, selfVJPFunc
 	// 	}

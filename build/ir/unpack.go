@@ -15,6 +15,7 @@
 package ir
 
 import (
+	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -102,7 +103,7 @@ func (u *UnpackExpr) IndexForVarArgs(errsrc ErrSource, i int) (Expr, bool) {
 
 // SourceString returns the GX source code of the expression.
 func (u *UnpackExpr) SourceString(from *File) string {
-	return u.X.SourceString(from) + "..."
+	return gxfmt.Format(u.Refer(from))
 }
 
 // Visit traverses the unpacked expression.

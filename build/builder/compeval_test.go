@@ -114,7 +114,7 @@ func isEven(a int) int {
 }
 
 func f[A int]() [isEven(A)]float32 {
-    return [A]float32{} // ERROR cannot use [A]float32 as [A+1]float32 value in return statement
+    return [A]float32{} // ERROR cannot use [A]float32 as [A + 1]float32 value in return statement
 }
 `,
 		},

@@ -16,7 +16,6 @@ package ir
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/gx-org/gx/internal/base/cast"
 )
@@ -52,18 +51,6 @@ func DefineString(from *File, el Element) string {
 // StringReferer returns the GX source to refer to the implementation.
 type StringReferer interface {
 	ReferString(from *File) string
-}
-
-func sourceStringLiteral(from *File, elts []Expr) string {
-	ss := make([]string, len(elts))
-	for i, elt := range elts {
-		if elt == nil {
-			ss[i] = "ERROR:NIL"
-			continue
-		}
-		ss[i] = elt.SourceString(from)
-	}
-	return fmt.Sprintf("{%s}", strings.Join(ss, ", "))
 }
 
 type stringer func() string

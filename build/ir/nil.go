@@ -15,6 +15,7 @@
 package ir
 
 import (
+	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -86,7 +87,7 @@ func (n *NilCastExpr) Node() ast.Node {
 
 // SourceString returns a string representing the expression.
 func (n *NilCastExpr) SourceString(from *File) string {
-	return n.X.SourceString(from)
+	return gxfmt.Format(n.Refer(from))
 }
 
 // Expr returns the syntax tree of the expression.
