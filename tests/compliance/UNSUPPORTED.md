@@ -1,0 +1,83 @@
+# Unsupported Upstream Compliance Tests
+
+This file lists upstream tests from `github.com/gomlx/compute`
+(`support/backendtest` at commit `fe59b9ac17952b668c416031c2d1e951336d8d77`)
+that are not ported to GX, grouped by reason. Each entry uses its full upstream
+subtest path; patterns such as `*/Float16` are used where appropriate.
+
+## GX features not supported yet
+
+### `float16`
+
+- *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes.)*
+
+### `int8`, `uint8`, `int16`, and `uint16`
+
+- `Bitcast/Uint32ToUint16` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
+- `Bitcast/Uint16ToUint32` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
+
+### Sub-byte `int4`, `uint4`, `int2`, and `uint2`
+
+- *(See also quantized `FusedOps/*` under deferred fused ops.)*
+
+### `complex64` and `complex128`
+
+### Zero-sized axes
+
+- `DynamicOps/BroadcastZeroDimensions/StaticZero`
+
+### Dynamic and data-dependent shapes
+
+- `DataDependentOps/NonZero/*` (8 leaves; `DataDependentOps/NonZero/Float16` also needs `float16`)
+- `DataDependentOps/ConvAnonymousDynamicAxisDownstream`
+- `DynamicOps/*` (`dynamic.go`), except:
+  - static leaves ported separately:
+    - `DynamicOps/IsNaNAllFloatDTypes/{Float32,Float64,BFloat16,Float16}`
+    - `DynamicOps/ConvGeneralInputDilations/{StaticInputDilations,NegativePaddingAndInputDilations}`
+    - `DynamicOps/GatherWindowsAndDynamic/{Axis1WindowAndClamping,TwoMappedWindowAxes}`
+  - leaves listed under other reasons:
+    - `DynamicOps/BroadcastZeroDimensions/StaticZero` (zero-sized axes)
+    - `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` (`num.Where` on `bool` values with size-1 broadcasting)
+    - `DynamicOps/ConstantSliceMutation` (not applicable to GX)
+
+### Implicit size-1 broadcasting (GX only broadcasts scalars)
+
+- *(See also `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` under `num.Where` on `bool` values.)*
+
+### `num.Where` on `bool` values
+
+- `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` (also needs implicit size-1 broadcasting)
+
+### GX Go API features: buffer donation and `ConstantFromBuffer`
+
+## Ops missing on one GX backend
+
+### XLA PJRT CPU
+
+Ops missing on XLA PJRT CPU include `CumSum`, `CumMax`, and the `SplitMix64`,
+`PCG`, and `ChaCha8` RNGs.
+
+### Go backend of vendored `gomlx/compute` v0.1.33
+
+Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
+`DynamicSlice` and `BatchNorm*`.
+
+## Not applicable to GX
+
+### Backend validation and error paths that GX rejects before reaching the backend
+
+### Backend API internals
+
+- `DynamicOps/ConstantSliceMutation`
+
+## Deferred: fused ops
+
+Fused ops are skipped for now.
+
+- `FusedOps/*`: all 244 leaves of `TestFusedOps`, in `fusedops.go`,
+  `fused_activation.go`, `fused_rope.go`, `quantized_dense.go`,
+  `quantized_dense_ggml.go`, `quantized_dense_vjp.go`, and
+  `quantized_gather.go`. The quantized tests (`FusedQuantizedDense`,
+  `FusedQuantizedDenseVJP`, and `QuantizedGather`) also need `int8`, `uint8`,
+  and sub-byte dtypes.
+- `DataDependentOps/FusedTopK/*` (17 leaves, `data_dependent.go:110-297`).
