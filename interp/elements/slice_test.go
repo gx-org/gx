@@ -172,3 +172,22 @@ func TestSliceString(t *testing.T) {
 		t.Errorf("sStr.String() = %q, want %q", got, want)
 	}
 }
+
+func TestSliceConcreteType(t *testing.T) {
+	origType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.UnknownType()), Rank: 1}
+	wantType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.Int32Type()), Rank: 1}
+	s, err := elements.NewSlice(origType, []ir.Element{testInt(1), testInt(2), testInt(3)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sliced, err := s.Slice(nil, &ir.SliceExpr{}, nil, nil, wantType)
+	if err != nil {
+		t.Fatalf("s.Slice() returned an error: %v", err)
+	}
+	if sliced.Type() != wantType {
+		t.Errorf("sliced.Type() = %v, want %v", sliced.Type(), wantType)
+	}
+	if s.Type() != origType {
+		t.Errorf("s.Type() was mutated to %v, want %v", s.Type(), origType)
+	}
+}

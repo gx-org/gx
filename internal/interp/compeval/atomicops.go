@@ -72,6 +72,6 @@ func (a *atomicOps) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.Nu
 	return a.toArraySurrogate(typ)
 }
 
-func (a *atomicOps) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement) (ir.Element, error) {
-	return a.toArraySurrogate(expr.Type())
+func (a *atomicOps) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	return a.toArraySurrogate(typ)
 }

@@ -62,7 +62,7 @@ type (
 	// Slicer is a state element that can be sliced.
 	Slicer interface {
 		SliceAt(env *Env, expr *ir.IndexExpr, index NumericalElement, typ ir.Type) (ir.Element, error)
-		Slice(env *Env, expr *ir.SliceExpr, low, high NumericalElement) (ir.Element, error)
+		Slice(env *Env, expr *ir.SliceExpr, low, high NumericalElement, typ ir.Type) (ir.Element, error)
 	}
 
 	// FieldIndex is an element representing a field index.

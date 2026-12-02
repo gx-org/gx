@@ -289,3 +289,56 @@ func TestGenericRange() (float64, [2]float64, [2]float64, float32, float32, floa
 	// 5: float32(8)
 	// 6: [2]float64{4, 6}
 }
+
+func sliceGeneric[N int, T dtype.Floats](s []T, a [][N]T, b []Box[N, T]) ([]T, [][N]T, []Box[N, T]) {
+	return s[1:], a[:2], b[1:2]
+}
+
+func sliceVariadic[T dtype.Floats](xs ...T) []T {
+	return xs[1:]
+}
+
+func sliceVariadicArrays[N int, T dtype.Floats](xs ...[N]T) [][N]T {
+	return xs[1:2]
+}
+
+//gx:compeval
+func sliceCompeval[T any](s []T) []T {
+	return s[1:]
+}
+
+//gx:compeval
+func sliceCompevalVariadic[T any](xs ...T) []T {
+	return xs[1:2]
+}
+
+//gx:compeval
+func TestGenericSliceCompeval() ([]int, []string, []int) {
+	return sliceCompeval([]int{1, 2, 3}), sliceCompeval([]string{"a", "b", "c"}), sliceCompevalVariadic(10, 20, 30)
+	// Want:
+	// 0: []int{2, 3}
+	// 1: []string{"b", "c"}
+	// 2: []int{20}
+}
+
+func TestGenericSliceExpr() ([]float32, [][2]float32, []Box[2, float32], []float32, [][2]float64) {
+	a0, a1, a2 := [2]float32{1, 2}, [2]float32{3, 4}, [2]float32{5, 6}
+	s, a, b := sliceGeneric([]float32{1, 2, 3}, [][2]float32{a0, a1, a2}, []Box[2, float32]{Box[2, float32]{val: a0}, Box[2, float32]{val: a1}, Box[2, float32]{val: a2}})
+	return s, a, b, sliceVariadic(float32(10), float32(20), float32(30)), sliceVariadicArrays[2, float64]([2]float64{1, 2}, [2]float64{3, 4}, [2]float64{5, 6})
+	// Want:
+	// 0: []float32{2, 3}
+	// 1: [][2]float32{
+	// 	{1, 2},
+	// 	{3, 4},
+	// }
+	// 2: []Box[2, float32]{
+	// 	Box[2, float32]{
+	// 		val: [2]float32{3, 4},
+	// 		opt: float32(0),
+	// 	},
+	// }
+	// 3: []float32{20, 30}
+	// 4: [][2]float64{
+	// 	{3, 4},
+	// }
+}
