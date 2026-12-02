@@ -14,7 +14,10 @@
 
 package ir
 
-import "github.com/gx-org/gx/src/gx/ast"
+import (
+	gxfmt "github.com/gx-org/gx/base/fmt"
+	"github.com/gx-org/gx/src/gx/ast"
+)
 
 // BoolValue represents a bool value literal.
 type BoolValue struct {
@@ -51,7 +54,7 @@ func (b *BoolValue) Type() Type {
 
 // SourceString returns the GX source code.
 func (b *BoolValue) SourceString(from *File) string {
-	return b.Src.Name
+	return gxfmt.Format(b.Refer(from))
 }
 
 // Visit considers the boolean literal.

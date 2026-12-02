@@ -15,8 +15,7 @@
 package ir
 
 import (
-	"fmt"
-
+	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -97,7 +96,7 @@ func (s *SliceLitExpr) IndexForVarArgs(errapp ErrSource, i int) (Expr, bool) {
 
 // SourceString returns the GX source code of the node.
 func (s *SliceLitExpr) SourceString(from *File) string {
-	return fmt.Sprintf("%s%s", s.Typ.ReferString(from), sourceStringLiteral(from, s.Elts))
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the slice literal expression, its type, and its elements.
@@ -166,15 +165,7 @@ func (s *SliceExpr) Refer(file *File) ast.Expr {
 
 // SourceString returns the GX source code of the node.
 func (s *SliceExpr) SourceString(from *File) string {
-	low := ""
-	if s.Low != nil {
-		low = s.Low.SourceString(from)
-	}
-	high := ""
-	if s.High != nil {
-		high = s.High.SourceString(from)
-	}
-	return fmt.Sprintf("%s[%s:%s]", s.X.SourceString(from), low, high)
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Store returns a storage for the expression.

@@ -15,6 +15,7 @@
 package ir
 
 import (
+	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -170,7 +171,7 @@ func (s *MacroCallExpr) Call() *ast.CallExpr { return s.X.Src }
 
 // SourceString returns the GX source code of the node.
 func (s *MacroCallExpr) SourceString(from *File) string {
-	return s.X.SourceString(from)
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the macro call expression and its underlying call.

@@ -1,0 +1,15 @@
+package require05
+
+//gx:compeval
+func isEven(n int) int {
+	require(n%2 == 0)
+	return n
+}
+
+func New[N int]() [isEven(N)]float32 {
+	return [N]float32{}
+}
+
+func Main() [3]float32 {
+	return New[3]() // ERROR in call to New[3](): condition n%2 == 0 not satisfied
+}

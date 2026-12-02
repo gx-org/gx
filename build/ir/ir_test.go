@@ -17,6 +17,7 @@ package ir_test
 import (
 	"fmt"
 	"go/token"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -508,15 +509,15 @@ func testRankMatrix(t *testing.T, ranks []rankFunc, f typeFunc) string {
 
 func TestArrayRanksEqual(t *testing.T) {
 	const want = `---
-      : X        
-   [2]:  X       
- [2+2]:   XX     
-   [4]:   XX     
-[a][a]:     X    
- [a+a]:      X   
- [a*a]:       X  
-   [a]:        X 
-   [M]:         X
+       : X        
+    [2]:  X       
+[2 + 2]:   XX     
+    [4]:   XX     
+ [a][a]:     X    
+[a + a]:      X   
+[a * a]:       X  
+    [a]:        X 
+    [M]:         X
 `
 
 	matrix := testRankMatrix(t, exampleRanks, ir.Type.Equal)
@@ -527,15 +528,15 @@ func TestArrayRanksEqual(t *testing.T) {
 
 func TestArrayRanksAssignableTo(t *testing.T) {
 	const want = `---
-      : X        
-   [2]:  X       
- [2+2]:   XX     
-   [4]:   XX     
-[a][a]:     X    
- [a+a]:      X   
- [a*a]:       X  
-   [a]:        X 
-   [M]:         X
+       : X        
+    [2]:  X       
+[2 + 2]:   XX     
+    [4]:   XX     
+ [a][a]:     X    
+[a + a]:      X   
+[a * a]:       X  
+    [a]:        X 
+    [M]:         X
 `
 
 	matrix := testRankMatrix(t, exampleRanks, ir.Type.AssignableTo)
@@ -546,15 +547,15 @@ func TestArrayRanksAssignableTo(t *testing.T) {
 
 func TestArrayRanksConvertibleTo(t *testing.T) {
 	const want = `---
-      : X        
-   [2]:  X       
- [2+2]:   XX     
-   [4]:   XX     
-[a][a]:     X X  
- [a+a]:      X   
- [a*a]:     X X  
-   [a]:        X 
-   [M]:         X
+       : X        
+    [2]:  X       
+[2 + 2]:   XX     
+    [4]:   XX     
+ [a][a]:     X X  
+[a + a]:      X   
+[a * a]:     X X  
+    [a]:        X 
+    [M]:         X
 `
 	matrix := testRankMatrix(t, exampleRanks, ir.Type.ConvertibleTo)
 	if matrix != want {
@@ -880,5 +881,101 @@ func TestInterpreterCompare(t *testing.T) {
 	}
 	if ok, err := ir.AssignableTo(fitp, irhelper.ArrayType(ir.Float32Type(), 2), irhelper.ArrayType(ir.Float32Type(), 3)); err != nil || ok {
 		t.Errorf("AssignableTo([2]float32, [3]float32) = (%v, %v), want (false, nil)", ok, err)
+	}
+}
+
+func TestExprSourceString(t *testing.T) {
+	ident := func(name string) *ir.Ident {
+		return &ir.Ident{Src: irhelper.IdentAST(name)}
+	}
+	bin := func(op token.Token, x, y ir.Expr) *ir.BinaryExpr {
+		return &ir.BinaryExpr{
+			Src: &ast.BinaryExpr{Op: op},
+			X:   x,
+			Y:   y,
+		}
+	}
+	otherFile := &ir.File{
+		Package: &ir.Package{
+			Name:  &ast.Ident{Name: "other"},
+			Decls: &ir.Declarations{},
+		},
+	}
+	pkgFn := &ir.FuncDecl{
+		FFile: testFile,
+		Src:   &ast.FuncDecl{Name: irhelper.IdentAST("F")},
+		FType: irhelper.FuncType(nil, nil, irhelper.Fields(), irhelper.Fields(ir.Int32Type())),
+	}
+
+	for _, tc := range []struct {
+		from *ir.File
+		expr ir.Expr
+		want string
+	}{
+		{
+			expr: bin(token.EQL, bin(token.REM, ident("n"), irhelper.IntNumberAs(2, ir.IntType())), irhelper.IntNumberAs(0, ir.IntType())),
+			want: "n%2 == 0",
+		},
+		{
+			expr: bin(token.MUL, bin(token.ADD, ident("a"), ident("b")), ident("c")),
+			want: "(a + b) * c",
+		},
+		{
+			expr: bin(token.SUB, ident("a"), bin(token.SUB, ident("b"), ident("c"))),
+			want: "a - (b - c)",
+		},
+		{
+			expr: bin(token.ADD, ident("a"), bin(token.MUL, ident("b"), ident("c"))),
+			want: "a + b*c",
+		},
+		{
+			expr: &ir.NumberInt{Val: big.NewInt(7)},
+			want: "7",
+		},
+		{
+			expr: &ir.NumberInt{Src: &ast.BasicLit{}, Val: big.NewInt(9)},
+			want: "9",
+		},
+		{
+			expr: &ir.NumberFloat{Val: big.NewFloat(1.5)},
+			want: "1.5",
+		},
+		{
+			expr: &ir.NumberFloat{Src: &ast.BasicLit{}, Val: big.NewFloat(2.5)},
+			want: "2.5",
+		},
+		{
+			expr: &ir.Ident{Stor: pkgFn},
+			want: "F",
+		},
+		{
+			from: otherFile,
+			expr: &ir.Ident{Src: pkgFn.NameDef(), Stor: pkgFn},
+			want: "ir_test.F",
+		},
+		{
+			expr: &ir.SelectorExpr{
+				X:    ident("s"),
+				Stor: &ir.LocalVarStorage{Src: irhelper.IdentAST("a"), Typ: ir.Float32Type()},
+			},
+			want: "s.a",
+		},
+		{
+			expr: &ir.SelectorExpr{
+				Src: &ast.SelectorExpr{Sel: irhelper.IdentAST("b")},
+				X:   &ir.PackageRef{X: ident("pkg")},
+			},
+			want: "pkg.b",
+		},
+		{
+			expr: &ir.PackageRef{X: ident("pkg")},
+			want: "pkg",
+		},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			if got := tc.expr.SourceString(tc.from); got != tc.want {
+				t.Errorf("SourceString() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

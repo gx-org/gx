@@ -48,13 +48,13 @@ func TestMLPLossGrad() Params {
 	// noduplication.gx:0
 	// 	func(params Params, x [3]float32, y float32) (float32, func(res float32) Params, func(res float32) [3]float32, func(res float32) float32) {
 	// 		fwd0, predictVJPparams, predictVJPx := grad.Reverse(predict)(params, x)
-	// 		fwd1 := fwd0-y
+	// 		fwd1 := fwd0 - y
 	// 		err := fwd1
-	// 		fwd2 := err*err
+	// 		fwd2 := err * err
 	// 		selfVJPFuncWRTparams := func(res float32) Params {
-	// 			bck2y := err*res
-	// 			bck2x := res*err
-	// 			bckerr := bck2x+bck2y
+	// 			bck2y := err * res
+	// 			bck2x := res * err
+	// 			bckerr := bck2x + bck2y
 	// 			bck0params := predictVJPparams(bckerr)
 	// 			return Params{
 	// 				W1: bck0params.W1,
@@ -64,16 +64,16 @@ func TestMLPLossGrad() Params {
 	// 			}
 	// 		}
 	// 		selfVJPFuncWRTx := func(res float32) [3]float32 {
-	// 			bck2y1 := err*res
-	// 			bck2x1 := res*err
-	// 			bckerr1 := bck2x1+bck2y1
+	// 			bck2y1 := err * res
+	// 			bck2x1 := res * err
+	// 			bckerr1 := bck2x1 + bck2y1
 	// 			bck0x := predictVJPx(bckerr1)
 	// 			return bck0x
 	// 		}
 	// 		selfVJPFuncWRTy := func(res float32) float32 {
-	// 			bck2y2 := err*res
-	// 			bck2x2 := res*err
-	// 			bckerr2 := bck2x2+bck2y2
+	// 			bck2y2 := err * res
+	// 			bck2x2 := res * err
+	// 			bckerr2 := bck2x2 + bck2y2
 	// 			bck1y := -bckerr2
 	// 			return bck1y
 	// 		}

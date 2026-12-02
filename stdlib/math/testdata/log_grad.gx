@@ -14,9 +14,9 @@ func TestLog() (float64, float64) {
 	// Trace:
 	// log_grad.gx:0
 	// 	func[T dtype.Nums, S []int](par [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
-	// 		fwd0 := Log[T][S](par)
+	// 		fwd0 := math.Log[T][S](par)
 	// 		selfVJPFunc := func(res [S...]T) [S...]T {
-	// 			return res*inverse[T][S](par)
+	// 			return res * math.inverse[T][S](par)
 	// 		}
 	// 		return fwd0, selfVJPFunc
 	// 	}

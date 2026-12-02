@@ -2478,7 +2478,15 @@ func (s *NumberFloat) numberExpr() {}
 func (s *NumberFloat) Expr() ast.Expr { return s.Src }
 
 // Refer returns an AST expression referencing the float literal.
-func (s *NumberFloat) Refer(*File) ast.Expr { return s.Src }
+func (s *NumberFloat) Refer(*File) ast.Expr {
+	if s.Src != nil && s.Src.Value != "" {
+		return s.Src
+	}
+	return &ast.BasicLit{
+		Kind:  token.FLOAT,
+		Value: s.Val.String(),
+	}
+}
 
 // Unroll the expression.
 func (s *NumberFloat) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
@@ -2499,12 +2507,9 @@ func (s *NumberFloat) Type() Type { return NumberFloatType() }
 // DefaultType returns the default type of the number.
 func (s NumberFloat) DefaultType() Type { return TypeFromKind(irkind.Float64) }
 
-// SourceString returns a reference to the type given a file context.
-func (s *NumberFloat) SourceString(*File) string {
-	if s.Src != nil {
-		return s.Src.Value
-	}
-	return s.Val.String()
+// SourceString returns the GX source code of the expression.
+func (s *NumberFloat) SourceString(from *File) string {
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit considers the floating-point literal.
@@ -2519,7 +2524,15 @@ func (s *NumberInt) numberExpr() {}
 func (s *NumberInt) Expr() ast.Expr { return s.Src }
 
 // Refer returns an AST expression referencing the integer literal.
-func (s *NumberInt) Refer(*File) ast.Expr { return s.Src }
+func (s *NumberInt) Refer(*File) ast.Expr {
+	if s.Src != nil && s.Src.Value != "" {
+		return s.Src
+	}
+	return &ast.BasicLit{
+		Kind:  token.INT,
+		Value: s.Val.String(),
+	}
+}
 
 // Zero returns a zero float number.
 func (s *NumberInt) Zero() Expr {
@@ -2540,12 +2553,9 @@ func (s *NumberInt) Type() Type { return NumberIntType() }
 // DefaultType returns the default type of the number.
 func (s NumberInt) DefaultType() Type { return TypeFromKind(irkind.Int) }
 
-// SourceString returns a reference to the type given a file context.
-func (s *NumberInt) SourceString(*File) string {
-	if s.Src != nil && s.Src.Value != "" {
-		return s.Src.Value
-	}
-	return s.Val.String()
+// SourceString returns the GX source code of the expression.
+func (s *NumberInt) SourceString(from *File) string {
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit considers the integer literal.
@@ -2574,7 +2584,7 @@ func (s *NumberCastExpr) Type() Type { return s.Typ }
 
 // SourceString representation of the number.
 func (s *NumberCastExpr) SourceString(from *File) string {
-	return s.X.SourceString(from)
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Specialise a type to a given target.
@@ -2609,9 +2619,9 @@ func (s *StringLiteral) Node() ast.Node { return s.Src }
 // Type returns the type returned by the function call.
 func (s *StringLiteral) Type() Type { return StringType() }
 
-// SourceString representation of the number.
-func (s *StringLiteral) SourceString(*File) string {
-	return s.Src.Value
+// SourceString returns the GX source code of the string literal.
+func (s *StringLiteral) SourceString(from *File) string {
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit considers the string literal.
@@ -2664,7 +2674,7 @@ func (s *ArrayLitExpr) Values() []Expr { return s.Elts }
 
 // SourceString returns the GX source code of the node.
 func (s *ArrayLitExpr) SourceString(from *File) string {
-	return fmt.Sprintf("%s%s", s.Typ.DefineString(from), sourceStringLiteral(from, s.Elts))
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the array literal expression, its type, and its elements.
@@ -2780,7 +2790,7 @@ func (s *UnaryExpr) Refer(file *File) ast.Expr {
 
 // SourceString returns the GX source code of the expression.
 func (s *UnaryExpr) SourceString(from *File) string {
-	return s.Src.Op.String() + s.X.SourceString(from)
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the unary expression and its operand.
@@ -2826,7 +2836,7 @@ func (s *ParenExpr) Store() Storage {
 
 // SourceString returns the GX source code of the node.
 func (s *ParenExpr) SourceString(from *File) string {
-	return "(" + s.X.SourceString(from) + ")"
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the parenthesized expression and its inner expression.
@@ -2864,18 +2874,6 @@ func (s *BinaryExpr) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
 	return &ast.BinaryExpr{Op: s.Src.Op, X: x, Y: y}, xOk && yOk
 }
 
-func (s *BinaryExpr) binaryElementString(from *File, x Expr) string {
-	bx, isXBinary := x.(*BinaryExpr)
-	if !isXBinary {
-		return x.SourceString(from)
-	}
-	if (s.Src.Op == token.SUB || s.Src.Op == token.ADD) &&
-		(bx.Src.Op == token.MUL || bx.Src.Op == token.QUO) {
-		return x.SourceString(from)
-	}
-	return fmt.Sprintf("(%s)", x.SourceString(from))
-}
-
 // Specialise an expression.
 func (s *BinaryExpr) Specialise(spec Specialiser) (Expr, bool) {
 	x := *s
@@ -2887,9 +2885,7 @@ func (s *BinaryExpr) Specialise(spec Specialiser) (Expr, bool) {
 
 // SourceString returns the GX source code of the node.
 func (s *BinaryExpr) SourceString(from *File) string {
-	return (s.binaryElementString(from, s.X) +
-		s.Src.Op.String() +
-		s.binaryElementString(from, s.Y))
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the binary expression and its operands.
@@ -3146,15 +3142,7 @@ func (s *FuncCallExpr) Specialise(spec Specialiser) (Expr, bool) {
 
 // SourceString returns the GX source code of the node.
 func (s *FuncCallExpr) SourceString(from *File) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s(", s.Callee.SourceString(from))
-	args := make([]string, len(s.Args))
-	for i, arg := range s.Args {
-		args[i] = arg.SourceString(from)
-	}
-	b.WriteString(strings.Join(args, ", "))
-	b.WriteString(")")
-	return b.String()
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the function call expression, its callee, and its arguments.
@@ -3198,8 +3186,8 @@ func (s *CallResultExpr) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
 }
 
 // SourceString returns the GX source code of the node.
-func (s *CallResultExpr) SourceString(*File) string {
-	return fmt.Sprintf("%T", s)
+func (s *CallResultExpr) SourceString(from *File) string {
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the underlying function call of a call-result expression.
@@ -3294,7 +3282,7 @@ func (s *TypeAssertExpr) Orig() Expr { return s.X }
 
 // SourceString returns the GX source code of the node.
 func (s *TypeAssertExpr) SourceString(from *File) string {
-	return fmt.Sprintf("%s.(%s)", s.X.SourceString(from), s.Typ.ReferString(from))
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the type assertion expression, its operand, and its target type.
@@ -3372,20 +3360,26 @@ func (s *Ident) Expr() ast.Expr { return s.Src }
 
 // Refer returns an AST expression referencing the identifier from file.
 func (s *Ident) Refer(file *File) ast.Expr {
+	name := s.Src
+	if name == nil {
+		name = s.Stor.NameDef()
+	}
 	switch stor := s.Stor.(type) {
 	case StorageWithFile:
-		return referInFile(file, stor.File(), s.Src)
+		return referInFile(file, stor.File(), name)
 	case *ImportDecl:
-		return referPackage(file, stor.Package, s.Src)
+		return referPackage(file, stor.Package, name)
 	}
-	return s.Src
+	return name
 }
 
 // Store returns the storage referenced by this expression.
 func (s *Ident) Store() Storage { return s.Stor }
 
 // SourceString returns the GX source code of the expression.
-func (s *Ident) SourceString(*File) string { return s.Src.Name }
+func (s *Ident) SourceString(from *File) string {
+	return gxfmt.Format(s.Refer(from))
+}
 
 func (s *Ident) defineSingleAxis(uni Unifier, targets []AxisLengths, genericAxis *GenericNonTypeParam) ([]AxisLengths, bool) {
 	if len(targets) == 0 {
@@ -3433,6 +3427,9 @@ func (s *PackageRef) Expr() ast.Expr { return s.X.Expr() }
 
 // Refer returns an AST expression referencing the package from file.
 func (s *PackageRef) Refer(file *File) ast.Expr {
+	if s.Decl == nil {
+		return s.X.Src
+	}
 	return referPackage(file, s.Decl.Package, s.X.Src)
 }
 
@@ -3446,7 +3443,7 @@ func (s *PackageRef) Type() Type { return PackageType() }
 
 // SourceString returns the GX source code of the expression.
 func (s *PackageRef) SourceString(from *File) string {
-	return s.X.SourceString(from)
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the identifier referencing the imported package.
@@ -3515,7 +3512,9 @@ func referredPackage(x Expr) *Package {
 	case *ImportEmbedded:
 		return x.Package
 	case *PackageRef:
-		return x.Decl.Package
+		if x.Decl != nil {
+			return x.Decl.Package
+		}
 	case *Ident:
 		if imp, ok := x.Stor.(*ImportDecl); ok {
 			return imp.Package
@@ -3526,12 +3525,18 @@ func referredPackage(x Expr) *Package {
 
 // Refer returns an AST expression referencing the selector expression from file.
 func (s *SelectorExpr) Refer(file *File) ast.Expr {
+	var sel *ast.Ident
+	if s.Src != nil {
+		sel = s.Src.Sel
+	} else {
+		sel = s.Stor.NameDef()
+	}
 	if pkg := referredPackage(s.X); file != nil && pkg != nil && pkg == file.Package {
-		return s.Src.Sel
+		return sel
 	}
 	return &ast.SelectorExpr{
 		X:   s.X.Refer(file),
-		Sel: s.Src.Sel,
+		Sel: sel,
 	}
 }
 
@@ -3610,7 +3615,7 @@ func (s *SelectorExpr) Store() Storage {
 
 // SourceString returns the GX source code of the expression.
 func (s *SelectorExpr) SourceString(from *File) string {
-	return fmt.Sprintf("%s.%s", s.X.SourceString(from), s.Stor.NameDef().Name)
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the selector expression and its base expression.
@@ -3663,7 +3668,7 @@ func (s *IndexExpr) Specialise(spec Specialiser) (Expr, bool) {
 
 // SourceString returns the GX source code of the expression.
 func (s *IndexExpr) SourceString(from *File) string {
-	return fmt.Sprintf("%s[%s]", s.X.SourceString(from), s.Index.SourceString(from))
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the index expression, its base expression, and its index.
@@ -3708,7 +3713,7 @@ func (s *SpecTypeExpr) Store() Storage {
 
 // SourceString returns the GX source code of the expression.
 func (s *SpecTypeExpr) SourceString(from *File) string {
-	return fmt.Sprintf("%s[%s]", s.X.SourceString(from), s.Index.SourceString(from))
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the generic specialization expression, its base, and its type argument.
@@ -3750,8 +3755,8 @@ func (s *IndexListExpr) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
 }
 
 // SourceString returns the GX source code of the expression.
-func (s *IndexListExpr) SourceString(*File) string {
-	return fmt.Sprintf("%T", s)
+func (s *IndexListExpr) SourceString(from *File) string {
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the index-list expression, its base expression, and its indices.
@@ -3783,8 +3788,8 @@ func (s *EinsumExpr) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
 }
 
 // SourceString returns the GX source code of the expression.
-func (s *EinsumExpr) SourceString(*File) string {
-	return fmt.Sprintf("%T", s)
+func (s *EinsumExpr) SourceString(from *File) string {
+	return gxfmt.Format(s.Refer(from))
 }
 
 // Visit traverses the einsum expression and its operands.

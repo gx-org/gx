@@ -6,12 +6,12 @@ package simplify
 func TestAdd(a, b int32) int32 {
 	return a + b
 	// Want:
-	// a+b
+	// a + b
 }
 
 //gx:compeval
 func TestConstants(a int32) int32 {
 	return 2 + a + 3
 	// Want:
-	// a+5
+	// a + 5
 }

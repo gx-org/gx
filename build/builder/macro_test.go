@@ -180,7 +180,7 @@ func g(x float32) float32 {
 			WantExprs: map[string]string{
 				"testmacros.ID(f)": `
 func[T floats](x T) T {
-	return 2*x
+	return 2 * x
 }
 `,
 			},
@@ -328,7 +328,7 @@ func g[T floats](x T) T {
 			WantExprs: map[string]string{
 				"testmacros.ID(f)": `
 func[T floats](x T) T {
-	return 2*x
+	return 2 * x
 }
 `,
 			},
