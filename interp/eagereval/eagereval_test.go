@@ -15,6 +15,7 @@ import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
+	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
@@ -42,6 +43,22 @@ func (n *fakeNode) Materialise(materialise.Materialiser) (materialise.Node, erro
 
 func (n *fakeNode) Value() compute.Value {
 	return n
+}
+
+func (n *fakeNode) UnaryOp(_ *engine.Env, _ *ir.UnaryExpr, typ ir.Type) (engine.NumericalElement, error) {
+	return &fakeNode{typ: typ}, nil
+}
+
+func (n *fakeNode) BinaryOp(_ *engine.Env, _ *ir.BinaryExpr, _ engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	return &fakeNode{typ: typ}, nil
+}
+
+func (n *fakeNode) Cast(_ *engine.Env, _ ir.Expr, target ir.Type) (engine.NumericalElement, error) {
+	return &fakeNode{typ: target}, nil
+}
+
+func (n *fakeNode) Reshape(_ *engine.Env, _ ir.Expr, _ []engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	return &fakeNode{typ: typ}, nil
 }
 
 type fakeBuilder struct {
@@ -644,5 +661,168 @@ type S struct {
 	}
 	if _, ok := gotItems[0].(*fakeNode); !ok {
 		t.Errorf("Items[0] = %T, want unwrapped *fakeNode", gotItems[0])
+	}
+}
+
+func evalTestFuncErr(t *testing.T, src, funcName string, args ...hostio.Value) ([]ir.Element, *Ops, error) {
+	t.Helper()
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(src); err != nil {
+		t.Fatalf("pkg.Build failed: %v", err)
+	}
+	fDecl := pkg.IR().FindFunc(funcName).(*ir.FuncDecl)
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatalf("interp.New failed: %v", err)
+	}
+	outs, err := itp.EvalFunc(ops, fDecl, nil, args)
+	return outs, ops, err
+}
+
+func evalTestFunc(t *testing.T, src, funcName string, args ...hostio.Value) ([]ir.Element, *Ops) {
+	t.Helper()
+	outs, ops, err := evalTestFuncErr(t, src, funcName, args...)
+	if err != nil {
+		t.Fatalf("EvalFunc(%s) failed: %v", funcName, err)
+	}
+	return outs, ops
+}
+
+func TestConstantFolding(t *testing.T) {
+	const src = `package testpkg
+
+type numbers interface {
+	int32 | float32
+}
+
+func half[T numbers](x T) T { return x / 2 }
+
+func Unary() (int32, int32) {
+	x := int32(5)
+	return -x, +x
+}
+
+func IntDivRemNeg() (int32, int32) {
+	x := int32(-7)
+	return x / 2, x % 2
+}
+
+func HalfGeneric() (float32, int32) { return half[float32](7), half[int32](7) }
+
+func CastConst() (float32, int64) {
+	x := int32(-5)
+	return float32(x), int64(x)
+}
+
+func FoldedCmp() (bool, bool) {
+	a := 5
+	return a == 5, a != 5
+}
+
+func IfInitTrue() int {
+	if a := 5; a == 5 {
+		return a
+	}
+	return 4
+}
+
+func IfInitFalse() int {
+	if a := 5; a != 5 {
+		return a
+	}
+	return 4
+}
+
+func RequirePass() int {
+	a := 5
+	require(a == 5)
+	return a
+}
+
+func RequireFail() int {
+	a := 5
+	require(a == 6)
+	return a
+}
+
+func NotTrue() bool { return !true }
+func ConstPlusRuntime(x int32) int32 { return 5 + x }
+func CastConstArray() [2]float32 { return [2]float32([2]int32{1, 2}) }
+`
+	outs, _ := evalTestFunc(t, src, "Unary")
+	if got, err := constants.Convert(constants.CInt32, outs[0]); err != nil || got != -5 {
+		t.Errorf("Unary(-5) = (%v, %v), want (-5, nil)", got, err)
+	}
+	if got, err := constants.Convert(constants.CInt32, outs[1]); err != nil || got != 5 {
+		t.Errorf("Unary(+5) = (%v, %v), want (5, nil)", got, err)
+	}
+
+	outs, _ = evalTestFunc(t, src, "IntDivRemNeg")
+	if got, err := constants.Convert(constants.CInt32, outs[0]); err != nil || got != -3 {
+		t.Errorf("-7 / 2 = (%v, %v), want (-3, nil)", got, err)
+	}
+	if got, err := constants.Convert(constants.CInt32, outs[1]); err != nil || got != -1 {
+		t.Errorf("-7 %% 2 = (%v, %v), want (-1, nil)", got, err)
+	}
+
+	outs, _ = evalTestFunc(t, src, "HalfGeneric")
+	if got, err := constants.Convert(constants.CFloat32, outs[0]); err != nil || got != 3.5 {
+		t.Errorf("half[float32](7) = (%v, %v), want (3.5, nil)", got, err)
+	}
+	if got, err := constants.Convert(constants.CInt32, outs[1]); err != nil || got != 3 {
+		t.Errorf("half[int32](7) = (%v, %v), want (3, nil)", got, err)
+	}
+
+	outs, _ = evalTestFunc(t, src, "CastConst")
+	if got, err := constants.Convert(constants.CFloat32, outs[0]); err != nil || got != -5 || outs[0].Type() != ir.Float32Type() {
+		t.Errorf("float32(int32(-5)) = (%v, type=%v, err=%v), want (-5, float32, nil)", got, outs[0].Type(), err)
+	}
+	if got, err := constants.Convert(constants.CInt64, outs[1]); err != nil || got != -5 || outs[1].Type() != ir.Int64Type() {
+		t.Errorf("int64(int32(-5)) = (%v, type=%v, err=%v), want (-5, int64, nil)", got, outs[1].Type(), err)
+	}
+
+	outs, ops := evalTestFunc(t, src, "FoldedCmp")
+	if got, err := ops.EvalCond(nil, outs[0]); err != nil || !got {
+		t.Errorf("EvalCond(5 == 5) = (%v, %v), want (true, nil)", got, err)
+	}
+	if got, err := ops.EvalCond(nil, outs[1]); err != nil || got {
+		t.Errorf("EvalCond(5 != 5) = (%v, %v), want (false, nil)", got, err)
+	}
+
+	for _, tc := range []struct {
+		fn   string
+		want int
+	}{
+		{fn: "IfInitTrue", want: 5},
+		{fn: "IfInitFalse", want: 4},
+		{fn: "RequirePass", want: 5},
+	} {
+		outs, _ := evalTestFunc(t, src, tc.fn)
+		if got, err := constants.Convert(constants.CInt, outs[0]); err != nil || got != tc.want {
+			t.Errorf("%s = (%v, %v), want (%d, nil)", tc.fn, got, err, tc.want)
+		}
+	}
+	if _, _, err := evalTestFuncErr(t, src, "RequireFail"); err == nil {
+		t.Error("RequireFail succeeded, want error")
+	}
+
+	for _, tc := range []struct {
+		fn       string
+		args     []hostio.Value
+		wantType string
+	}{
+		{fn: "NotTrue", wantType: "bool"},
+		{fn: "ConstPlusRuntime", args: []hostio.Value{&fakeNode{typ: ir.Int32Type()}}, wantType: "int32"},
+		{fn: "CastConstArray", wantType: "[2]float32"},
+	} {
+		outs, _ := evalTestFunc(t, src, tc.fn, tc.args...)
+		if _, isConst := outs[0].(engine.ConstantElement); isConst {
+			t.Errorf("%s returned ConstantElement (%T), want fallback *fakeNode", tc.fn, outs[0])
+		}
+		if got, ok := outs[0].(*fakeNode); !ok || got.Type().ReferString(nil) != tc.wantType {
+			t.Errorf("%s = %T (type %s), want *fakeNode(%s)", tc.fn, outs[0], outs[0].Type().ReferString(nil), tc.wantType)
+		}
 	}
 }

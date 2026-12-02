@@ -31,6 +31,7 @@ import (
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
+	"github.com/gx-org/gx/internal/interp/csteager"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
@@ -264,6 +265,7 @@ func (ao *Ops) ElementsFromNodes(ev ir.Evaluator, nodes []compute.Value, types [
 
 type constant struct {
 	NumericalNode
+	ao   *Ops
 	cst  engine.Constant
 	ctyp ir.Type
 }
@@ -278,6 +280,39 @@ var (
 
 func (c *constant) Type() ir.Type {
 	return c.ctyp
+}
+
+func (c *constant) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (engine.NumericalElement, error) {
+	res, err := csteager.Unary(env, expr, typ, c.cst)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		return c.NumericalNode.UnaryOp(env, expr, typ)
+	}
+	return c.ao.ElementFromHostValue(env.ExprEval(), res)
+}
+
+func (c *constant) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	res, err := csteager.Binary(env, expr, typ, c.cst, y)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		return c.NumericalNode.BinaryOp(env, expr, y, typ)
+	}
+	return c.ao.ElementFromHostValue(env.ExprEval(), res)
+}
+
+func (c *constant) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.NumericalElement, error) {
+	res, err := csteager.Cast(env, expr, target, c.cst)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		return c.NumericalNode.Cast(env, expr, target)
+	}
+	return c.ao.ElementFromHostValue(env.ExprEval(), res)
 }
 
 func (c *constant) EvalShape() (shapes.Shape, error) {
@@ -335,7 +370,7 @@ func (ao *Ops) ElementFromHostValue(ev ir.Evaluator, cst engine.Constant) (engin
 	if err != nil {
 		return nil, err
 	}
-	return &constant{NumericalNode: el, cst: cst, ctyp: ctyp}, nil
+	return &constant{NumericalNode: el, ao: ao, cst: cst, ctyp: ctyp}, nil
 }
 
 // DefineGlobalConst defines a global constant for the interpreter.
