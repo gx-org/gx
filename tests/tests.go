@@ -35,6 +35,7 @@ import (
 	rand "github.com/gx-org/gx/stdlib/rand/testdata"
 	reflect "github.com/gx-org/gx/stdlib/reflect/testdata"
 	shape "github.com/gx-org/gx/stdlib/shape/testdata"
+	"github.com/gx-org/gx/tests/compliance"
 )
 
 // All includes all test units.
@@ -48,6 +49,7 @@ var All = []testbuild.TestFactory{
 	num.Sources,
 	rand.Sources,
 	reflect.Sources,
+	compliance.Sources,
 }
 
 // Importers used for testing.

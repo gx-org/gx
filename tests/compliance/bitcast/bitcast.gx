@@ -1,0 +1,10 @@
+package bitcast
+
+import "dtype"
+
+// Upstream: Bitcast/Uint32ToFloat32
+func TestUint32ToFloat32() [1]float32 {
+	return dtype.Reinterpret[float32]([1]uint32{0x3F800000})
+	// Want:
+	// [1]float32{1}
+}

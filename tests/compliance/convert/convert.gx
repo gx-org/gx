@@ -1,0 +1,41 @@
+package convert
+
+// Upstream: ConvertDType/ConvertDType/Int32ToFloat32
+func TestInt32ToFloat32() float32 {
+	x := int32([1]int32{42})
+	return float32(x)
+	// Want:
+	// float32(42)
+}
+
+// Upstream: ConvertDType/ConvertDType/Float32ToBFloat16
+func TestFloat32ToBFloat16() bfloat16 {
+	x := float32([1]float32{3.14})
+	return bfloat16(x)
+	// Want:
+	// bfloat16(3.140625)
+}
+
+// Upstream: ConvertDType/ConvertDType/BFloat16ToInt32
+func TestBFloat16ToInt32() int32 {
+	x := bfloat16([1]bfloat16{7.8})
+	return int32(x)
+	// Want:
+	// int32(7)
+}
+
+// Upstream: ConvertDType/ConvertDType/BoolToInt32
+func TestBoolToInt32() int32 {
+	x := bool([1]bool{true})
+	return int32(x)
+	// Want:
+	// int32(1)
+}
+
+// Upstream: ConvertDType/ConvertDType/Float32ToBool
+func TestFloat32ToBool() bool {
+	x := float32([1]float32{1.0})
+	return bool(x)
+	// Want:
+	// bool(true)
+}
