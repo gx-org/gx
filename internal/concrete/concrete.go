@@ -266,16 +266,32 @@ func concreteStructType(fr ir.Evaluator, st *ir.StructType, done concretized) (*
 	return &cStruct, nil
 }
 
-// concreteSliceType returns a copy of a slice type where the type of the
-// elements is concrete.
+// concreteSliceType returns a slice type with a concrete element type,
+// copying st only if the element type changes.
 func concreteSliceType(fr ir.Evaluator, st *ir.SliceType, done concretized) (*ir.SliceType, error) {
 	dtype, err := concreteType(fr, st.DType.Val(), done)
 	if err != nil {
 		return nil, err
 	}
+	if dtype == st.DType.Val() {
+		return st, nil
+	}
 	cSlice := *st
 	cSlice.DType = ir.TypeExpr(st.DType.Expr(), dtype)
 	return &cSlice, nil
+}
+
+func concreteVarArgsType(fr ir.Evaluator, vt *ir.VarArgsType, done concretized) (*ir.VarArgsType, error) {
+	sliceType, err := concreteSliceType(fr, vt.Typ, done)
+	if err != nil {
+		return nil, err
+	}
+	if sliceType == vt.Typ {
+		return vt, nil
+	}
+	cVarArgs := *vt
+	cVarArgs.Typ = sliceType
+	return &cVarArgs, nil
 }
 
 func concreteFieldPathType(fr ir.Evaluator, fp *ir.FieldPathType, done concretized) (*ir.FieldPathType, error) {
@@ -320,6 +336,8 @@ func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 		return concreteStructType(fr, tpT, done)
 	case *ir.SliceType:
 		return concreteSliceType(fr, tpT, done)
+	case *ir.VarArgsType:
+		return concreteVarArgsType(fr, tpT, done)
 	case *ir.FieldPathType:
 		return concreteFieldPathType(fr, tpT, done)
 	}

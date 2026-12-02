@@ -237,3 +237,55 @@ func TestGenericIndexAndFieldPath() NumBox[2, float32] {
 	// 	opt: float32(5),
 	// }
 }
+
+func rangeArray1D[N int, T dtype.Floats](a [N]T) T {
+	sum := a[0] - a[0]
+	for _, v := range a {
+		sum = sum + v
+	}
+	return sum
+}
+
+func rangeArray[N int, S []int, T dtype.Floats](a [N][S...]T) ([S...]T, [S...]T) {
+	sum := [S...]T{}
+	first := [S...]T{}
+	for i, v := range a {
+		sum = sum + v
+		if i == 0 {
+			first = v
+		}
+	}
+	return sum, first
+}
+
+func sumVariadic[T dtype.Floats](init T, xs ...T) T {
+	for _, v := range xs {
+		init = init + v
+	}
+	return init
+}
+
+func sumVariadicArrays[N int, T dtype.Floats](xs ...[N]T) [N]T {
+	total := [N]T{}
+	for _, v := range xs {
+		total = total + v
+	}
+	return total
+}
+
+func TestGenericRange() (float64, [2]float64, [2]float64, float32, float32, float32, [2]float64) {
+	sum2, first2 := rangeArray[2, []int{2}]([2][2]float64{{1, 2}, {3, 4}})
+	sumS, firstS := rangeArray[2, []int{}]([2]float32{5, 6})
+	sum1 := rangeArray1D(first2)
+	varScalar := sumVariadic(firstS, float32(1), float32(2))
+	varArray := sumVariadicArrays[2, float64](first2, [2]float64{3, 4})
+	return sum1, sum2, first2, sumS, firstS, varScalar, varArray
+	// Want:
+	// 0: float64(3)
+	// 1: [2]float64{4, 6}
+	// 2: [2]float64{1, 2}
+	// 3: float32(11)
+	// 4: float32(5)
+	// 5: float32(8)
+	// 6: [2]float64{4, 6}
+}

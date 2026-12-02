@@ -130,6 +130,14 @@ func evalRangeStmtInteger(fitp *Interpreter, stmt *ir.RangeStmt, xKind irkind.Ki
 
 func evalRangeStmtForLoopOverArray[T gotype.ScalarNotComplex](fitp *Interpreter, stmt *ir.RangeStmt, array elements.ArraySlicer, arrayShape shapes.Shape, cvt constants.ConverterT[T]) ([]ir.Element, bool, error) {
 	indexType := ir.TypeFromKind(cvt.Kind)
+	var valueType ir.Type
+	if stmt.Value != nil {
+		var err error
+		valueType, err = concretizeType(fitp, stmt.Value, stmt.Value.Type())
+		if err != nil {
+			return nil, false, err
+		}
+	}
 	for i := 0; i < arrayShape.Dimensions[0]; i++ {
 		iElement, err := elementFromInt(fitp, i, indexType)
 		if err != nil {
@@ -139,19 +147,15 @@ func evalRangeStmtForLoopOverArray[T gotype.ScalarNotComplex](fitp *Interpreter,
 			return nil, false, err
 		}
 		if stmt.Value != nil {
-			valueExpr := &ir.SliceLitExpr{
-				Src: stmt.Src.X,
-				Typ: array.Type(), // TODO(396633820): compute the correct type (the dtype will be correct but not the shape)
-			}
-			elementI, err := array.SliceArray(valueExpr, iElement, valueExpr.Type())
+			elementI, err := array.SliceArray(stmt.X, iElement, valueType)
 			if err != nil {
 				return nil, false, err
 			}
-			dims, err := dimsAsElements(fitp, valueExpr, arrayShape.Dimensions[1:])
+			dims, err := dimsAsElements(fitp, arrayShape.Dimensions[1:])
 			if err != nil {
 				return nil, false, err
 			}
-			reshapedElement, err := elementI.Reshape(fitp.env, valueExpr, dims, valueExpr.Type())
+			reshapedElement, err := elementI.Reshape(fitp.env, stmt.X, dims, valueType)
 			if err != nil {
 				return nil, false, err
 			}
@@ -245,7 +249,11 @@ func evalUnrollStmt(fitp *Interpreter, stmt *ir.UnrollStmt) ([]ir.Element, bool,
 }
 
 func evalRangeStmt(fitp *Interpreter, stmt *ir.RangeStmt) ([]ir.Element, bool, error) {
-	kind := stmt.X.Type().Kind()
+	xType, err := concretizeType(fitp, stmt.X, stmt.X.Type())
+	if err != nil {
+		return nil, true, err
+	}
+	kind := xType.Kind()
 	if irkind.IsInteger(kind) {
 		return evalRangeStmtInteger(fitp, stmt, kind)
 	}
@@ -987,7 +995,7 @@ func set(fitp *Interpreter, tok token.Token, dest ir.Storage, value ir.Element) 
 	}
 }
 
-func dimsAsElements(fitp *Interpreter, expr ir.Expr, dims []int) ([]engine.NumericalElement, error) {
+func dimsAsElements(fitp *Interpreter, dims []int) ([]engine.NumericalElement, error) {
 	els := make([]engine.NumericalElement, len(dims))
 	for i, di := range dims {
 		var err error
