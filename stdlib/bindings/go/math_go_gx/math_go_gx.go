@@ -76,10 +76,16 @@ type Factory struct {
 	Package *Package
 }
 
+// GenericFuncs builds generic functions.
+type GenericFuncs struct {
+	handle *PackageHandle
+}
+
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
 	Factory *Factory
+	GFuncs  GenericFuncs
 
 	// Package dependencies
 	gxdep0 *gxdep0.PackageHandle
@@ -105,6 +111,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	}
 	pkg := &Package{}
 	pkg.handle.Factory = &Factory{Package: pkg}
+	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
 	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
 
 	// Build dependencies.

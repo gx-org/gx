@@ -59,9 +59,10 @@ type (
 		builder DependenciesBuildCall
 		Package *ir.Package
 
-		Funcs      []*function
-		NamedTypes []namedType
-		stdlib     *stdlib.Stdlib
+		Funcs        []*function
+		GenericFuncs []*function
+		NamedTypes   []namedType
+		stdlib       *stdlib.Stdlib
 
 		PkgVars string
 
@@ -222,7 +223,7 @@ func NewWithImporter(importer DependenciesBuildCall, pkg *ir.Package) (bindings.
 	}
 	b.dependencies = b.buildDependencies()
 	var err error
-	b.Funcs, err = bindings.BuildFuncs(pkg, b.newFunc)
+	b.Funcs, b.GenericFuncs, err = b.buildFuncs()
 	if err != nil {
 		return nil, err
 	}

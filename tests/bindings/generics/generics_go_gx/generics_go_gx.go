@@ -75,10 +75,16 @@ type Factory struct {
 	Package *Package
 }
 
+// GenericFuncs builds generic functions.
+type GenericFuncs struct {
+	handle *PackageHandle
+}
+
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
 	Factory *Factory
+	GFuncs  GenericFuncs
 
 	// Package dependencies
 	gxdep0 *gxdep0.PackageHandle
@@ -101,6 +107,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	}
 	pkg := &Package{}
 	pkg.handle.Factory = &Factory{Package: pkg}
+	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
 	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
 
 	// Build dependencies.
@@ -237,4 +244,74 @@ func (h *handleUseS) SetField(field *ir.Field, val types.Bridge) error {
 
 	return errors.Errorf("type UseS has no field")
 
+}
+
+// VecF32 returns an vector of float32 given a size.
+func (gf *GenericFuncs) VecF32(gen0 int) func() (_ types.Array[float32], err error) {
+	handle := gf.handle
+	// Each instance has its own cache to compile the function for its generic values.
+	cache, cacheErr := handle.NewFunc("", "VecF32")
+	return func() (_ types.Array[float32], err error) {
+		if cacheErr != nil {
+			err = cacheErr
+			return
+		}
+		var args []hostio.Value = []hostio.Value{
+			types.Int(gen0).Bridge().GXValue(), // Size int
+		}
+		var rn grapheval.CompiledFunc
+		rn, err = cache.Build(nil, args)
+		if err != nil {
+			return
+		}
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, args, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}
+}
+
+// ArrayF32 returns an array of float32 given a shape.
+func (gf *GenericFuncs) ArrayF32(gen0 []int) func() (_ types.Array[float32], err error) {
+	handle := gf.handle
+	// Each instance has its own cache to compile the function for its generic values.
+	cache, cacheErr := handle.NewFunc("", "ArrayF32")
+	return func() (_ types.Array[float32], err error) {
+		if cacheErr != nil {
+			err = cacheErr
+			return
+		}
+		var args []hostio.Value = []hostio.Value{
+			types.ArrayInt(gen0).Bridge().GXValue(), // Size []int
+		}
+		var rn grapheval.CompiledFunc
+		rn, err = cache.Build(nil, args)
+		if err != nil {
+			return
+		}
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, args, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}
 }

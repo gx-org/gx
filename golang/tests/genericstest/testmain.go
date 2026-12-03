@@ -29,6 +29,8 @@ var tests = []struct{
   test func(*testing.T)
 }{
 	{name: "TestNewUseS", test: TestNewUseS},
+	{name: "TestVecF32", test: TestVecF32},
+	{name: "TestArrayF32", test: TestArrayF32},
 
 }
 

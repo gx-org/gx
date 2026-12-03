@@ -18,9 +18,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"text/template"
 
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
+	"github.com/gx-org/gx/golang/binder/bindings"
 )
 
 type function struct {
@@ -35,6 +37,49 @@ func (b *binder) newFunc(f ir.PkgFunc, i int) (*function, error) {
 		PkgFunc:   f,
 		FuncIndex: i,
 	}, nil
+}
+
+// buildFuncs collects all the functions of the package for which Go bindings are generated.
+// Functions with non-type generic parameters are returned separately from the other functions.
+func (b *binder) buildFuncs() ([]*function, []*function, error) {
+	var funcs, genericFuncs []*function
+	for i, gxFunc := range b.Package.Decls.Funcs {
+		if !canBindFunc(gxFunc) {
+			continue
+		}
+		fn, err := b.newFunc(gxFunc, i)
+		if err != nil {
+			return nil, nil, err
+		}
+		if gxFunc.FuncType().GenParams.Fields.Len() > 0 {
+			genericFuncs = append(genericFuncs, fn)
+		} else {
+			funcs = append(funcs, fn)
+		}
+	}
+	return funcs, genericFuncs, nil
+}
+
+// canBindFunc returns true if Go bindings can be generated for a package function.
+func canBindFunc(gxFunc ir.PkgFunc) bool {
+	if _, isGX := gxFunc.(*ir.FuncDecl); !isGX || !ir.IsExported(gxFunc.Name()) {
+		return false
+	}
+	fType := gxFunc.FuncType()
+	if fType == nil || fType.Receiver != nil {
+		return false
+	}
+	for _, field := range fType.GenParams.Fields.Fields() {
+		if !ir.IsNonTypeGeneric(field.Type()) {
+			return false
+		}
+	}
+	for _, field := range append(fType.Params.Fields(), fType.Results.Fields()...) {
+		if bindings.CanBeOnDevice(field.Type()) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (b *binder) Methods() []*function {
@@ -73,6 +118,10 @@ func argN(i int) string {
 	return fmt.Sprintf("arg%d", i)
 }
 
+func genArgN(i int) string {
+	return fmt.Sprintf("gen%d", i)
+}
+
 func hasStructIn(fields *ir.FieldList) bool {
 	for _, grp := range fields.List {
 		if grp.Type.Val().Kind() == irkind.Struct {
@@ -86,6 +135,9 @@ func (f function) DefinePackageVariable() string {
 	fType := f.FuncType()
 	if !hasStructIn(fType.Results) {
 		return ""
+	}
+	if fType.GenParams.Fields.Len() > 0 {
+		return "fty := handle.Factory\n\t"
 	}
 	if fType.ReceiverField() == nil {
 		return "fty := pkg.handle.Factory\n\t"
@@ -107,23 +159,64 @@ func (f function) ProcessDeviceOutput() (string, error) {
 	return strings.Join(lines, "\n\t"), nil
 }
 
+// genericHostValue returns the Go expression converting the Go value of a generic parameter into a host value.
+func (f function) genericHostValue(name string, typ ir.Type) (string, error) {
+	constructor := "types."
+	if slice, isSlice := ir.Underlying(typ).(*ir.SliceType); isSlice {
+		constructor += "Array"
+		typ = slice.DType.Val()
+	}
+	goType, err := f.nameGoType(typ)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s%s(%s)", constructor, strings.ToUpper(goType[:1])+goType[1:], name), nil
+}
+
+type backendArgument struct {
+	Value string // Go expression of a value implementing types.Bridger.
+	Name  string
+	Type  string
+}
+
+var backendArgumentsTmpl = template.Must(template.New("backendArgumentsTMPL").Parse(`[]hostio.Value{
+{{- range .}}
+		{{.Value}}.Bridge().GXValue(), // {{.Name}} {{.Type}}
+{{- end}}
+	}`))
+
+// BackendArguments returns the values passed to the backend:
+// the values of the generic parameters followed by the values of the parameters.
 func (f function) BackendArguments() (string, error) {
-	fields := f.FuncType().Params.Fields()
-	if len(fields) == 0 {
+	var args []backendArgument
+	for i, field := range f.FuncType().GenParams.Fields.Fields() {
+		hostValue, err := f.genericHostValue(genArgN(i), field.Type())
+		if err != nil {
+			return "", err
+		}
+		args = append(args, backendArgument{Value: hostValue, Name: fmt.Sprint(field.Name), Type: field.Type().ReferString(nil)})
+	}
+	for i, field := range f.FuncType().Params.Fields() {
+		args = append(args, backendArgument{Value: argN(i), Name: fmt.Sprint(field.Name), Type: field.Type().ReferString(nil)})
+	}
+	if len(args) == 0 {
 		return "nil", nil
 	}
-	args := []string{
-		"[]hostio.Value{",
-	}
-	for i, field := range fields {
-		gxValue := fmt.Sprintf("%s.Bridge().GXValue()", argN(i))
-		args = append(args,
-			fmt.Sprintf("\t\t%s, // %s %s", gxValue, field.Name, field.Type().ReferString(nil)),
-		)
-	}
-	args = append(args, "\t}")
-	return strings.Join(args, "\n"), nil
+	return tmplExecute(backendArgumentsTmpl, args)
+}
 
+// GenericParameters returns the Go parameters for the non-type generic parameters of the function.
+func (f function) GenericParameters() (string, error) {
+	fields := f.FuncType().GenParams.Fields.Fields()
+	params := make([]string, len(fields))
+	for i, field := range fields {
+		typeS, err := f.nameGoType(field.Type())
+		if err != nil {
+			return "", err
+		}
+		params[i] = genArgN(i) + " " + typeS
+	}
+	return strings.Join(params, ", "), nil
 }
 
 func (f function) Parameters() (string, error) {
