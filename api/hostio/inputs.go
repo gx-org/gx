@@ -20,6 +20,7 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/interp/elements"
 )
 
 // InputElements is the receiver and arguments with which the function was called.
@@ -188,45 +189,76 @@ func matchStaticType(want, got ir.Type) bool {
 	}
 }
 
-func checkStaticValue(name string, want ir.Type, got ir.Element) error {
+type staticCheckFactory struct {
+	name string
+}
+
+var _ elements.Factory = staticCheckFactory{}
+
+func (f staticCheckFactory) check(name string, want ir.Type, got ir.Element) error {
 	if got == nil || got.Type() == nil || !matchStaticType(want, got.Type()) {
 		return InputTypeError(name, want, got)
 	}
-	wantStruct, ok := ir.Underlying(want).(*ir.StructType)
-	if !ok {
-		return nil
-	}
-	under := got
-	if v, ok := got.(Value); ok {
-		under = Underlying(v)
-	}
-	fields, ok := under.(interface{ FieldValue(string) ir.Element })
-	if !ok {
-		return nil
-	}
-	for _, f := range wantStruct.Fields.Fields() {
-		fName := fieldName(f)
-		childName := fName
-		if name != "" {
-			childName = name + "." + fName
-		}
-		if err := checkStaticValue(childName, f.Type(), fields.FieldValue(fName)); err != nil {
-			return err
-		}
-	}
 	return nil
+}
+
+func (f staticCheckFactory) NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error) {
+	if valNamed, ok := typ.(*ir.NamedType); ok {
+		if err := f.check(f.name, valNamed.Underlying.Val(), under); err != nil {
+			return nil, err
+		}
+	}
+	return elements.NewNamedType(typ, under), nil
+}
+
+func (f staticCheckFactory) NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error) {
+	for _, field := range typ.Fields.Fields() {
+		if !ir.ValidIdent(field.Name) {
+			continue
+		}
+		fName := field.Name.Name
+		childName := fName
+		if f.name != "" {
+			childName = f.name + "." + fName
+		}
+		if err := f.check(childName, field.Type(), fields[fName]); err != nil {
+			return nil, err
+		}
+	}
+	return elements.NewStruct(typ, fields)
+}
+
+func (f staticCheckFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error) {
+	if sliceType, ok := ir.Underlying(typ).(*ir.SliceType); ok {
+		if elementType, ok := sliceType.ElementType(); ok {
+			for i, item := range values {
+				if err := f.check(fmt.Sprintf("%s[%d]", f.name, i), elementType, item); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return elements.NewSlice(typ, values)
 }
 
 // CheckType validates that got matches field for types that do not require evaluating generic parameters.
 func CheckType(field *ir.Field, got Value) error {
 	typ := field.Type()
+	name := fieldName(field)
 	if !isStructType(typ) {
 		if got == nil || got.Type() == nil {
-			return InputTypeError(fieldName(field), typ, got)
+			return InputTypeError(name, typ, got)
 		}
 		return nil
 	}
-	return checkStaticValue(fieldName(field), typ, got)
+	factory := staticCheckFactory{name: name}
+	if err := factory.check(name, typ, got); err != nil {
+		return err
+	}
+	_, err := elements.TransformWith(factory, func(leaf ir.Element) (ir.Element, error) {
+		return leaf, nil
+	}, got)
+	return err
 }
 
 func checkType(ev ir.TypeEval, field *ir.Field, el ir.Element) error {

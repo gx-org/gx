@@ -16,6 +16,7 @@ import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
 	"github.com/gx-org/gx/fmt/fmtarray"
+	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -353,20 +354,6 @@ type stubValue struct {
 func (v stubValue) Type() ir.Type                { return v.typ }
 func (v stubValue) SourceString(*ir.File) string { return v.typ.ReferString(nil) }
 
-type stubNamedValue struct {
-	stubValue
-	under hostio.Value
-}
-
-func (v stubNamedValue) Under() (ir.Element, error) { return v.under, nil }
-
-type stubStructValue struct {
-	stubValue
-	fields map[string]ir.Element
-}
-
-func (v stubStructValue) FieldValue(name string) ir.Element { return v.fields[name] }
-
 type stubTypeEval struct {
 	file *ir.File
 	env  map[string]ir.Element
@@ -495,10 +482,43 @@ func TestCheckType(t *testing.T) {
 	tagI32 := newNamedStruct(file, "Tag")
 	tagI32.GenParams.Values = []ir.GenericValue{ir.NewTypeGenericValue(tParam, ir.Int32Type())}
 	anonymousStruct := newAnonymousStruct("v", ir.Float32Type())
+	holderStruct := newAnonymousStruct("B", sb)
 	holder := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Holder")},
 		File:       file,
-		Underlying: ir.TypeExpr(nil, newAnonymousStruct("B", sb)),
+		Underlying: ir.TypeExpr(nil, holderStruct),
+	}
+	blankStruct := irhelper.StructType(
+		irhelper.Field("_", ir.Int32Type(), nil),
+		irhelper.Field("B", sb, nil),
+	)
+	blankHolder := &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("BlankHolder")},
+		File:       file,
+		Underlying: ir.TypeExpr(nil, blankStruct),
+	}
+	sbSliceType := irhelper.SliceType(ir.TypeExpr(nil, sb), 1)
+	sliceHolderStruct := newAnonymousStruct("Items", sbSliceType)
+	sliceHolder := &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("SliceHolder")},
+		File:       file,
+		Underlying: ir.TypeExpr(nil, sliceHolderStruct),
+	}
+	mustStruct := func(typ *ir.StructType, fields map[string]ir.Element) *elements.Struct {
+		t.Helper()
+		s, err := elements.NewStruct(typ, fields)
+		if err != nil {
+			t.Fatalf("elements.NewStruct failed: %v", err)
+		}
+		return s
+	}
+	mustSlice := func(typ ir.Type, vals ...ir.Element) *elements.Slice {
+		t.Helper()
+		s, err := elements.NewSlice(typ, vals)
+		if err != nil {
+			t.Fatalf("elements.NewSlice failed: %v", err)
+		}
+		return s
 	}
 	pyObj := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Obj")},
@@ -519,9 +539,14 @@ func TestCheckType(t *testing.T) {
 		{"mismatched_concrete_type_gen_param", irhelper.Field("t", tagF32, nil), stubValue{typ: tagI32}, "cannot use pkg.Tag[int32] as pkg.Tag[float32] for argument t"},
 		{"matching_anonymous_struct", irhelper.Field("s", anonymousStruct, nil), stubValue{typ: anonymousStruct}, ""},
 		{"anonymous_struct_any_field", irhelper.Field("s", newAnonymousStruct("x", ir.AnyType()), nil), stubValue{typ: newAnonymousStruct("x", ir.Float32Type())}, ""},
-		{"runtime_struct_field_valid", irhelper.Field("h", holder, nil), stubNamedValue{stubValue: stubValue{typ: holder}, under: stubStructValue{fields: map[string]ir.Element{"B": stubValue{typ: sb}}}}, ""},
-		{"runtime_struct_field_mismatch", irhelper.Field("h", holder, nil), stubNamedValue{stubValue: stubValue{typ: holder}, under: stubStructValue{fields: map[string]ir.Element{"B": stubValue{typ: box2}}}}, "cannot use pkg.Box[2] as pkg.SB for argument h.B"},
-		{"runtime_struct_field_missing", irhelper.Field("h", holder, nil), stubNamedValue{stubValue: stubValue{typ: holder}, under: stubStructValue{}}, "cannot use <nil> as pkg.SB for argument h.B"},
+		{"runtime_struct_field_valid", irhelper.Field("h", holder, nil), elements.NewNamedType(holder, mustStruct(holderStruct, map[string]ir.Element{"B": stubValue{typ: sb}})), ""},
+		{"runtime_struct_field_mismatch", irhelper.Field("h", holder, nil), elements.NewNamedType(holder, mustStruct(holderStruct, map[string]ir.Element{"B": stubValue{typ: box2}})), "cannot use pkg.Box[2] as pkg.SB for argument h.B"},
+		{"runtime_struct_field_missing", irhelper.Field("h", holder, nil), elements.NewNamedType(holder, mustStruct(holderStruct, nil)), "cannot use <nil> as pkg.SB for argument h.B"},
+		{"runtime_struct_unnamed_receiver_field_mismatch", &ir.Field{Group: &ir.FieldGroup{Type: ir.TypeExpr(nil, holder)}}, elements.NewNamedType(holder, mustStruct(holderStruct, map[string]ir.Element{"B": stubValue{typ: box2}})), "cannot use pkg.Box[2] as pkg.SB for argument B"},
+		{"runtime_struct_blank_field", irhelper.Field("h", blankHolder, nil), elements.NewNamedType(blankHolder, mustStruct(blankStruct, map[string]ir.Element{"B": stubValue{typ: sb}})), ""},
+		{"runtime_struct_slice_field_valid", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: sb})})), ""},
+		{"runtime_struct_slice_field_mismatch", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: box2})})), "cannot use pkg.Box[2] as pkg.SB for argument h[0]"},
+		{"runtime_named_underlying_mismatch", irhelper.Field("h", holder, nil), elements.NewNamedType(holder, stubValue{typ: ir.Int32Type()}), "cannot use int32 as struct"},
 		{"unknown_for_pyobj", irhelper.Field("x", pyObj, nil), stubValue{typ: ir.UnknownType()}, ""},
 		{"unknown_for_array", irhelper.Field("x", irhelper.ArrayType(ir.Float32Type(), 2), nil), stubValue{typ: ir.UnknownType()}, ""},
 		{"wrong_named_struct", irhelper.Field("b", boxN, nil), stubValue{typ: sb}, "cannot use pkg.SB as pkg.Box[N] for argument b"},
