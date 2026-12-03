@@ -50,13 +50,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/tests/bindings/basic
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/basic
@@ -65,12 +65,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+
 }
 
 // GenericFuncs builds generic functions.
@@ -78,20 +81,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheBasicAdd           core.Func
@@ -110,60 +108,62 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
 
 	// Initialise function and method caches.
-	pkg.cacheBasicAdd, err = pkg.handle.NewFunc("Basic", "Add")
+	handle.Funcs.cacheBasicAdd, err = handle.NewFunc("Basic", "Add")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheBasicAddPrivate, err = pkg.handle.NewFunc("Basic", "AddPrivate")
+	handle.Funcs.cacheBasicAddPrivate, err = handle.NewFunc("Basic", "AddPrivate")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheBasicSetFloat, err = pkg.handle.NewFunc("Basic", "SetFloat")
+	handle.Funcs.cacheBasicSetFloat, err = handle.NewFunc("Basic", "SetFloat")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheReturnFloat32, err = pkg.handle.NewFunc("", "ReturnFloat32")
+	handle.Funcs.cacheReturnFloat32, err = handle.NewFunc("", "ReturnFloat32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheReturnArrayFloat32, err = pkg.handle.NewFunc("", "ReturnArrayFloat32")
+	handle.Funcs.cacheReturnArrayFloat32, err = handle.NewFunc("", "ReturnArrayFloat32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheReturnMultiple, err = pkg.handle.NewFunc("", "ReturnMultiple")
+	handle.Funcs.cacheReturnMultiple, err = handle.NewFunc("", "ReturnMultiple")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNew, err = pkg.handle.NewFunc("", "New")
+	handle.Funcs.cacheNew, err = handle.NewFunc("", "New")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheAddPrivate, err = pkg.handle.NewFunc("", "AddPrivate")
+	handle.Funcs.cacheAddPrivate, err = handle.NewFunc("", "AddPrivate")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 // ReturnFloat32 returns a float32.
-func (pkg *Package) ReturnFloat32() (_ types.Atom[float32], err error) {
+func (f *Funcs) ReturnFloat32() (_ types.Atom[float32], err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheReturnFloat32.Build(nil, args)
+	rn, err = f.cacheReturnFloat32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -179,15 +179,15 @@ func (pkg *Package) ReturnFloat32() (_ types.Atom[float32], err error) {
 }
 
 // ReturnArrayFloat32 returns a float32 tensor.
-func (pkg *Package) ReturnArrayFloat32() (_ types.Array[float32], err error) {
+func (f *Funcs) ReturnArrayFloat32() (_ types.Array[float32], err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheReturnArrayFloat32.Build(nil, args)
+	rn, err = f.cacheReturnArrayFloat32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -203,15 +203,15 @@ func (pkg *Package) ReturnArrayFloat32() (_ types.Array[float32], err error) {
 }
 
 // ReturnMultiple returns multiple values.
-func (pkg *Package) ReturnMultiple() (_ types.Atom[int32], _ types.Atom[float32], _ types.Atom[float64], err error) {
+func (f *Funcs) ReturnMultiple() (_ types.Atom[int32], _ types.Atom[float32], _ types.Atom[float64], err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheReturnMultiple.Build(nil, args)
+	rn, err = f.cacheReturnMultiple.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -241,23 +241,23 @@ func (pkg *Package) ReturnMultiple() (_ types.Atom[int32], _ types.Atom[float32]
 }
 
 // New returns a new instance of the basic structure.
-func (pkg *Package) New() (_ *Basic, err error) {
+func (f *Funcs) New() (_ *Basic, err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNew.Build(nil, args)
+	rn, err = f.cacheNew.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *Basic
-	out0, err = fty.MarshalBasic(outputs[0])
+	out0, err = t.MarshalBasic(outputs[0])
 	if err != nil {
 		return
 	}
@@ -266,17 +266,17 @@ func (pkg *Package) New() (_ *Basic, err error) {
 }
 
 // AddPrivate returns the sum of two private fields.
-func (pkg *Package) AddPrivate(arg0 *Basic) (_ types.Atom[int32], err error) {
+func (f *Funcs) AddPrivate(arg0 *Basic) (_ types.Atom[int32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // b basic.Basic
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheAddPrivate.Build(nil, args)
+	rn, err = f.cacheAddPrivate.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -293,7 +293,7 @@ func (pkg *Package) AddPrivate(arg0 *Basic) (_ types.Atom[int32], err error) {
 
 // handleEmpty stores the backend handles of Empty.
 type handleEmpty struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Empty
 }
@@ -344,8 +344,8 @@ func (h *handleEmpty) StructValue() *elements.Struct {
 }
 
 // MarshalEmpty populates the receiver fields with device handles.
-func (fty *Factory) MarshalEmpty(val hostio.Value) (s *Empty, err error) {
-	s = fty.NewEmpty()
+func (t *Types) MarshalEmpty(val hostio.Value) (s *Empty, err error) {
+	s = t.NewEmpty()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -378,11 +378,11 @@ func (s Empty) String() string {
 func (s *Empty) Bridge() types.Bridge { return &s.handle }
 
 // NewEmpty returns a handle on named type Empty.
-func (fac *Factory) NewEmpty() *Empty {
+func (t *Types) NewEmpty() *Empty {
 	s := &Empty{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Empty")
+	typ := t.handle.IR().Decls.TypeByName("Empty")
 	s.handle = handleEmpty{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -416,7 +416,7 @@ func (h *handleEmpty) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleBasic stores the backend handles of Basic.
 type handleBasic struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Basic
 }
@@ -489,8 +489,8 @@ func (h *handleBasic) StructValue() *elements.Struct {
 }
 
 // MarshalBasic populates the receiver fields with device handles.
-func (fty *Factory) MarshalBasic(val hostio.Value) (s *Basic, err error) {
-	s = fty.NewBasic()
+func (t *Types) MarshalBasic(val hostio.Value) (s *Basic, err error) {
+	s = t.NewBasic()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -579,11 +579,11 @@ func (s Basic) String() string {
 func (s *Basic) Bridge() types.Bridge { return &s.handle }
 
 // NewBasic returns a handle on named type Basic.
-func (fac *Factory) NewBasic() *Basic {
+func (t *Types) NewBasic() *Basic {
 	s := &Basic{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Basic")
+	typ := t.handle.IR().Decls.TypeByName("Basic")
 	s.handle = handleBasic{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -774,10 +774,10 @@ func (recv *Basic) SetFloat(arg0 types.Atom[float32]) (_ *Basic, err error) {
 		return
 	}
 
-	fty := recv.handle.pkg.handle.Factory
+	t := recv.handle.pkg.handle.Types
 
 	var out0 *Basic
-	out0, err = fty.MarshalBasic(outputs[0])
+	out0, err = t.MarshalBasic(outputs[0])
 	if err != nil {
 		return
 	}

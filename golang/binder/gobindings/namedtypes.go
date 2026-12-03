@@ -94,7 +94,7 @@ func (b *binder) buildType(index int, gxType *ir.NamedType) (namedType, error) {
 const namedTypeHandle = `
 // handle{{.Named.Name}} stores the backend handles of {{.Named.Name}}.
 type handle{{.Named.Name}} struct {
-	pkg       *Package
+	pkg       *Funcs
 	struc     *ir.NamedType
 	owner     *{{.Named.Name}}
 }
@@ -176,8 +176,8 @@ func (val {{.Named.Name}}) String() string {
 func (val *{{.Named.Name}}) Bridge() types.Bridge { return &val.handle }
 
 // Marshal{{.Named.Name}} populates the receiver fields with device handles.
-func (fty *Factory) Marshal{{.Named.Name}}(val hostio.Value) (s *{{.Named.Name}}, err error) {
-	s = fty.New{{.Named.Name}}()
+func (t *Types) Marshal{{.Named.Name}}(val hostio.Value) (s *{{.Named.Name}}, err error) {
+	s = t.New{{.Named.Name}}()
 	if _, ok := val.(*elements.Slice); ok {
 		err = fmt.Errorf("cannot use handle to set {{.Named.Name}}: got a tuple instead of a single value")
 		return
@@ -241,7 +241,7 @@ type (
 		SliceElementFactory     string
 		SliceElementBridgerType string
 
-		Factory string
+		Types string
 	}
 )
 
@@ -251,7 +251,7 @@ var (
 	`)))
 
 	fieldNamedType = template.Must(template.New("fieldNamedTypeTMPL").Parse(strings.TrimSpace(`
-		return h.pkg.{{.Factory}}.New{{.Field.Type.Name}}().Bridge(), nil
+		return h.pkg.{{.Types}}.New{{.Field.Type.Name}}().Bridge(), nil
 	`)))
 
 	fieldSliceType = template.Must(template.New("fieldSliceTypeTMPL").Parse(strings.TrimSpace(`
@@ -263,18 +263,14 @@ var (
 	`)))
 )
 
-func (s *structType) sliceElementFactory(typ *ir.SliceType) (string, error) {
+func (s *structType) sliceElementFactory(typ *ir.SliceType) string {
 	namedType, ok := typ.DType.Val().(*ir.NamedType)
 	if !ok {
-		return "nil", nil
-	}
-	factory, err := s.namedTypeFactory(namedType)
-	if err != nil {
-		return "", err
+		return "nil"
 	}
 	return fmt.Sprintf(`func () (types.Bridge, error) {
 		return h.pkg.%s.New%s().Bridge(), nil
-	}`, factory, namedType.Name()), nil
+	}`, s.namedTypeTypes(namedType), namedType.Name())
 }
 
 func (s *structType) buildFields() ([]structField, error) {
@@ -298,10 +294,7 @@ func (s *structType) buildFields() ([]structField, error) {
 		switch typT := field.Type().(type) {
 		case *ir.NamedType:
 			sField.constructor = fieldNamedType
-			sField.Factory, err = s.namedTypeFactory(typT)
-			if err != nil {
-				return nil, err
-			}
+			sField.Types = s.namedTypeTypes(typT)
 
 		case *ir.SliceType:
 			sField.constructor = fieldSliceType
@@ -309,10 +302,7 @@ func (s *structType) buildFields() ([]structField, error) {
 			if err != nil {
 				return nil, err
 			}
-			sField.SliceElementFactory, err = s.sliceElementFactory(typT)
-			if err != nil {
-				return nil, err
-			}
+			sField.SliceElementFactory = s.sliceElementFactory(typT)
 		}
 		structFields = append(structFields, sField)
 	}
@@ -346,8 +336,8 @@ func (h *handle{{.Named.Name}}) StructValue() *elements.Struct {
 }
 
 // Marshal{{.Named.Name}} populates the receiver fields with device handles.
-func (fty *Factory) Marshal{{.Named.Name}}(val hostio.Value) (s *{{.Named.Name}}, err error) {
-	s = fty.New{{.Named.Name}}()
+func (t *Types) Marshal{{.Named.Name}}(val hostio.Value) (s *{{.Named.Name}}, err error) {
+	s = t.New{{.Named.Name}}()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {

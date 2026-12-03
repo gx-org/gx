@@ -54,13 +54,13 @@ var (
 )
 
 // BuildFor loads the GX package {{.Package.Path}}
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package {{.Package.Path}}
@@ -69,23 +69,11 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
-}
-
-// GenericFuncs builds generic functions.
-type GenericFuncs struct {
-	handle *PackageHandle
-}
-
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Factory *Factory
+	Funcs  *Funcs
+	Types  *Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -94,10 +82,20 @@ type PackageHandle struct {
 {{end}}
 }
 
-// Package is a GX package for a given device.
+// GenericFuncs builds generic functions.
+type GenericFuncs struct {
+	handle *PackageHandle
+}
+
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
+}
+
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 {{ range $fn := .FunctionsAndMethods -}}
@@ -111,15 +109,17 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
 {{ range $dep := .Dependencies -}}
-	pkg.handle.{{$dep.ImportName}}, err = {{$dep.ImportName}}.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.{{$dep.ImportName}}, err = {{$dep.ImportName}}.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
@@ -128,13 +128,13 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 
 	// Initialise function and method caches.
 {{ range $fn := .FunctionsAndMethods -}}
-	pkg.cache{{$fn.RecvTypeName}}{{$fn.Name}}, err = pkg.handle.NewFunc("{{$fn.RecvTypeName}}", "{{$fn.Name}}")
+	handle.Funcs.cache{{$fn.RecvTypeName}}{{$fn.Name}}, err = handle.NewFunc("{{$fn.RecvTypeName}}", "{{$fn.Name}}")
 	if err != nil {
 		return nil, err
 	}
 {{end}}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 {{.PkgVars}}
@@ -144,15 +144,15 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 {{with .Doc}}{{range .List -}}
 {{.Text}}
 {{end}}{{end -}}
-func (pkg *Package) {{.Name}}({{.Parameters}}) ({{.Results}}, err error) {
+func (f *Funcs) {{.Name}}({{.Parameters}}) ({{.Results}}, err error) {
 	var args []hostio.Value = {{.BackendArguments}}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cache{{.Name}}.Build(nil, args)
+	rn, err = f.cache{{.Name}}.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -168,13 +168,13 @@ func (pkg *Package) {{.Name}}({{.Parameters}}) ({{.Results}}, err error) {
 {{$namedType.BuildDeclaration}}
 
 // New{{.Named.Name}} returns a handle on named type {{.Named.Name}}.
-func (fac *Factory) New{{.Named.Name}}() *{{.Named.Name}} {
+func (t *Types) New{{.Named.Name}}() *{{.Named.Name}} {
 	s := &{{.Named.Name}}{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("{{.Named.Name}}")
+	typ := t.handle.IR().Decls.TypeByName("{{.Named.Name}}")
 	s.handle = handle{{.Named.Name}}{
-		pkg: fac.Package,
-		struc:  typ,
-		owner:  s,
+		pkg:   t.handle.Funcs,
+		struc: typ,
+		owner: s,
 	}
 {{.InitGXValue}}
 	return s

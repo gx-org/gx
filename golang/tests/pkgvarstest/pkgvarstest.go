@@ -24,7 +24,7 @@ import (
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
-var pkgvars *pkgvars_go_gx.Package
+var pkgvars *pkgvars_go_gx.Funcs
 
 var (
 	var1 int32 = 5

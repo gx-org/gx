@@ -24,7 +24,7 @@ import (
 	"github.com/gx-org/gx/tests/bindings/cartpole/cartpole_go_gx"
 )
 
-var cartpole *cartpole_go_gx.Package
+var cartpole *cartpole_go_gx.Funcs
 
 func wantState(t *testing.T, fn func() (types.Array[float32], error), want []float32) {
 	state, err := fn()

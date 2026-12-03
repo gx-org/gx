@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	randGX       *rand_go_gx.Package
+	randGX       *rand_go_gx.Funcs
 	randHandleGX *rand_go_gx.PackageHandle
 )
 
@@ -142,6 +142,9 @@ func TestDeviceValueAsSeed(t *testing.T) {
 func setupTest(dev *api.Device) error {
 	var err error
 	randHandleGX, err = rand_go_gx.BuildHandleFor(dev)
-	randGX = randHandleGX.Factory.Package
-	return err
+	if err != nil {
+		return err
+	}
+	randGX = randHandleGX.Funcs
+	return nil
 }

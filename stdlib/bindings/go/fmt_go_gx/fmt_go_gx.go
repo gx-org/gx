@@ -50,13 +50,13 @@ var (
 )
 
 // BuildFor loads the GX package fmt
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package fmt
@@ -65,12 +65,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+	gxdep0 *gxdep0.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -78,20 +81,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-	gxdep0 *gxdep0.PackageHandle
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 
@@ -103,14 +101,16 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
-	pkg.handle.gxdep0, err = gxdep0.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep0, err = gxdep0.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
@@ -118,5 +118,5 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 
 	// Initialise function and method caches.
 
-	return &pkg.handle, err
+	return handle, nil
 }

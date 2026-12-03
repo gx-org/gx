@@ -52,13 +52,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/golang/backend/tests/interperr
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/golang/backend/tests/interperr
@@ -67,12 +67,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+	gxdep0 *gxdep0.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -80,20 +83,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-	gxdep0 *gxdep0.PackageHandle
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheCallSum  core.Func
@@ -106,30 +104,32 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
-	pkg.handle.gxdep0, err = gxdep0.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep0, err = gxdep0.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
 
 	// Initialise function and method caches.
-	pkg.cacheCallSum, err = pkg.handle.NewFunc("", "CallSum")
+	handle.Funcs.cacheCallSum, err = handle.NewFunc("", "CallSum")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNewUndef, err = pkg.handle.NewFunc("", "NewUndef")
+	handle.Funcs.cacheNewUndef, err = handle.NewFunc("", "NewUndef")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 var Undef UndefStatic
@@ -147,15 +147,15 @@ func (UndefStatic) Set(value int) options.PackageOptionFactory {
 	}.Factory()
 }
 
-func (pkg *Package) CallSum() (_ types.Atom[float32], err error) {
+func (f *Funcs) CallSum() (_ types.Atom[float32], err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheCallSum.Build(nil, args)
+	rn, err = f.cacheCallSum.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -170,15 +170,15 @@ func (pkg *Package) CallSum() (_ types.Atom[float32], err error) {
 	return out0, nil
 }
 
-func (pkg *Package) NewUndef() (_ types.Array[float32], err error) {
+func (f *Funcs) NewUndef() (_ types.Array[float32], err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNewUndef.Build(nil, args)
+	rn, err = f.cacheNewUndef.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}

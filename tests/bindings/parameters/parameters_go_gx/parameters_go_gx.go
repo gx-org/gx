@@ -53,13 +53,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/tests/bindings/parameters
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/parameters
@@ -68,12 +68,16 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+	gxdep0 *gxdep0.PackageHandle
+	gxdep1 *gxdep1.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -81,21 +85,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-	gxdep0 *gxdep0.PackageHandle
-	gxdep1 *gxdep1.PackageHandle
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheStructSetNotInSlice     core.Func
@@ -119,80 +117,82 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
-	pkg.handle.gxdep0, err = gxdep0.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep0, err = gxdep0.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
-	pkg.handle.gxdep1, err = gxdep1.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep1, err = gxdep1.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
 
 	// Initialise function and method caches.
-	pkg.cacheStructSetNotInSlice, err = pkg.handle.NewFunc("Struct", "SetNotInSlice")
+	handle.Funcs.cacheStructSetNotInSlice, err = handle.NewFunc("Struct", "SetNotInSlice")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNewStruct, err = pkg.handle.NewFunc("", "NewStruct")
+	handle.Funcs.cacheNewStruct, err = handle.NewFunc("", "NewStruct")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheAddToStruct, err = pkg.handle.NewFunc("", "AddToStruct")
+	handle.Funcs.cacheAddToStruct, err = handle.NewFunc("", "AddToStruct")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheAddFloat32, err = pkg.handle.NewFunc("", "AddFloat32")
+	handle.Funcs.cacheAddFloat32, err = handle.NewFunc("", "AddFloat32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheAddInt, err = pkg.handle.NewFunc("", "AddInt")
+	handle.Funcs.cacheAddInt, err = handle.NewFunc("", "AddInt")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheAddFloat32s, err = pkg.handle.NewFunc("", "AddFloat32s")
+	handle.Funcs.cacheAddFloat32s, err = handle.NewFunc("", "AddFloat32s")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheAddInts, err = pkg.handle.NewFunc("", "AddInts")
+	handle.Funcs.cacheAddInts, err = handle.NewFunc("", "AddInts")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheLen, err = pkg.handle.NewFunc("", "Len")
+	handle.Funcs.cacheLen, err = handle.NewFunc("", "Len")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheIota, err = pkg.handle.NewFunc("", "Iota")
+	handle.Funcs.cacheIota, err = handle.NewFunc("", "Iota")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheSliceArrayArgConstIndex, err = pkg.handle.NewFunc("", "SliceArrayArgConstIndex")
+	handle.Funcs.cacheSliceArrayArgConstIndex, err = handle.NewFunc("", "SliceArrayArgConstIndex")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheSliceArrayArg, err = pkg.handle.NewFunc("", "SliceArrayArg")
+	handle.Funcs.cacheSliceArrayArg, err = handle.NewFunc("", "SliceArrayArg")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheSliceSliceArg, err = pkg.handle.NewFunc("", "SliceSliceArg")
+	handle.Funcs.cacheSliceSliceArg, err = handle.NewFunc("", "SliceSliceArg")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNewNotInSlice, err = pkg.handle.NewFunc("", "NewNotInSlice")
+	handle.Funcs.cacheNewNotInSlice, err = handle.NewFunc("", "NewNotInSlice")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 var Size SizeStatic
@@ -211,25 +211,25 @@ func (SizeStatic) Set(value int) options.PackageOptionFactory {
 }
 
 // New returns a new structure.
-func (pkg *Package) NewStruct(arg0 types.Atom[float32]) (_ *Struct, err error) {
+func (f *Funcs) NewStruct(arg0 types.Atom[float32]) (_ *Struct, err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // offset float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNewStruct.Build(nil, args)
+	rn, err = f.cacheNewStruct.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *Struct
-	out0, err = fty.MarshalStruct(outputs[0])
+	out0, err = t.MarshalStruct(outputs[0])
 	if err != nil {
 		return
 	}
@@ -238,25 +238,25 @@ func (pkg *Package) NewStruct(arg0 types.Atom[float32]) (_ *Struct, err error) {
 }
 
 // AddToStruct adds a scalar to the structure field.
-func (pkg *Package) AddToStruct(arg0 *Struct) (_ *Struct, err error) {
+func (f *Funcs) AddToStruct(arg0 *Struct) (_ *Struct, err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // a parameters.Struct
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheAddToStruct.Build(nil, args)
+	rn, err = f.cacheAddToStruct.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *Struct
-	out0, err = fty.MarshalStruct(outputs[0])
+	out0, err = t.MarshalStruct(outputs[0])
 	if err != nil {
 		return
 	}
@@ -265,18 +265,18 @@ func (pkg *Package) AddToStruct(arg0 *Struct) (_ *Struct, err error) {
 }
 
 // AddFloat32 adds x and y.
-func (pkg *Package) AddFloat32(arg0 types.Atom[float32], arg1 types.Atom[float32]) (_ types.Atom[float32], err error) {
+func (f *Funcs) AddFloat32(arg0 types.Atom[float32], arg1 types.Atom[float32]) (_ types.Atom[float32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x float32
 		arg1.Bridge().GXValue(), // y float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheAddFloat32.Build(nil, args)
+	rn, err = f.cacheAddFloat32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -292,18 +292,18 @@ func (pkg *Package) AddFloat32(arg0 types.Atom[float32], arg1 types.Atom[float32
 }
 
 // AddInt adds x and y.
-func (pkg *Package) AddInt(arg0 types.Atom[int64], arg1 types.Atom[int64]) (_ types.Atom[int64], err error) {
+func (f *Funcs) AddInt(arg0 types.Atom[int64], arg1 types.Atom[int64]) (_ types.Atom[int64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x int64
 		arg1.Bridge().GXValue(), // y int64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheAddInt.Build(nil, args)
+	rn, err = f.cacheAddInt.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -319,18 +319,18 @@ func (pkg *Package) AddInt(arg0 types.Atom[int64], arg1 types.Atom[int64]) (_ ty
 }
 
 // Add x and y.
-func (pkg *Package) AddFloat32s(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error) {
+func (f *Funcs) AddFloat32s(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [Size]float32
 		arg1.Bridge().GXValue(), // y [Size]float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheAddFloat32s.Build(nil, args)
+	rn, err = f.cacheAddFloat32s.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -346,18 +346,18 @@ func (pkg *Package) AddFloat32s(arg0 types.Array[float32], arg1 types.Array[floa
 }
 
 // AddInts x and y.
-func (pkg *Package) AddInts(arg0 types.Array[int64], arg1 types.Array[int64]) (_ types.Array[int64], err error) {
+func (f *Funcs) AddInts(arg0 types.Array[int64], arg1 types.Array[int64]) (_ types.Array[int64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [Size]int64
 		arg1.Bridge().GXValue(), // y [Size]int64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheAddInts.Build(nil, args)
+	rn, err = f.cacheAddInts.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -373,17 +373,17 @@ func (pkg *Package) AddInts(arg0 types.Array[int64], arg1 types.Array[int64]) (_
 }
 
 // Len returns the outmost dimension of x.
-func (pkg *Package) Len(arg0 types.Array[float32]) (_ types.Atom[int], err error) {
+func (f *Funcs) Len(arg0 types.Array[float32]) (_ types.Atom[int], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [Size]float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheLen.Build(nil, args)
+	rn, err = f.cacheLen.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -399,15 +399,15 @@ func (pkg *Package) Len(arg0 types.Array[float32]) (_ types.Atom[int], err error
 }
 
 // Iota returns an array filled with numbers.
-func (pkg *Package) Iota() (_ types.Array[int64], err error) {
+func (f *Funcs) Iota() (_ types.Array[int64], err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheIota.Build(nil, args)
+	rn, err = f.cacheIota.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -423,17 +423,17 @@ func (pkg *Package) Iota() (_ types.Array[int64], err error) {
 }
 
 // SliceArrayArg checks that we can slice an array type argument.
-func (pkg *Package) SliceArrayArgConstIndex(arg0 types.Array[float32]) (_ types.Array[float32], _ types.Array[float32], _ types.Array[float32], err error) {
+func (f *Funcs) SliceArrayArgConstIndex(arg0 types.Array[float32]) (_ types.Array[float32], _ types.Array[float32], _ types.Array[float32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // a [3][2]float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheSliceArrayArgConstIndex.Build(nil, args)
+	rn, err = f.cacheSliceArrayArgConstIndex.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -463,18 +463,18 @@ func (pkg *Package) SliceArrayArgConstIndex(arg0 types.Array[float32]) (_ types.
 }
 
 // SliceArrayArg checks that we can slice an array type argument.
-func (pkg *Package) SliceArrayArg(arg0 types.Array[float32], arg1 types.Atom[int32]) (_ types.Array[float32], err error) {
+func (f *Funcs) SliceArrayArg(arg0 types.Array[float32], arg1 types.Atom[int32]) (_ types.Array[float32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // a [3][2]float32
 		arg1.Bridge().GXValue(), // i int32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheSliceArrayArg.Build(nil, args)
+	rn, err = f.cacheSliceArrayArg.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -490,18 +490,18 @@ func (pkg *Package) SliceArrayArg(arg0 types.Array[float32], arg1 types.Atom[int
 }
 
 // SliceSliceArg checks that we can slice a slice.
-func (pkg *Package) SliceSliceArg(arg0 *types.Slice[types.Array[float32]], arg1 types.Atom[int32]) (_ types.Array[float32], err error) {
+func (f *Funcs) SliceSliceArg(arg0 *types.Slice[types.Array[float32]], arg1 types.Atom[int32]) (_ types.Array[float32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // a [][2]float32
 		arg1.Bridge().GXValue(), // i int32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheSliceSliceArg.Build(nil, args)
+	rn, err = f.cacheSliceSliceArg.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -517,25 +517,25 @@ func (pkg *Package) SliceSliceArg(arg0 *types.Slice[types.Array[float32]], arg1 
 }
 
 // NewNotInSlice returns a NotInSlice instance with its Val attributes assigned to val.
-func (pkg *Package) NewNotInSlice(arg0 types.Atom[int32]) (_ *NotInSlice, err error) {
+func (f *Funcs) NewNotInSlice(arg0 types.Atom[int32]) (_ *NotInSlice, err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // val int32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNewNotInSlice.Build(nil, args)
+	rn, err = f.cacheNewNotInSlice.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *NotInSlice
-	out0, err = fty.MarshalNotInSlice(outputs[0])
+	out0, err = t.MarshalNotInSlice(outputs[0])
 	if err != nil {
 		return
 	}
@@ -545,7 +545,7 @@ func (pkg *Package) NewNotInSlice(arg0 types.Atom[int32]) (_ *NotInSlice, err er
 
 // handleNotInSlice stores the backend handles of NotInSlice.
 type handleNotInSlice struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *NotInSlice
 }
@@ -600,8 +600,8 @@ func (h *handleNotInSlice) StructValue() *elements.Struct {
 }
 
 // MarshalNotInSlice populates the receiver fields with device handles.
-func (fty *Factory) MarshalNotInSlice(val hostio.Value) (s *NotInSlice, err error) {
-	s = fty.NewNotInSlice()
+func (t *Types) MarshalNotInSlice(val hostio.Value) (s *NotInSlice, err error) {
+	s = t.NewNotInSlice()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -642,11 +642,11 @@ func (s NotInSlice) String() string {
 func (s *NotInSlice) Bridge() types.Bridge { return &s.handle }
 
 // NewNotInSlice returns a handle on named type NotInSlice.
-func (fac *Factory) NewNotInSlice() *NotInSlice {
+func (t *Types) NewNotInSlice() *NotInSlice {
 	s := &NotInSlice{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("NotInSlice")
+	typ := t.handle.IR().Decls.TypeByName("NotInSlice")
 	s.handle = handleNotInSlice{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -701,7 +701,7 @@ func (h *handleNotInSlice) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleInSlice stores the backend handles of InSlice.
 type handleInSlice struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *InSlice
 }
@@ -756,8 +756,8 @@ func (h *handleInSlice) StructValue() *elements.Struct {
 }
 
 // MarshalInSlice populates the receiver fields with device handles.
-func (fty *Factory) MarshalInSlice(val hostio.Value) (s *InSlice, err error) {
-	s = fty.NewInSlice()
+func (t *Types) MarshalInSlice(val hostio.Value) (s *InSlice, err error) {
+	s = t.NewInSlice()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -798,11 +798,11 @@ func (s InSlice) String() string {
 func (s *InSlice) Bridge() types.Bridge { return &s.handle }
 
 // NewInSlice returns a handle on named type InSlice.
-func (fac *Factory) NewInSlice() *InSlice {
+func (t *Types) NewInSlice() *InSlice {
 	s := &InSlice{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("InSlice")
+	typ := t.handle.IR().Decls.TypeByName("InSlice")
 	s.handle = handleInSlice{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -857,7 +857,7 @@ func (h *handleInSlice) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleStruct stores the backend handles of Struct.
 type handleStruct struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Struct
 }
@@ -927,8 +927,8 @@ func (h *handleStruct) StructValue() *elements.Struct {
 }
 
 // MarshalStruct populates the receiver fields with device handles.
-func (fty *Factory) MarshalStruct(val hostio.Value) (s *Struct, err error) {
-	s = fty.NewStruct()
+func (t *Types) MarshalStruct(val hostio.Value) (s *Struct, err error) {
+	s = t.NewStruct()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -1000,7 +1000,7 @@ func (fty *Factory) MarshalStruct(val hostio.Value) (s *Struct, err error) {
 			return
 		}
 		var field2ElmtI *InSlice
-		field2ElmtI, err = fty.MarshalInSlice(field2HandleI)
+		field2ElmtI, err = t.MarshalInSlice(field2HandleI)
 		if err != nil {
 			return
 		}
@@ -1015,7 +1015,7 @@ func (fty *Factory) MarshalStruct(val hostio.Value) (s *Struct, err error) {
 	}
 
 	var field3 *NotInSlice
-	field3, err = fty.MarshalNotInSlice(fields[3])
+	field3, err = t.MarshalNotInSlice(fields[3])
 	if err != nil {
 		return
 	}
@@ -1051,11 +1051,11 @@ func (s Struct) String() string {
 func (s *Struct) Bridge() types.Bridge { return &s.handle }
 
 // NewStruct returns a handle on named type Struct.
-func (fac *Factory) NewStruct() *Struct {
+func (t *Types) NewStruct() *Struct {
 	s := &Struct{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Struct")
+	typ := t.handle.IR().Decls.TypeByName("Struct")
 	s.handle = handleStruct{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -1084,14 +1084,14 @@ func (h *handleStruct) NewFromField(field *ir.Field) (types.Bridge, error) {
 		return slice.Bridge(), nil
 	case "C":
 		slice, err := types.NewEmptySlice[*InSlice](field.Type(), func() (types.Bridge, error) {
-			return h.pkg.handle.Factory.NewInSlice().Bridge(), nil
+			return h.pkg.handle.Types.NewInSlice().Bridge(), nil
 		})
 		if err != nil {
 			return nil, err
 		}
 		return slice.Bridge(), nil
 	case "D":
-		return h.pkg.handle.Factory.NewNotInSlice().Bridge(), nil
+		return h.pkg.handle.Types.NewNotInSlice().Bridge(), nil
 	case "specialIndex":
 		return nil, errors.Errorf("cannot create a new instance for field specialIndex: type types.Atom[int32] not supported")
 	case "SpecialValue":
@@ -1194,10 +1194,10 @@ func (recv *Struct) SetNotInSlice(arg0 *NotInSlice) (_ *Struct, err error) {
 		return
 	}
 
-	fty := recv.handle.pkg.handle.Factory
+	t := recv.handle.pkg.handle.Types
 
 	var out0 *Struct
-	out0, err = fty.MarshalStruct(outputs[0])
+	out0, err = t.MarshalStruct(outputs[0])
 	if err != nil {
 		return
 	}

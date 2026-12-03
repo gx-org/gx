@@ -27,7 +27,7 @@ import (
 	"github.com/gx-org/gx/golang/backend/tests/interperr/interperr_go_gx"
 )
 
-func buildInterperr() (*interperr_go_gx.Package, error) {
+func buildInterperr() (*interperr_go_gx.Funcs, error) {
 	rtm, err := backend.New(builder.New(
 		stdlib.Importer(),
 		embedpkg.New(),

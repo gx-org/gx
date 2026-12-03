@@ -50,13 +50,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/tests/bindings/encoding
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/encoding
@@ -65,12 +65,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+
 }
 
 // GenericFuncs builds generic functions.
@@ -78,20 +81,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheScalarsGetTotal core.Func
@@ -103,25 +101,27 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
 
 	// Initialise function and method caches.
-	pkg.cacheScalarsGetTotal, err = pkg.handle.NewFunc("Scalars", "GetTotal")
+	handle.Funcs.cacheScalarsGetTotal, err = handle.NewFunc("Scalars", "GetTotal")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 // handleScalars stores the backend handles of Scalars.
 type handleScalars struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Scalars
 }
@@ -182,8 +182,8 @@ func (h *handleScalars) StructValue() *elements.Struct {
 }
 
 // MarshalScalars populates the receiver fields with device handles.
-func (fty *Factory) MarshalScalars(val hostio.Value) (s *Scalars, err error) {
-	s = fty.NewScalars()
+func (t *Types) MarshalScalars(val hostio.Value) (s *Scalars, err error) {
+	s = t.NewScalars()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -240,11 +240,11 @@ func (s Scalars) String() string {
 func (s *Scalars) Bridge() types.Bridge { return &s.handle }
 
 // NewScalars returns a handle on named type Scalars.
-func (fac *Factory) NewScalars() *Scalars {
+func (t *Types) NewScalars() *Scalars {
 	s := &Scalars{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Scalars")
+	typ := t.handle.IR().Decls.TypeByName("Scalars")
 	s.handle = handleScalars{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -347,7 +347,7 @@ func (recv *Scalars) GetTotal() (_ types.Atom[float32], err error) {
 
 // handleArrays stores the backend handles of Arrays.
 type handleArrays struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Arrays
 }
@@ -402,8 +402,8 @@ func (h *handleArrays) StructValue() *elements.Struct {
 }
 
 // MarshalArrays populates the receiver fields with device handles.
-func (fty *Factory) MarshalArrays(val hostio.Value) (s *Arrays, err error) {
-	s = fty.NewArrays()
+func (t *Types) MarshalArrays(val hostio.Value) (s *Arrays, err error) {
+	s = t.NewArrays()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -444,11 +444,11 @@ func (s Arrays) String() string {
 func (s *Arrays) Bridge() types.Bridge { return &s.handle }
 
 // NewArrays returns a handle on named type Arrays.
-func (fac *Factory) NewArrays() *Arrays {
+func (t *Types) NewArrays() *Arrays {
 	s := &Arrays{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Arrays")
+	typ := t.handle.IR().Decls.TypeByName("Arrays")
 	s.handle = handleArrays{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -503,7 +503,7 @@ func (h *handleArrays) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleEncoding stores the backend handles of Encoding.
 type handleEncoding struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Encoding
 }
@@ -564,8 +564,8 @@ func (h *handleEncoding) StructValue() *elements.Struct {
 }
 
 // MarshalEncoding populates the receiver fields with device handles.
-func (fty *Factory) MarshalEncoding(val hostio.Value) (s *Encoding, err error) {
-	s = fty.NewEncoding()
+func (t *Types) MarshalEncoding(val hostio.Value) (s *Encoding, err error) {
+	s = t.NewEncoding()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -587,17 +587,17 @@ func (fty *Factory) MarshalEncoding(val hostio.Value) (s *Encoding, err error) {
 		}
 	}
 	var field0 *Scalars
-	field0, err = fty.MarshalScalars(fields[0])
+	field0, err = t.MarshalScalars(fields[0])
 	if err != nil {
 		return
 	}
 	var field1 *Arrays
-	field1, err = fty.MarshalArrays(fields[1])
+	field1, err = t.MarshalArrays(fields[1])
 	if err != nil {
 		return
 	}
 	var field2 *Arrays
-	field2, err = fty.MarshalArrays(fields[2])
+	field2, err = t.MarshalArrays(fields[2])
 	if err != nil {
 		return
 	}
@@ -615,11 +615,11 @@ func (s Encoding) String() string {
 func (s *Encoding) Bridge() types.Bridge { return &s.handle }
 
 // NewEncoding returns a handle on named type Encoding.
-func (fac *Factory) NewEncoding() *Encoding {
+func (t *Types) NewEncoding() *Encoding {
 	s := &Encoding{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Encoding")
+	typ := t.handle.IR().Decls.TypeByName("Encoding")
 	s.handle = handleEncoding{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -639,11 +639,11 @@ func (h *handleEncoding) NewFromField(field *ir.Field) (types.Bridge, error) {
 	name := field.Name.Name
 	switch name {
 	case "Scalars":
-		return h.pkg.handle.Factory.NewScalars().Bridge(), nil
+		return h.pkg.handle.Types.NewScalars().Bridge(), nil
 	case "DataAsSlices":
-		return h.pkg.handle.Factory.NewArrays().Bridge(), nil
+		return h.pkg.handle.Types.NewArrays().Bridge(), nil
 	case "DataAsArrays":
-		return h.pkg.handle.Factory.NewArrays().Bridge(), nil
+		return h.pkg.handle.Types.NewArrays().Bridge(), nil
 
 	default:
 		return nil, errors.Errorf("structure Encoding has no field %q", name)
@@ -698,7 +698,7 @@ func (h *handleEncoding) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleSlice stores the backend handles of Slice.
 type handleSlice struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Slice
 }
@@ -756,8 +756,8 @@ func (h *handleSlice) StructValue() *elements.Struct {
 }
 
 // MarshalSlice populates the receiver fields with device handles.
-func (fty *Factory) MarshalSlice(val hostio.Value) (s *Slice, err error) {
-	s = fty.NewSlice()
+func (t *Types) MarshalSlice(val hostio.Value) (s *Slice, err error) {
+	s = t.NewSlice()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -779,7 +779,7 @@ func (fty *Factory) MarshalSlice(val hostio.Value) (s *Slice, err error) {
 		}
 	}
 	var field0 *Encoding
-	field0, err = fty.MarshalEncoding(fields[0])
+	field0, err = t.MarshalEncoding(fields[0])
 	if err != nil {
 		return
 	}
@@ -797,7 +797,7 @@ func (fty *Factory) MarshalSlice(val hostio.Value) (s *Slice, err error) {
 			return
 		}
 		var field1ElmtI *Encoding
-		field1ElmtI, err = fty.MarshalEncoding(field1HandleI)
+		field1ElmtI, err = t.MarshalEncoding(field1HandleI)
 		if err != nil {
 			return
 		}
@@ -824,11 +824,11 @@ func (s Slice) String() string {
 func (s *Slice) Bridge() types.Bridge { return &s.handle }
 
 // NewSlice returns a handle on named type Slice.
-func (fac *Factory) NewSlice() *Slice {
+func (t *Types) NewSlice() *Slice {
 	s := &Slice{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Slice")
+	typ := t.handle.IR().Decls.TypeByName("Slice")
 	s.handle = handleSlice{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -848,10 +848,10 @@ func (h *handleSlice) NewFromField(field *ir.Field) (types.Bridge, error) {
 	name := field.Name.Name
 	switch name {
 	case "Instance":
-		return h.pkg.handle.Factory.NewEncoding().Bridge(), nil
+		return h.pkg.handle.Types.NewEncoding().Bridge(), nil
 	case "Slice":
 		slice, err := types.NewEmptySlice[*Encoding](field.Type(), func() (types.Bridge, error) {
-			return h.pkg.handle.Factory.NewEncoding().Bridge(), nil
+			return h.pkg.handle.Types.NewEncoding().Bridge(), nil
 		})
 		if err != nil {
 			return nil, err

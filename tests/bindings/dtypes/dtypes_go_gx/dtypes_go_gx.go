@@ -50,13 +50,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/tests/bindings/dtypes
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/dtypes
@@ -65,12 +65,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+
 }
 
 // GenericFuncs builds generic functions.
@@ -78,20 +81,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheBool         core.Func
@@ -118,93 +116,95 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
 
 	// Initialise function and method caches.
-	pkg.cacheBool, err = pkg.handle.NewFunc("", "Bool")
+	handle.Funcs.cacheBool, err = handle.NewFunc("", "Bool")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheFloat32, err = pkg.handle.NewFunc("", "Float32")
+	handle.Funcs.cacheFloat32, err = handle.NewFunc("", "Float32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheFloat64, err = pkg.handle.NewFunc("", "Float64")
+	handle.Funcs.cacheFloat64, err = handle.NewFunc("", "Float64")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheInt, err = pkg.handle.NewFunc("", "Int")
+	handle.Funcs.cacheInt, err = handle.NewFunc("", "Int")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheInt32, err = pkg.handle.NewFunc("", "Int32")
+	handle.Funcs.cacheInt32, err = handle.NewFunc("", "Int32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheInt64, err = pkg.handle.NewFunc("", "Int64")
+	handle.Funcs.cacheInt64, err = handle.NewFunc("", "Int64")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheUint32, err = pkg.handle.NewFunc("", "Uint32")
+	handle.Funcs.cacheUint32, err = handle.NewFunc("", "Uint32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheUint64, err = pkg.handle.NewFunc("", "Uint64")
+	handle.Funcs.cacheUint64, err = handle.NewFunc("", "Uint64")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayBool, err = pkg.handle.NewFunc("", "ArrayBool")
+	handle.Funcs.cacheArrayBool, err = handle.NewFunc("", "ArrayBool")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayFloat32, err = pkg.handle.NewFunc("", "ArrayFloat32")
+	handle.Funcs.cacheArrayFloat32, err = handle.NewFunc("", "ArrayFloat32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayFloat64, err = pkg.handle.NewFunc("", "ArrayFloat64")
+	handle.Funcs.cacheArrayFloat64, err = handle.NewFunc("", "ArrayFloat64")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayInt, err = pkg.handle.NewFunc("", "ArrayInt")
+	handle.Funcs.cacheArrayInt, err = handle.NewFunc("", "ArrayInt")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayInt32, err = pkg.handle.NewFunc("", "ArrayInt32")
+	handle.Funcs.cacheArrayInt32, err = handle.NewFunc("", "ArrayInt32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayInt64, err = pkg.handle.NewFunc("", "ArrayInt64")
+	handle.Funcs.cacheArrayInt64, err = handle.NewFunc("", "ArrayInt64")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayUint32, err = pkg.handle.NewFunc("", "ArrayUint32")
+	handle.Funcs.cacheArrayUint32, err = handle.NewFunc("", "ArrayUint32")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheArrayUint64, err = pkg.handle.NewFunc("", "ArrayUint64")
+	handle.Funcs.cacheArrayUint64, err = handle.NewFunc("", "ArrayUint64")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
-func (pkg *Package) Bool(arg0 types.Atom[bool]) (_ types.Atom[bool], err error) {
+func (f *Funcs) Bool(arg0 types.Atom[bool]) (_ types.Atom[bool], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x bool
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheBool.Build(nil, args)
+	rn, err = f.cacheBool.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -219,17 +219,17 @@ func (pkg *Package) Bool(arg0 types.Atom[bool]) (_ types.Atom[bool], err error) 
 	return out0, nil
 }
 
-func (pkg *Package) Float32(arg0 types.Atom[float32]) (_ types.Atom[float32], err error) {
+func (f *Funcs) Float32(arg0 types.Atom[float32]) (_ types.Atom[float32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheFloat32.Build(nil, args)
+	rn, err = f.cacheFloat32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -244,17 +244,17 @@ func (pkg *Package) Float32(arg0 types.Atom[float32]) (_ types.Atom[float32], er
 	return out0, nil
 }
 
-func (pkg *Package) Float64(arg0 types.Atom[float64]) (_ types.Atom[float64], err error) {
+func (f *Funcs) Float64(arg0 types.Atom[float64]) (_ types.Atom[float64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x float64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheFloat64.Build(nil, args)
+	rn, err = f.cacheFloat64.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -269,17 +269,17 @@ func (pkg *Package) Float64(arg0 types.Atom[float64]) (_ types.Atom[float64], er
 	return out0, nil
 }
 
-func (pkg *Package) Int(arg0 types.Atom[int]) (_ types.Atom[int], err error) {
+func (f *Funcs) Int(arg0 types.Atom[int]) (_ types.Atom[int], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x int
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheInt.Build(nil, args)
+	rn, err = f.cacheInt.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -294,17 +294,17 @@ func (pkg *Package) Int(arg0 types.Atom[int]) (_ types.Atom[int], err error) {
 	return out0, nil
 }
 
-func (pkg *Package) Int32(arg0 types.Atom[int32]) (_ types.Atom[int32], err error) {
+func (f *Funcs) Int32(arg0 types.Atom[int32]) (_ types.Atom[int32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x int32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheInt32.Build(nil, args)
+	rn, err = f.cacheInt32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -319,17 +319,17 @@ func (pkg *Package) Int32(arg0 types.Atom[int32]) (_ types.Atom[int32], err erro
 	return out0, nil
 }
 
-func (pkg *Package) Int64(arg0 types.Atom[int64]) (_ types.Atom[int64], err error) {
+func (f *Funcs) Int64(arg0 types.Atom[int64]) (_ types.Atom[int64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x int64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheInt64.Build(nil, args)
+	rn, err = f.cacheInt64.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -344,17 +344,17 @@ func (pkg *Package) Int64(arg0 types.Atom[int64]) (_ types.Atom[int64], err erro
 	return out0, nil
 }
 
-func (pkg *Package) Uint32(arg0 types.Atom[uint32]) (_ types.Atom[uint32], err error) {
+func (f *Funcs) Uint32(arg0 types.Atom[uint32]) (_ types.Atom[uint32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x uint32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheUint32.Build(nil, args)
+	rn, err = f.cacheUint32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -369,17 +369,17 @@ func (pkg *Package) Uint32(arg0 types.Atom[uint32]) (_ types.Atom[uint32], err e
 	return out0, nil
 }
 
-func (pkg *Package) Uint64(arg0 types.Atom[uint64]) (_ types.Atom[uint64], err error) {
+func (f *Funcs) Uint64(arg0 types.Atom[uint64]) (_ types.Atom[uint64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x uint64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheUint64.Build(nil, args)
+	rn, err = f.cacheUint64.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -394,17 +394,17 @@ func (pkg *Package) Uint64(arg0 types.Atom[uint64]) (_ types.Atom[uint64], err e
 	return out0, nil
 }
 
-func (pkg *Package) ArrayBool(arg0 types.Array[bool]) (_ types.Array[bool], err error) {
+func (f *Funcs) ArrayBool(arg0 types.Array[bool]) (_ types.Array[bool], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]bool
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayBool.Build(nil, args)
+	rn, err = f.cacheArrayBool.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -419,17 +419,17 @@ func (pkg *Package) ArrayBool(arg0 types.Array[bool]) (_ types.Array[bool], err 
 	return out0, nil
 }
 
-func (pkg *Package) ArrayFloat32(arg0 types.Array[float32]) (_ types.Array[float32], err error) {
+func (f *Funcs) ArrayFloat32(arg0 types.Array[float32]) (_ types.Array[float32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayFloat32.Build(nil, args)
+	rn, err = f.cacheArrayFloat32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -444,17 +444,17 @@ func (pkg *Package) ArrayFloat32(arg0 types.Array[float32]) (_ types.Array[float
 	return out0, nil
 }
 
-func (pkg *Package) ArrayFloat64(arg0 types.Array[float64]) (_ types.Array[float64], err error) {
+func (f *Funcs) ArrayFloat64(arg0 types.Array[float64]) (_ types.Array[float64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]float64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayFloat64.Build(nil, args)
+	rn, err = f.cacheArrayFloat64.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -469,17 +469,17 @@ func (pkg *Package) ArrayFloat64(arg0 types.Array[float64]) (_ types.Array[float
 	return out0, nil
 }
 
-func (pkg *Package) ArrayInt(arg0 types.Array[int]) (_ types.Array[int], err error) {
+func (f *Funcs) ArrayInt(arg0 types.Array[int]) (_ types.Array[int], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]int
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayInt.Build(nil, args)
+	rn, err = f.cacheArrayInt.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -494,17 +494,17 @@ func (pkg *Package) ArrayInt(arg0 types.Array[int]) (_ types.Array[int], err err
 	return out0, nil
 }
 
-func (pkg *Package) ArrayInt32(arg0 types.Array[int32]) (_ types.Array[int32], err error) {
+func (f *Funcs) ArrayInt32(arg0 types.Array[int32]) (_ types.Array[int32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]int32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayInt32.Build(nil, args)
+	rn, err = f.cacheArrayInt32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -519,17 +519,17 @@ func (pkg *Package) ArrayInt32(arg0 types.Array[int32]) (_ types.Array[int32], e
 	return out0, nil
 }
 
-func (pkg *Package) ArrayInt64(arg0 types.Array[int64]) (_ types.Array[int64], err error) {
+func (f *Funcs) ArrayInt64(arg0 types.Array[int64]) (_ types.Array[int64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]int64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayInt64.Build(nil, args)
+	rn, err = f.cacheArrayInt64.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -544,17 +544,17 @@ func (pkg *Package) ArrayInt64(arg0 types.Array[int64]) (_ types.Array[int64], e
 	return out0, nil
 }
 
-func (pkg *Package) ArrayUint32(arg0 types.Array[uint32]) (_ types.Array[uint32], err error) {
+func (f *Funcs) ArrayUint32(arg0 types.Array[uint32]) (_ types.Array[uint32], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]uint32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayUint32.Build(nil, args)
+	rn, err = f.cacheArrayUint32.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -569,17 +569,17 @@ func (pkg *Package) ArrayUint32(arg0 types.Array[uint32]) (_ types.Array[uint32]
 	return out0, nil
 }
 
-func (pkg *Package) ArrayUint64(arg0 types.Array[uint64]) (_ types.Array[uint64], err error) {
+func (f *Funcs) ArrayUint64(arg0 types.Array[uint64]) (_ types.Array[uint64], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // x [2][3]uint64
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheArrayUint64.Build(nil, args)
+	rn, err = f.cacheArrayUint64.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}

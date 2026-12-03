@@ -26,7 +26,7 @@ import (
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
-var basic *basic_go_gx.Package
+var basic *basic_go_gx.Funcs
 
 func TestReturnFloat32(t *testing.T) {
 	scalar, err := basic.ReturnFloat32()

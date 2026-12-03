@@ -50,13 +50,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/tests/bindings/unexported
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/unexported
@@ -65,12 +65,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+
 }
 
 // GenericFuncs builds generic functions.
@@ -78,20 +81,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheunexportedA core.Func
@@ -104,43 +102,45 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
 
 	// Initialise function and method caches.
-	pkg.cacheunexportedA, err = pkg.handle.NewFunc("unexported", "A")
+	handle.Funcs.cacheunexportedA, err = handle.NewFunc("unexported", "A")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNew, err = pkg.handle.NewFunc("", "New")
+	handle.Funcs.cacheNew, err = handle.NewFunc("", "New")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
-func (pkg *Package) New() (_ *unexported, err error) {
+func (f *Funcs) New() (_ *unexported, err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNew.Build(nil, args)
+	rn, err = f.cacheNew.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *unexported
-	out0, err = fty.Marshalunexported(outputs[0])
+	out0, err = t.Marshalunexported(outputs[0])
 	if err != nil {
 		return
 	}
@@ -150,7 +150,7 @@ func (pkg *Package) New() (_ *unexported, err error) {
 
 // handleunexported stores the backend handles of unexported.
 type handleunexported struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *unexported
 }
@@ -205,8 +205,8 @@ func (h *handleunexported) StructValue() *elements.Struct {
 }
 
 // Marshalunexported populates the receiver fields with device handles.
-func (fty *Factory) Marshalunexported(val hostio.Value) (s *unexported, err error) {
-	s = fty.Newunexported()
+func (t *Types) Marshalunexported(val hostio.Value) (s *unexported, err error) {
+	s = t.Newunexported()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -247,11 +247,11 @@ func (s unexported) String() string {
 func (s *unexported) Bridge() types.Bridge { return &s.handle }
 
 // Newunexported returns a handle on named type unexported.
-func (fac *Factory) Newunexported() *unexported {
+func (t *Types) Newunexported() *unexported {
 	s := &unexported{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("unexported")
+	typ := t.handle.IR().Decls.TypeByName("unexported")
 	s.handle = handleunexported{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}

@@ -52,13 +52,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/tests/bindings/imports
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/imports
@@ -67,12 +67,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+	gxdep0 *gxdep0.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -80,20 +83,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-	gxdep0 *gxdep0.PackageHandle
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheImporterAdd     core.Func
@@ -108,58 +106,60 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
-	pkg.handle.gxdep0, err = gxdep0.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep0, err = gxdep0.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
 
 	// Initialise function and method caches.
-	pkg.cacheImporterAdd, err = pkg.handle.NewFunc("Importer", "Add")
+	handle.Funcs.cacheImporterAdd, err = handle.NewFunc("Importer", "Add")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNewBasic, err = pkg.handle.NewFunc("", "NewBasic")
+	handle.Funcs.cacheNewBasic, err = handle.NewFunc("", "NewBasic")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNewImporter, err = pkg.handle.NewFunc("", "NewImporter")
+	handle.Funcs.cacheNewImporter, err = handle.NewFunc("", "NewImporter")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheReturnFromBasic, err = pkg.handle.NewFunc("", "ReturnFromBasic")
+	handle.Funcs.cacheReturnFromBasic, err = handle.NewFunc("", "ReturnFromBasic")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 // NewBasic returns a new basic structure.
-func (pkg *Package) NewBasic() (_ *gxdep0.Basic, err error) {
+func (f *Funcs) NewBasic() (_ *gxdep0.Basic, err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNewBasic.Build(nil, args)
+	rn, err = f.cacheNewBasic.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *gxdep0.Basic
-	out0, err = fty.Package.handle.gxdep0.Factory.MarshalBasic(outputs[0])
+	out0, err = t.handle.gxdep0.Types.MarshalBasic(outputs[0])
 	if err != nil {
 		return
 	}
@@ -168,23 +168,23 @@ func (pkg *Package) NewBasic() (_ *gxdep0.Basic, err error) {
 }
 
 // NewImported returns a new Imported structure.
-func (pkg *Package) NewImporter() (_ *Importer, err error) {
+func (f *Funcs) NewImporter() (_ *Importer, err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNewImporter.Build(nil, args)
+	rn, err = f.cacheNewImporter.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *Importer
-	out0, err = fty.MarshalImporter(outputs[0])
+	out0, err = t.MarshalImporter(outputs[0])
 	if err != nil {
 		return
 	}
@@ -193,15 +193,15 @@ func (pkg *Package) NewImporter() (_ *Importer, err error) {
 }
 
 // ReturnFromBasic returns a float from the basic package.
-func (pkg *Package) ReturnFromBasic() (_ types.Atom[float32], err error) {
+func (f *Funcs) ReturnFromBasic() (_ types.Atom[float32], err error) {
 	var args []hostio.Value = nil
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheReturnFromBasic.Build(nil, args)
+	rn, err = f.cacheReturnFromBasic.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -218,7 +218,7 @@ func (pkg *Package) ReturnFromBasic() (_ types.Atom[float32], err error) {
 
 // handleImporter stores the backend handles of Importer.
 type handleImporter struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Importer
 }
@@ -273,8 +273,8 @@ func (h *handleImporter) StructValue() *elements.Struct {
 }
 
 // MarshalImporter populates the receiver fields with device handles.
-func (fty *Factory) MarshalImporter(val hostio.Value) (s *Importer, err error) {
-	s = fty.NewImporter()
+func (t *Types) MarshalImporter(val hostio.Value) (s *Importer, err error) {
+	s = t.NewImporter()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -296,7 +296,7 @@ func (fty *Factory) MarshalImporter(val hostio.Value) (s *Importer, err error) {
 		}
 	}
 	var field0 *gxdep0.Basic
-	field0, err = fty.Package.handle.gxdep0.Factory.MarshalBasic(fields[0])
+	field0, err = t.handle.gxdep0.Types.MarshalBasic(fields[0])
 	if err != nil {
 		return
 	}
@@ -312,11 +312,11 @@ func (s Importer) String() string {
 func (s *Importer) Bridge() types.Bridge { return &s.handle }
 
 // NewImporter returns a handle on named type Importer.
-func (fac *Factory) NewImporter() *Importer {
+func (t *Types) NewImporter() *Importer {
 	s := &Importer{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Importer")
+	typ := t.handle.IR().Decls.TypeByName("Importer")
 	s.handle = handleImporter{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -336,7 +336,7 @@ func (h *handleImporter) NewFromField(field *ir.Field) (types.Bridge, error) {
 	name := field.Name.Name
 	switch name {
 	case "Basic":
-		return h.pkg.handle.gxdep0.Factory.NewBasic().Bridge(), nil
+		return h.pkg.handle.gxdep0.Types.NewBasic().Bridge(), nil
 
 	default:
 		return nil, errors.Errorf("structure Importer has no field %q", name)

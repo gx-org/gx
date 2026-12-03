@@ -86,9 +86,9 @@ if err != nil {
 }`))
 
 func (b *binder) processNamedTypeOutput(target, src string, typ *ir.NamedType) (res []string, err error) {
-	pkg := "fty"
+	pkg := "t"
 	if typ.Package() != b.Package {
-		pkg += ".Package.handle." + b.namePackage(typ.Package()) + ".Factory"
+		pkg += ".handle." + b.namePackage(typ.Package()) + ".Types"
 	}
 	deviceType, err := b.gxValueTypePointer(typ)
 	if err != nil {
@@ -202,11 +202,11 @@ func (b *binder) setTargetFromSourceType(target, src string, typ ir.Type) ([]str
 	}
 }
 
-func (b *binder) namedTypeFactory(typ *ir.NamedType) (string, error) {
+func (b *binder) namedTypeTypes(typ *ir.NamedType) string {
 	if typ.Package() == b.Package {
-		return "handle.Factory", nil
+		return "handle.Types"
 	}
-	return "handle." + b.namePackage(typ.Package()) + ".Factory", nil
+	return "handle." + b.namePackage(typ.Package()) + ".Types"
 }
 
 // New returns a new Go bindings generator.

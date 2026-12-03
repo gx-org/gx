@@ -54,13 +54,13 @@ var (
 )
 
 // BuildFor loads the GX package github.com/gx-org/gx/examples/linearregression/linearregression
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/examples/linearregression/linearregression
@@ -69,24 +69,12 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
-}
-
-// GenericFuncs builds generic functions.
-type GenericFuncs struct {
-	handle *PackageHandle
-}
-
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
 
 	// Package dependencies
 	gxdep0 *gxdep0.PackageHandle
@@ -94,10 +82,20 @@ type PackageHandle struct {
 	gxdep1 *gxdep1.PackageHandle
 }
 
-// Package is a GX package for a given device.
+// GenericFuncs builds generic functions.
+type GenericFuncs struct {
+	handle *PackageHandle
+}
+
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
+}
+
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheLearnerUpdate core.Func
@@ -112,50 +110,52 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
-	pkg.handle.gxdep0, err = gxdep0.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep0, err = gxdep0.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
-	pkg.handle.gxdep2, err = gxdep2.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep2, err = gxdep2.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
-	pkg.handle.gxdep1, err = gxdep1.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep1, err = gxdep1.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
 
 	// Initialise function and method caches.
-	pkg.cacheLearnerUpdate, err = pkg.handle.NewFunc("Learner", "Update")
+	handle.Funcs.cacheLearnerUpdate, err = handle.NewFunc("Learner", "Update")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheTargetSample, err = pkg.handle.NewFunc("Target", "Sample")
+	handle.Funcs.cacheTargetSample, err = handle.NewFunc("Target", "Sample")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNewLearner, err = pkg.handle.NewFunc("", "NewLearner")
+	handle.Funcs.cacheNewLearner, err = handle.NewFunc("", "NewLearner")
 	if err != nil {
 		return nil, err
 	}
-	pkg.cacheNewTarget, err = pkg.handle.NewFunc("", "NewTarget")
+	handle.Funcs.cacheNewTarget, err = handle.NewFunc("", "NewTarget")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 var Size SizeStatic
@@ -174,25 +174,25 @@ func (SizeStatic) Set(value int) options.PackageOptionFactory {
 }
 
 // NewLearner returns a new learner ready to learn.
-func (pkg *Package) NewLearner(arg0 types.Atom[float32]) (_ *Learner, err error) {
+func (f *Funcs) NewLearner(arg0 types.Atom[float32]) (_ *Learner, err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // stepSize float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNewLearner.Build(nil, args)
+	rn, err = f.cacheNewLearner.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *Learner
-	out0, err = fty.MarshalLearner(outputs[0])
+	out0, err = t.MarshalLearner(outputs[0])
 	if err != nil {
 		return
 	}
@@ -201,26 +201,26 @@ func (pkg *Package) NewLearner(arg0 types.Atom[float32]) (_ *Learner, err error)
 }
 
 // NewTarget generates a new target given a random seed.
-func (pkg *Package) NewTarget(arg0 types.Atom[int64], arg1 types.Atom[float32]) (_ *Target, err error) {
+func (f *Funcs) NewTarget(arg0 types.Atom[int64], arg1 types.Atom[float32]) (_ *Target, err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // seed int64
 		arg1.Bridge().GXValue(), // bias float32
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheNewTarget.Build(nil, args)
+	rn, err = f.cacheNewTarget.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
 
-	fty := pkg.handle.Factory
+	t := f.handle.Types
 
 	var out0 *Target
-	out0, err = fty.MarshalTarget(outputs[0])
+	out0, err = t.MarshalTarget(outputs[0])
 	if err != nil {
 		return
 	}
@@ -230,7 +230,7 @@ func (pkg *Package) NewTarget(arg0 types.Atom[int64], arg1 types.Atom[float32]) 
 
 // handleLearner stores the backend handles of Learner.
 type handleLearner struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Learner
 }
@@ -288,8 +288,8 @@ func (h *handleLearner) StructValue() *elements.Struct {
 }
 
 // MarshalLearner populates the receiver fields with device handles.
-func (fty *Factory) MarshalLearner(val hostio.Value) (s *Learner, err error) {
-	s = fty.NewLearner()
+func (t *Types) MarshalLearner(val hostio.Value) (s *Learner, err error) {
+	s = t.NewLearner()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -338,11 +338,11 @@ func (s Learner) String() string {
 func (s *Learner) Bridge() types.Bridge { return &s.handle }
 
 // NewLearner returns a handle on named type Learner.
-func (fac *Factory) NewLearner() *Learner {
+func (t *Types) NewLearner() *Learner {
 	s := &Learner{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Learner")
+	typ := t.handle.IR().Decls.TypeByName("Learner")
 	s.handle = handleLearner{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -424,10 +424,10 @@ func (recv *Learner) Update(arg0 types.Array[float32], arg1 types.Atom[float32])
 		return
 	}
 
-	fty := recv.handle.pkg.handle.Factory
+	t := recv.handle.pkg.handle.Types
 
 	var out0 *Learner
-	out0, err = fty.MarshalLearner(outputs[0])
+	out0, err = t.MarshalLearner(outputs[0])
 	if err != nil {
 		return
 	}
@@ -444,7 +444,7 @@ func (recv *Learner) Update(arg0 types.Array[float32], arg1 types.Atom[float32])
 
 // handleTarget stores the backend handles of Target.
 type handleTarget struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Target
 }
@@ -505,8 +505,8 @@ func (h *handleTarget) StructValue() *elements.Struct {
 }
 
 // MarshalTarget populates the receiver fields with device handles.
-func (fty *Factory) MarshalTarget(val hostio.Value) (s *Target, err error) {
-	s = fty.NewTarget()
+func (t *Types) MarshalTarget(val hostio.Value) (s *Target, err error) {
+	s = t.NewTarget()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -528,7 +528,7 @@ func (fty *Factory) MarshalTarget(val hostio.Value) (s *Target, err error) {
 		}
 	}
 	var field0 *gxdep2.Rand
-	field0, err = fty.Package.handle.gxdep2.Factory.MarshalRand(fields[0])
+	field0, err = t.handle.gxdep2.Types.MarshalRand(fields[0])
 	if err != nil {
 		return
 	}
@@ -561,11 +561,11 @@ func (s Target) String() string {
 func (s *Target) Bridge() types.Bridge { return &s.handle }
 
 // NewTarget returns a handle on named type Target.
-func (fac *Factory) NewTarget() *Target {
+func (t *Types) NewTarget() *Target {
 	s := &Target{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Target")
+	typ := t.handle.IR().Decls.TypeByName("Target")
 	s.handle = handleTarget{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -585,7 +585,7 @@ func (h *handleTarget) NewFromField(field *ir.Field) (types.Bridge, error) {
 	name := field.Name.Name
 	switch name {
 	case "rnd":
-		return h.pkg.handle.gxdep2.Factory.NewRand().Bridge(), nil
+		return h.pkg.handle.gxdep2.Types.NewRand().Bridge(), nil
 	case "weights":
 		return nil, errors.Errorf("cannot create a new instance for field weights: type types.Array[float32] not supported")
 	case "bias":
@@ -656,10 +656,10 @@ func (recv *Target) Sample() (_ *Target, _ types.Array[float32], _ types.Atom[fl
 		return
 	}
 
-	fty := recv.handle.pkg.handle.Factory
+	t := recv.handle.pkg.handle.Types
 
 	var out0 *Target
-	out0, err = fty.MarshalTarget(outputs[0])
+	out0, err = t.MarshalTarget(outputs[0])
 	if err != nil {
 		return
 	}

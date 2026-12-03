@@ -51,13 +51,13 @@ var (
 )
 
 // BuildFor loads the GX package shape
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package shape
@@ -66,12 +66,16 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+	gxdep0 *gxdep0.PackageHandle
+	gxdep1 *gxdep1.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -79,21 +83,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-	gxdep0 *gxdep0.PackageHandle
-	gxdep1 *gxdep1.PackageHandle
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 	cacheCheckBroadcast core.Func
@@ -105,47 +103,49 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
-	pkg.handle.gxdep0, err = gxdep0.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep0, err = gxdep0.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
-	pkg.handle.gxdep1, err = gxdep1.Build(
-		pkg.handle.PackageCompileSetup.Setup(),
+	handle.gxdep1, err = gxdep1.Build(
+		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
 
 	// Initialise function and method caches.
-	pkg.cacheCheckBroadcast, err = pkg.handle.NewFunc("", "CheckBroadcast")
+	handle.Funcs.cacheCheckBroadcast, err = handle.NewFunc("", "CheckBroadcast")
 	if err != nil {
 		return nil, err
 	}
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 // gx:compeval
-func (pkg *Package) CheckBroadcast(arg0 *types.Slice[types.Atom[int]], arg1 *types.Slice[types.Atom[int]]) (_ *types.Slice[types.Atom[int]], err error) {
+func (f *Funcs) CheckBroadcast(arg0 *types.Slice[types.Atom[int]], arg1 *types.Slice[types.Atom[int]]) (_ *types.Slice[types.Atom[int]], err error) {
 	var args []hostio.Value = []hostio.Value{
 		arg0.Bridge().GXValue(), // s1 []int
 		arg1.Bridge().GXValue(), // s2 []int
 	}
 	var rn grapheval.CompiledFunc
-	rn, err = pkg.cacheCheckBroadcast.Build(nil, args)
+	rn, err = f.cacheCheckBroadcast.Build(nil, args)
 	if err != nil {
 		return
 	}
 	var outputs []hostio.Value
-	outputs, err = rn.Run(nil, args, pkg.handle.Tracer())
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
 	if err != nil {
 		return
 	}
@@ -185,7 +185,7 @@ func (pkg *Package) CheckBroadcast(arg0 *types.Slice[types.Atom[int]], arg1 *typ
 
 // handleDType stores the backend handles of DType.
 type handleDType struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *DType
 }
@@ -238,8 +238,8 @@ func (val DType) String() string {
 func (val *DType) Bridge() types.Bridge { return &val.handle }
 
 // MarshalDType populates the receiver fields with device handles.
-func (fty *Factory) MarshalDType(val hostio.Value) (s *DType, err error) {
-	s = fty.NewDType()
+func (t *Types) MarshalDType(val hostio.Value) (s *DType, err error) {
+	s = t.NewDType()
 	if _, ok := val.(*elements.Slice); ok {
 		err = fmt.Errorf("cannot use handle to set DType: got a tuple instead of a single value")
 		return
@@ -249,11 +249,11 @@ func (fty *Factory) MarshalDType(val hostio.Value) (s *DType, err error) {
 }
 
 // NewDType returns a handle on named type DType.
-func (fac *Factory) NewDType() *DType {
+func (t *Types) NewDType() *DType {
 	s := &DType{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("DType")
+	typ := t.handle.IR().Decls.TypeByName("DType")
 	s.handle = handleDType{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -281,7 +281,7 @@ func (h *handleDType) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleShape stores the backend handles of Shape.
 type handleShape struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Shape
 }
@@ -339,8 +339,8 @@ func (h *handleShape) StructValue() *elements.Struct {
 }
 
 // MarshalShape populates the receiver fields with device handles.
-func (fty *Factory) MarshalShape(val hostio.Value) (s *Shape, err error) {
-	s = fty.NewShape()
+func (t *Types) MarshalShape(val hostio.Value) (s *Shape, err error) {
+	s = t.NewShape()
 	var ok bool
 	s.value, ok = val.(*elements.NamedType)
 	if !ok {
@@ -362,7 +362,7 @@ func (fty *Factory) MarshalShape(val hostio.Value) (s *Shape, err error) {
 		}
 	}
 	var field0 *DType
-	field0, err = fty.MarshalDType(fields[0])
+	field0, err = t.MarshalDType(fields[0])
 	if err != nil {
 		return
 	}
@@ -410,11 +410,11 @@ func (s Shape) String() string {
 func (s *Shape) Bridge() types.Bridge { return &s.handle }
 
 // NewShape returns a handle on named type Shape.
-func (fac *Factory) NewShape() *Shape {
+func (t *Types) NewShape() *Shape {
 	s := &Shape{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Shape")
+	typ := t.handle.IR().Decls.TypeByName("Shape")
 	s.handle = handleShape{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -434,7 +434,7 @@ func (h *handleShape) NewFromField(field *ir.Field) (types.Bridge, error) {
 	name := field.Name.Name
 	switch name {
 	case "DType":
-		return h.pkg.handle.Factory.NewDType().Bridge(), nil
+		return h.pkg.handle.Types.NewDType().Bridge(), nil
 	case "Dimensions":
 		slice, err := types.NewEmptySlice[types.Atom[int]](field.Type(), nil)
 		if err != nil {

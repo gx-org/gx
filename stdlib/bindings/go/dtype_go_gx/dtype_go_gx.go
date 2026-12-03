@@ -48,13 +48,13 @@ var (
 )
 
 // BuildFor loads the GX package dtype
-// then returns that package for a given device and options.
-func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Package, error) {
+// then returns its functions for a given device and options.
+func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, error) {
 	pkgHandle, err := Build(core.NewDeviceSetup(dev, opts))
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Factory.Package, nil
+	return pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package dtype
@@ -63,12 +63,15 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 	return Build(core.NewDeviceSetup(dev, opts))
 }
 
-// Factory create new instance of types used in the package.
-// The compiler associated with the factory defines on what
-// device and with which options methods of the instances
-// created by the factory are compiled for.
-type Factory struct {
-	Package *Package
+// PackageHandle provides utility functions for the package.
+type PackageHandle struct {
+	*core.PackageCompileSetup
+	Funcs  *Funcs
+	Types  *Types
+	GFuncs GenericFuncs
+
+	// Package dependencies
+
 }
 
 // GenericFuncs builds generic functions.
@@ -76,20 +79,15 @@ type GenericFuncs struct {
 	handle *PackageHandle
 }
 
-// PackageHandle provides utility functions for the package.
-type PackageHandle struct {
-	*core.PackageCompileSetup
-	Factory *Factory
-	GFuncs  GenericFuncs
-
-	// Package dependencies
-
+// Types creates new instances of types used in the package.
+type Types struct {
+	handle *PackageHandle
 }
 
-// Package is a GX package for a given device.
+// Funcs provides the functions of the GX package for a given device.
 // Functions and methods are compiled specifically for that device.
-type Package struct {
-	handle PackageHandle
+type Funcs struct {
+	handle *PackageHandle
 
 	// Functions and methods cache
 
@@ -101,21 +99,23 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg := &Package{}
-	pkg.handle.Factory = &Factory{Package: pkg}
-	pkg.handle.GFuncs = GenericFuncs{handle: &pkg.handle}
-	pkg.handle.PackageCompileSetup = dev.PackageSetup(bpkg)
+	handle := &PackageHandle{
+		PackageCompileSetup: dev.PackageSetup(bpkg),
+	}
+	handle.Funcs = &Funcs{handle: handle}
+	handle.Types = &Types{handle: handle}
+	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
 
 	// Initialise function and method caches.
 
-	return &pkg.handle, err
+	return handle, nil
 }
 
 // handleFloats stores the backend handles of Floats.
 type handleFloats struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Floats
 }
@@ -168,8 +168,8 @@ func (val Floats) String() string {
 func (val *Floats) Bridge() types.Bridge { return &val.handle }
 
 // MarshalFloats populates the receiver fields with device handles.
-func (fty *Factory) MarshalFloats(val hostio.Value) (s *Floats, err error) {
-	s = fty.NewFloats()
+func (t *Types) MarshalFloats(val hostio.Value) (s *Floats, err error) {
+	s = t.NewFloats()
 	if _, ok := val.(*elements.Slice); ok {
 		err = fmt.Errorf("cannot use handle to set Floats: got a tuple instead of a single value")
 		return
@@ -179,11 +179,11 @@ func (fty *Factory) MarshalFloats(val hostio.Value) (s *Floats, err error) {
 }
 
 // NewFloats returns a handle on named type Floats.
-func (fac *Factory) NewFloats() *Floats {
+func (t *Types) NewFloats() *Floats {
 	s := &Floats{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Floats")
+	typ := t.handle.IR().Decls.TypeByName("Floats")
 	s.handle = handleFloats{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -211,7 +211,7 @@ func (h *handleFloats) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleInts stores the backend handles of Ints.
 type handleInts struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Ints
 }
@@ -264,8 +264,8 @@ func (val Ints) String() string {
 func (val *Ints) Bridge() types.Bridge { return &val.handle }
 
 // MarshalInts populates the receiver fields with device handles.
-func (fty *Factory) MarshalInts(val hostio.Value) (s *Ints, err error) {
-	s = fty.NewInts()
+func (t *Types) MarshalInts(val hostio.Value) (s *Ints, err error) {
+	s = t.NewInts()
 	if _, ok := val.(*elements.Slice); ok {
 		err = fmt.Errorf("cannot use handle to set Ints: got a tuple instead of a single value")
 		return
@@ -275,11 +275,11 @@ func (fty *Factory) MarshalInts(val hostio.Value) (s *Ints, err error) {
 }
 
 // NewInts returns a handle on named type Ints.
-func (fac *Factory) NewInts() *Ints {
+func (t *Types) NewInts() *Ints {
 	s := &Ints{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Ints")
+	typ := t.handle.IR().Decls.TypeByName("Ints")
 	s.handle = handleInts{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -307,7 +307,7 @@ func (h *handleInts) SetField(field *ir.Field, val types.Bridge) error {
 
 // handleNums stores the backend handles of Nums.
 type handleNums struct {
-	pkg   *Package
+	pkg   *Funcs
 	struc *ir.NamedType
 	owner *Nums
 }
@@ -360,8 +360,8 @@ func (val Nums) String() string {
 func (val *Nums) Bridge() types.Bridge { return &val.handle }
 
 // MarshalNums populates the receiver fields with device handles.
-func (fty *Factory) MarshalNums(val hostio.Value) (s *Nums, err error) {
-	s = fty.NewNums()
+func (t *Types) MarshalNums(val hostio.Value) (s *Nums, err error) {
+	s = t.NewNums()
 	if _, ok := val.(*elements.Slice); ok {
 		err = fmt.Errorf("cannot use handle to set Nums: got a tuple instead of a single value")
 		return
@@ -371,11 +371,11 @@ func (fty *Factory) MarshalNums(val hostio.Value) (s *Nums, err error) {
 }
 
 // NewNums returns a handle on named type Nums.
-func (fac *Factory) NewNums() *Nums {
+func (t *Types) NewNums() *Nums {
 	s := &Nums{}
-	typ := fac.Package.handle.IR().Decls.TypeByName("Nums")
+	typ := t.handle.IR().Decls.TypeByName("Nums")
 	s.handle = handleNums{
-		pkg:   fac.Package,
+		pkg:   t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
