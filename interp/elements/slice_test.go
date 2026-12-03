@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/interp/elements"
 )
@@ -28,15 +27,6 @@ var (
 func (testInt) Type() ir.Type                  { return ir.Int32Type() }
 func (v testInt) SourceString(*ir.File) string { return strconv.Itoa(int(v)) }
 func (v testInt) String() string               { return strconv.Itoa(int(v)) }
-
-func mustAtomInt(t *testing.T, v int32) *hostio.HostArray {
-	t.Helper()
-	val, err := hostio.AtomIntegerValue[int32](ir.Int32Type(), v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return val
-}
 
 func mustSlice(t *testing.T, els ...ir.Element) *elements.Slice {
 	t.Helper()
@@ -99,15 +89,6 @@ func TestSliceValue(t *testing.T) {
 	}
 	if err := elements.Finalize(slice); err != nil {
 		t.Errorf("elements.Finalize(slice) returned an error: %v", err)
-	}
-
-	hostSlice := mustSlice(t, mustAtomInt(t, 1), mustSlice(t, mustAtomInt(t, 2)))
-	host, err := hostSlice.ToHost()
-	if err != nil {
-		t.Fatalf("hostSlice.ToHost() returned an error: %v", err)
-	}
-	if got, want := ir.DefineString(nil, host), hostSlice.DefineString(nil); got != want {
-		t.Errorf("hostSlice.ToHost().DefineString(nil) = %q, want %q", got, want)
 	}
 }
 

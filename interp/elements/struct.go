@@ -19,7 +19,6 @@ import (
 	"strings"
 
 	"github.com/pkg/errors"
-	"github.com/gx-org/gx/api/hostio"
 	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/algexpr"
@@ -41,7 +40,6 @@ var (
 	_ IStruct               = (*Struct)(nil)
 	_ engine.Copier         = (*Struct)(nil)
 	_ engine.Selector       = (*Struct)(nil)
-	_ hostio.Value          = (*Struct)(nil)
 	_ coreiface.IndexSetter = (*Struct)(nil)
 	_ walkable              = (*Struct)(nil)
 )
@@ -84,33 +82,6 @@ func (n *Struct) orderedFieldValues() []ir.Element {
 // Flatten returns a flat list of all the elements stored in the structure.
 func (n *Struct) Flatten() ([]ir.Element, error) {
 	return flatten.Flatten(n.orderedFieldValues()...)
-}
-
-// gxValues returns the values of the fields of the structure as GX values.
-// An error is returned if a field value is not a GX value.
-func (n *Struct) gxValues() ([]hostio.Value, error) {
-	elts := n.orderedFieldValues()
-	vals := make([]hostio.Value, len(elts))
-	for i, el := range elts {
-		var err error
-		if vals[i], err = cast.To[hostio.Value](el); err != nil {
-			return nil, err
-		}
-	}
-	return vals, nil
-}
-
-// ToHost transfers all the field values of the structure to the host.
-func (n *Struct) ToHost() (hostio.Value, error) {
-	vals, err := n.gxValues()
-	if err != nil {
-		return nil, err
-	}
-	hostVals, err := hostio.ToHost(vals)
-	if err != nil {
-		return nil, err
-	}
-	return NewStructFromElements(n.typ, hostio.ToElements(hostVals))
 }
 
 // Select returns the value of a field of a structure given its index.

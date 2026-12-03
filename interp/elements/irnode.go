@@ -16,7 +16,6 @@ package elements
 
 import (
 	"github.com/pkg/errors"
-	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
@@ -35,7 +34,6 @@ type IRNode struct {
 	path storepath.Path
 }
 
-var _ hostio.Value = (*IRNode)(nil)
 var _ cmp.Canonical = (*IRNode)(nil)
 var _ engine.NumericalElement = (*IRNode)(nil)
 
@@ -110,11 +108,6 @@ func (s *IRNode) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.Num
 // Reshape is not supported for IR nodes and returns an error.
 func (s *IRNode) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	return nil, fmterr.Internalf("Reshape not supported on IR node %s", s.SourceString(nil))
-}
-
-// ToHost transfers the value to the host.
-func (s *IRNode) ToHost() (hostio.Value, error) {
-	return s, nil
 }
 
 // DefineString returns the GX source code to define the value.

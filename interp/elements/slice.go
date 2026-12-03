@@ -18,7 +18,6 @@ import (
 	"strings"
 
 	"github.com/pkg/errors"
-	"github.com/gx-org/gx/api/hostio"
 	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
@@ -69,7 +68,6 @@ var (
 	_ ir.FixedSlice          = (*Slice)(nil)
 	_ coreiface.WithElements = (*Slice)(nil)
 	_ engine.Copier          = (*Slice)(nil)
-	_ hostio.Value           = (*Slice)(nil)
 	_ coreiface.IndexSetter  = (*Slice)(nil)
 	_ walkable               = (*Slice)(nil)
 )
@@ -164,32 +162,6 @@ func (n *Slice) Append(_ *ir.FuncCallExpr, args []ir.Element) engine.Slice {
 // AppendInPlace appends an element to the slice without creating a copy of the slice.
 func (n *Slice) AppendInPlace(el ir.Element) {
 	n.values = append(n.values, unpack(el)...)
-}
-
-// gxValues returns the elements of the slice as GX values.
-// An error is returned if an element is not a GX value.
-func (n *Slice) gxValues() ([]hostio.Value, error) {
-	vals := make([]hostio.Value, len(n.values))
-	for i, el := range n.values {
-		var err error
-		if vals[i], err = cast.To[hostio.Value](el); err != nil {
-			return nil, err
-		}
-	}
-	return vals, nil
-}
-
-// ToHost transfers all the elements of the slice to the host.
-func (n *Slice) ToHost() (hostio.Value, error) {
-	vals, err := n.gxValues()
-	if err != nil {
-		return nil, err
-	}
-	hostVals, err := hostio.ToHost(vals)
-	if err != nil {
-		return nil, err
-	}
-	return &Slice{typ: n.typ, values: hostio.ToElements(hostVals)}, nil
 }
 
 // Expr returns the IR expression representing the slice.

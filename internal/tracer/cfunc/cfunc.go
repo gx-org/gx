@@ -40,15 +40,16 @@ type CompiledFunc struct {
 }
 
 func extractGraphNodes(ao materialise.Materialiser, els []ir.Element) ([]compute.Value, error) {
-	flatten, err := flatten.Flatten(els...)
+	flat, err := flatten.Flatten(els...)
 	if err != nil {
 		return nil, err
 	}
 	var nodes []compute.Value
-	for _, el := range flatten {
-		if _, isValue := el.(hostio.Value); isValue {
-			// GX values (e.g. Python objects) are not computed by the graph:
-			// they are returned as is when the outputs are unflattened (see elements.Unflatten).
+	for _, el := range flat {
+		if _, isUnflattener := el.(flatten.Unflattener); !isUnflattener {
+			// Elements that do not unflatten from graph handles (e.g. Python objects)
+			// are not computed by the graph: they are returned as is when the outputs
+			// are unflattened (see elements.Unflatten).
 			continue
 		}
 		mat, ok := el.(materialise.ElementMaterialiser)

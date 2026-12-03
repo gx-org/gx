@@ -95,13 +95,9 @@ func (arg *randBootstrapArg) Init(ctx *togo.FuncInputs) error {
 	if err != nil {
 		return nil
 	}
-	hostValue, err := value.ToHost()
+	array, err := value.ToHostArray()
 	if err != nil {
 		return err
-	}
-	array, ok := hostValue.(*hostio.HostArray)
-	if !ok {
-		return errors.Errorf("cannot convert GX argument %T to %T: not supported", value, array)
 	}
 	val, err := hostio.ToAtom[int64](array)
 	arg.rb.initRand(val)

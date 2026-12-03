@@ -20,6 +20,7 @@ import (
 	"github.com/gomlx/compute/dtypes/gotype"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/coreiface"
+	"github.com/gx-org/gx/interp/elements"
 )
 
 type (
@@ -32,9 +33,6 @@ type (
 	// Value is a GX value.
 	Value interface {
 		Element
-
-		// ToHost transfers the value to the host.
-		ToHost() (Value, error)
 	}
 
 	// Valuer is an instance able to produce a GX value.
@@ -69,15 +67,33 @@ func AtomIntegerValue[T gotype.Integer](typ ir.Type, val T) (*HostArray, error) 
 	return NewHostArrayFromFlat(typ, []T{val})
 }
 
+type toHoster interface {
+	ToHost() (ir.Element, error)
+}
+
+func toHost(el ir.Element) (ir.Element, error) {
+	return elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+		v, ok := leaf.(toHoster)
+		if !ok {
+			return leaf, nil
+		}
+		return v.ToHost()
+	}, el)
+}
+
 // ToHost transfers all values recursively to the host.
 func ToHost(vals []Value) ([]Value, error) {
 	out := make([]Value, len(vals))
 	for i, val := range vals {
-		var err error
-		out[i], err = val.ToHost()
+		res, err := toHost(val)
 		if err != nil {
 			return nil, err
 		}
+		hostVal, ok := res.(Value)
+		if !ok {
+			return nil, errors.Errorf("cannot convert %T to hostio.Value", res)
+		}
+		out[i] = hostVal
 	}
 	return out, nil
 }
