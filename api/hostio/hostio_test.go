@@ -350,9 +350,8 @@ type stubValue struct {
 	val int
 }
 
-func (v stubValue) Type() ir.Type                 { return v.typ }
-func (v stubValue) SourceString(*ir.File) string  { return v.typ.ReferString(nil) }
-func (v stubValue) ToHost() (hostio.Value, error) { return v, nil }
+func (v stubValue) Type() ir.Type                { return v.typ }
+func (v stubValue) SourceString(*ir.File) string { return v.typ.ReferString(nil) }
 
 type stubNamedValue struct {
 	stubValue

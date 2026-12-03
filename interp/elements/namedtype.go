@@ -19,7 +19,6 @@ import (
 	"reflect"
 
 	"github.com/pkg/errors"
-	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
@@ -40,7 +39,6 @@ var (
 	_ ir.StorageElement     = (*NamedType)(nil)
 	_ ir.WithExpr           = (*NamedType)(nil)
 	_ engine.NamedType      = (*NamedType)(nil)
-	_ hostio.Value          = (*NamedType)(nil)
 	_ cmp.Canonical         = (*NamedType)(nil)
 	_ coreiface.IndexSetter = (*NamedType)(nil)
 	_ walkable              = (*NamedType)(nil)
@@ -116,19 +114,6 @@ func (n *NamedType) Flatten() ([]ir.Element, error) {
 // TypeMethods returns the type of the element.
 func (n *NamedType) TypeMethods() ir.TypeMethods {
 	return n.typ
-}
-
-// ToHost transfers the underlying value to the host.
-func (n *NamedType) ToHost() (hostio.Value, error) {
-	val, err := cast.To[hostio.Value](n.under)
-	if err != nil {
-		return nil, err
-	}
-	hostVal, err := val.ToHost()
-	if err != nil {
-		return nil, err
-	}
-	return NewNamedType(n.typ, hostVal), nil
 }
 
 // Type of the element.

@@ -81,6 +81,7 @@ type DeviceArray struct {
 var (
 	_ Array               = (*DeviceArray)(nil)
 	_ coreiface.Finalizer = (*DeviceArray)(nil)
+	_ toHoster            = (*DeviceArray)(nil)
 )
 
 // NewDeviceArray returns a new array managed by GX.
@@ -100,7 +101,7 @@ func NewDeviceArray(typ ir.Type, handle compute.Buffer) (*DeviceArray, error) {
 }
 
 // ToHost transfers the value to the host.
-func (a *DeviceArray) ToHost() (Value, error) {
+func (a *DeviceArray) ToHost() (ir.Element, error) {
 	return a.ToHostArray()
 }
 
@@ -298,11 +299,6 @@ func (a *HostArray) FlatData() any {
 // Bytes returns the raw byte slice of the array data.
 func (a *HostArray) Bytes() []byte {
 	return a.data.bytes()
-}
-
-// ToHost returns receiver.
-func (a *HostArray) ToHost() (Value, error) {
-	return a, nil
 }
 
 // ToHostArray returns the receiver.

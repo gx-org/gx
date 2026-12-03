@@ -18,7 +18,6 @@ import (
 	"strconv"
 
 	"github.com/pkg/errors"
-	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/base/cast"
@@ -39,7 +38,6 @@ var (
 	_ IString           = (*String)(nil)
 	_ cmp.Canonical     = (*String)(nil)
 	_ togo.CompileValue = (*String)(nil)
-	_ hostio.Value      = (*String)(nil)
 )
 
 // NewStringFromLit returns a state element storing a string GX value.
@@ -61,11 +59,6 @@ func NewString(val string, typ ir.Type) (*String, error) {
 
 // StrEl is only useful to implement the IString interface and has no other purpose.
 func (*String) StrEl() {}
-
-// ToHost transfers the value to the host.
-func (n *String) ToHost() (hostio.Value, error) {
-	return n, nil
-}
 
 // Copy returns the receiver.
 func (n *String) Copy() engine.Copier {
