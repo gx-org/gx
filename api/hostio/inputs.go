@@ -193,7 +193,7 @@ type staticCheckFactory struct {
 	name string
 }
 
-var _ elements.Factory = staticCheckFactory{}
+var _ elements.Factory[ir.Element] = staticCheckFactory{}
 
 func (f staticCheckFactory) check(name string, want ir.Type, got ir.Element) error {
 	if got == nil || got.Type() == nil || !matchStaticType(want, got.Type()) {
