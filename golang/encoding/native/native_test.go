@@ -124,7 +124,7 @@ func (a array[T]) Flat() []T { return a }
 func (a array[T]) Shape() []int { return []int{len(a)} }
 
 func TestUnmarshalNativeEncoding(t *testing.T) {
-	encodingStruct := encodingGX.Factory.NewEncoding()
+	encodingStruct := encodingGX.Types.NewEncoding()
 	const factor = 1
 	if err := native.Unmarshal(encodingStruct, encodingData(factor)); err != nil {
 		t.Fatalf("%+v", fmterr.ToStackTraceError(err))
@@ -141,7 +141,7 @@ func TestUnmarshalNativeSliceEncoding(t *testing.T) {
 			encodingData(2),
 		},
 	}
-	onDev := encodingGX.Factory.NewSlice()
+	onDev := encodingGX.Types.NewSlice()
 	if err := native.Unmarshal(onDev, data); err != nil {
 		t.Fatalf("%+v", fmterr.ToStackTraceError(err))
 	}
@@ -162,7 +162,7 @@ func TestUnmarshalNativeSliceEncoding(t *testing.T) {
 
 func TestRunUnmarshalledScalarsStruct(t *testing.T) {
 	const factor = 1
-	scalars := encodingGX.Factory.NewScalars()
+	scalars := encodingGX.Types.NewScalars()
 	if err := native.Unmarshal(scalars, scalarsData(factor)); err != nil {
 		t.Fatalf("%+v", err)
 	}

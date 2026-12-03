@@ -28,7 +28,7 @@ var generics *generics_go_gx.PackageHandle
 
 // TestNewUseS checks that UseS is exported even if its private field uses a generic type.
 func TestNewUseS(t *testing.T) {
-	generics.Factory.NewUseS()
+	generics.Types.NewUseS()
 }
 
 // TestVecF32 checks calling a function with a generic axis length.

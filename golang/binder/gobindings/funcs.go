@@ -137,12 +137,12 @@ func (f function) DefinePackageVariable() string {
 		return ""
 	}
 	if fType.GenParams.Fields.Len() > 0 {
-		return "fty := handle.Factory\n\t"
+		return "t := handle.Types\n\t"
 	}
 	if fType.ReceiverField() == nil {
-		return "fty := pkg.handle.Factory\n\t"
+		return "t := f.handle.Types\n\t"
 	}
-	return "fty := recv.handle.pkg.handle.Factory\n\t"
+	return "t := recv.handle.pkg.handle.Types\n\t"
 }
 
 func (f function) ProcessDeviceOutput() (string, error) {

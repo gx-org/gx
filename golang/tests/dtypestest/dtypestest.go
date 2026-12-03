@@ -27,7 +27,7 @@ import (
 	"github.com/gx-org/gx/tests/bindings/dtypes/dtypes_go_gx"
 )
 
-var dtypes *dtypes_go_gx.Package
+var dtypes *dtypes_go_gx.Funcs
 
 func TestBool(t *testing.T) {
 	atom, err := dtypes.Bool(types.Bool(true))

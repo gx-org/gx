@@ -23,7 +23,7 @@ import (
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
-var unexported *unexported_go_gx.Package
+var unexported *unexported_go_gx.Funcs
 
 func TestUnexported(t *testing.T) {
 	instance, err := unexported.New()

@@ -25,7 +25,7 @@ import (
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
-var parametersGX *parameters_go_gx.Package
+var parametersGX *parameters_go_gx.Funcs
 
 func TestAddInt(t *testing.T) {
 	x := types.Int64(3)

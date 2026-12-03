@@ -24,7 +24,7 @@ import (
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
-var mathGX *math_go_gx.Package
+var mathGX *math_go_gx.Funcs
 
 func TestMathFloat32(t *testing.T) {
 	scalar, err := mathGX.ReturnMaxFloat32()

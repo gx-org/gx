@@ -24,7 +24,7 @@ import (
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
-var arrays *arrays_go_gx.Package
+var arrays *arrays_go_gx.Funcs
 
 func TestArgAsArrayIndex(t *testing.T) {
 	scalar, err := arrays.ArgAsArrayIndex(types.Int(2))

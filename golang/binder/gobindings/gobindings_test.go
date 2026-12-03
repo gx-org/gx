@@ -113,6 +113,9 @@ func run(t *testing.T, bld *builder.Builder, path string, wants []string) {
 		t.Fatalf("cannot generate bindings:\n%+v\n\nOutput generated:\n%s", err, gxtesting.NumberLines(out.String()))
 	}
 	got := out.String()
+	if !strings.Contains(got, "handle *PackageHandle") {
+		t.Errorf("%q cannot be found in generated bindings:\n%s", "handle *PackageHandle", got)
+	}
 	for _, want := range wants {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q cannot be found in generated bindings:\n%s", want, got)

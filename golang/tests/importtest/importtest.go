@@ -23,7 +23,7 @@ import (
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
-var imports *imports_go_gx.Package
+var imports *imports_go_gx.Funcs
 
 func TestImportsReturnScalar(t *testing.T) {
 	scalar, err := imports.ReturnFromBasic()
