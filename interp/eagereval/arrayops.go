@@ -18,6 +18,7 @@ package eagereval
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"unsafe"
 
 	"github.com/pkg/errors"
@@ -399,19 +400,18 @@ func (ao *Ops) axesFromShape(ctx ir.Evaluator, axlens []int) (*elements.Slice, e
 }
 
 type inputFactory struct {
-	tev  ir.TypeEval
-	name string
+	visit func(suffix string, want ir.Type, el ir.Element) error
 }
 
 var _ elements.Factory = inputFactory{}
 
-func (f inputFactory) checkElement(name string, want ir.Type, el ir.Element) error {
+func checkInputElement(tev ir.TypeEval, name string, want ir.Type, el ir.Element) error {
 	if el == nil || el.Type() == nil {
 		return hostio.InputTypeError(name, want, el)
 	}
 	if tp, ok := want.(*ir.GenericTypeParam); ok {
 		var err error
-		if want, err = concrete.Concrete(f.tev, tp); err != nil {
+		if want, err = concrete.Concrete(tev, tp); err != nil {
 			return err
 		}
 	}
@@ -422,7 +422,7 @@ func (f inputFactory) checkElement(name string, want ir.Type, el ir.Element) err
 		}
 		return nil
 	}
-	ok, err := ir.AssignableTo(f.tev, el.Type(), want)
+	ok, err := ir.AssignableTo(tev, el.Type(), want)
 	if err != nil {
 		return err
 	}
@@ -432,12 +432,72 @@ func (f inputFactory) checkElement(name string, want ir.Type, el ir.Element) err
 	return nil
 }
 
+func isDynamicElement(el ir.Element) bool {
+	if slice, ok := el.(*elements.Slice); ok {
+		return slices.ContainsFunc(slice.Elements(), isDynamicElement)
+	}
+	length, err := elements.IntFromElement(el)
+	return err == nil && length == shapes.DynamicDim
+}
+
+func hasDynamicAxis(ev ir.Evaluator, typ ir.Type) (bool, error) {
+	arr := ir.ToArrayType(typ)
+	if arr == nil || arr.Rank().IsAtomic() {
+		return false, nil
+	}
+	for _, axis := range arr.Rank().Axes() {
+		x := axis.AsExpr()
+		if x == nil {
+			continue
+		}
+		if castExpr, ok := x.(*ir.NumberCastExpr); ok {
+			x = castExpr.X
+		}
+		if number, ok := x.(*ir.NumberInt); ok {
+			if number.Val.IsInt64() && number.Val.Int64() == shapes.DynamicDim {
+				return true, nil
+			}
+			continue
+		}
+		if unpack, ok := x.(*ir.UnpackExpr); ok {
+			x = unpack.X
+		}
+		el, err := ev.EvalExpr(x)
+		if err != nil {
+			return false, err
+		}
+		if isDynamicElement(el) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (ao *Ops) checkOpShape(ev ir.Evaluator, typ ir.Type, el ir.Element) error {
+	node, ok := el.(NumericalNode)
+	if !ok {
+		return nil
+	}
+	if !ir.IsUnknown(node.Type()) {
+		dynamic, err := hasDynamicAxis(ev, node.Type())
+		if err != nil || !dynamic {
+			return err
+		}
+	}
+	dynamic, err := hasDynamicAxis(ev, typ)
+	if err != nil || !dynamic {
+		return err
+	}
+	_, err = ao.graph.Builder().OpShape(node.Value())
+	return err
+}
+
 func (f inputFactory) NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error) {
 	valNamed, err := cast.To[*ir.NamedType](typ)
 	if err != nil {
 		return nil, err
 	}
-	if err := f.checkElement(f.name, valNamed.Underlying.Val(), under); err != nil {
+	if err := f.visit("", valNamed.Underlying.Val(), under); err != nil {
 		return nil, err
 	}
 	return elements.NewNamedType(typ, under), nil
@@ -449,11 +509,7 @@ func (f inputFactory) NewStruct(typ *ir.StructType, fields map[string]ir.Element
 			continue
 		}
 		fieldName := field.Name.Name
-		childName := fieldName
-		if f.name != "" {
-			childName = f.name + "." + fieldName
-		}
-		if err := f.checkElement(childName, field.Type(), fields[fieldName]); err != nil {
+		if err := f.visit("."+fieldName, field.Type(), fields[fieldName]); err != nil {
 			return nil, err
 		}
 	}
@@ -467,10 +523,10 @@ func (f inputFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, er
 	}
 	elementType, ok := sliceType.ElementType()
 	if !ok {
-		return nil, fmterr.Internalf("cannot get element type of %s", typ.ReferString(f.tev.File()))
+		return nil, fmterr.Internalf("cannot get element type of %s", typ.ReferString(nil))
 	}
 	for i, item := range values {
-		if err := f.checkElement(fmt.Sprintf("%s[%d]", f.name, i), elementType, item); err != nil {
+		if err := f.visit(fmt.Sprintf("[%d]", i), elementType, item); err != nil {
 			return nil, err
 		}
 	}
@@ -493,13 +549,22 @@ func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Val
 	if field.Name != nil {
 		name = field.Name.Name
 	}
-	factory := inputFactory{tev: tev, name: name}
-	if _, err := elements.TransformWith(factory, func(leaf ir.Element) (ir.Element, error) {
+	checkFactory := inputFactory{
+		visit: func(suffix string, want ir.Type, el ir.Element) error {
+			return checkInputElement(tev, strings.TrimPrefix(name+suffix, "."), want, el)
+		},
+	}
+	if _, err := elements.TransformWith(checkFactory, func(leaf ir.Element) (ir.Element, error) {
 		return leaf, nil
 	}, val); err != nil {
 		return nil, err
 	}
-	return elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+	opShapeFactory := inputFactory{
+		visit: func(_ string, want ir.Type, el ir.Element) error {
+			return ao.checkOpShape(ev, want, el)
+		},
+	}
+	el, err := elements.TransformWith(opShapeFactory, func(leaf ir.Element) (ir.Element, error) {
 		leafVal, err := cast.To[hostio.Value](leaf)
 		if err != nil {
 			return nil, err
@@ -509,6 +574,13 @@ func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Val
 		}
 		return ao.toElement(ev, leafVal, leafVal.Type())
 	}, val)
+	if err != nil {
+		return nil, err
+	}
+	if err := ao.checkOpShape(ev, field.Type(), el); err != nil {
+		return nil, err
+	}
+	return el, nil
 }
 
 // ElementFromReceiverValue converts a function receiver value into an element.
