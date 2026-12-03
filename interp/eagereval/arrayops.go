@@ -403,7 +403,7 @@ type inputFactory struct {
 	visit func(suffix string, want ir.Type, el ir.Element) error
 }
 
-var _ elements.Factory = inputFactory{}
+var _ elements.Factory[ir.Element] = inputFactory{}
 
 func checkInputElement(tev ir.TypeEval, name string, want ir.Type, el ir.Element) error {
 	if el == nil || el.Type() == nil {

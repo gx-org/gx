@@ -16,6 +16,7 @@ package elements
 
 import (
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/base/cast"
 )
 
 // walkable is an element that can be walked.
@@ -90,57 +91,84 @@ func Walk(cb func(ir.Element) error, el ir.Element) error {
 }
 
 // Factory creates composite elements when transforming an element tree.
-type Factory interface {
-	NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error)
-	NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error)
-	NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error)
+type Factory[T ir.Element] interface {
+	NewNamedType(typ ir.TypeMethods, under T) (T, error)
+	NewStruct(typ *ir.StructType, fields map[string]T) (T, error)
+	NewSlice(typ ir.Type, values []T) (T, error)
 }
 
-type defaultFactory struct{}
+type defaultFactory[T ir.Element] struct{}
 
-var _ Factory = defaultFactory{}
+var _ Factory[ir.Element] = defaultFactory[ir.Element]{}
 
-func (defaultFactory) NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error) {
-	return NewNamedType(typ, under), nil
+func (defaultFactory[T]) NewNamedType(typ ir.TypeMethods, under T) (T, error) {
+	return cast.To[T](NewNamedType(typ, under))
 }
 
-func (defaultFactory) NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error) {
-	return NewStruct(typ, fields)
+func (defaultFactory[T]) NewStruct(typ *ir.StructType, fields map[string]T) (T, error) {
+	elFields := make(map[string]ir.Element, len(fields))
+	for k, v := range fields {
+		elFields[k] = v
+	}
+	s, err := NewStruct(typ, elFields)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return cast.To[T](s)
 }
 
-func (defaultFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error) {
-	return NewSlice(typ, values)
+func (defaultFactory[T]) NewSlice(typ ir.Type, values []T) (T, error) {
+	elValues := make([]ir.Element, len(values))
+	for i, v := range values {
+		elValues[i] = v
+	}
+	s, err := NewSlice(typ, elValues)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return cast.To[T](s)
 }
 
 // trWalker transforms the leaves of the elements it walks through.
-type trWalker struct {
-	factory Factory
-	cb      func(ir.Element) (ir.Element, error)
+type trWalker[T ir.Element] struct {
+	factory Factory[T]
+	cb      func(ir.Element) (T, error)
 }
 
-func (w trWalker) process(el ir.Element) (ir.Element, error) {
+func (w trWalker[T]) process(el ir.Element) (T, error) {
 	if walkable, canWalk := el.(walkable); canWalk {
-		return walkable.Walk(w)
+		res, err := walkable.Walk(w)
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		if res == nil {
+			var zero T
+			return zero, nil
+		}
+		return cast.To[T](res)
 	}
 	return w.cb(el)
 }
 
 // NamedType returns a new named type with the transformed underlying element.
-func (w trWalker) NamedType(n *NamedType) (ir.Element, error) {
+func (w trWalker[T]) NamedType(n *NamedType) (ir.Element, error) {
 	under, err := n.Under()
 	if err != nil {
 		return nil, err
 	}
-	under, err = w.process(under)
+	underT, err := w.process(under)
 	if err != nil {
 		return nil, err
 	}
-	return w.factory.NewNamedType(n.typ, under)
+	return w.factory.NewNamedType(n.typ, underT)
 }
 
 // Struct returns a new structure with the transformed field values, iterating in declaration order.
-func (w trWalker) Struct(s *Struct) (ir.Element, error) {
-	fields := make(map[string]ir.Element, len(s.fields))
+func (w trWalker[T]) Struct(s *Struct) (ir.Element, error) {
+	fields := make(map[string]T, len(s.fields))
 	for _, field := range s.typ.Fields.Fields() {
 		if !ir.ValidIdent(field.Name) {
 			continue
@@ -160,8 +188,8 @@ func (w trWalker) Struct(s *Struct) (ir.Element, error) {
 }
 
 // Slice returns a new slice with the transformed elements.
-func (w trWalker) Slice(s *Slice) (ir.Element, error) {
-	values := make([]ir.Element, len(s.values))
+func (w trWalker[T]) Slice(s *Slice) (ir.Element, error) {
+	values := make([]T, len(s.values))
 	for i, el := range s.values {
 		var err error
 		if values[i], err = w.process(el); err != nil {
@@ -173,11 +201,11 @@ func (w trWalker) Slice(s *Slice) (ir.Element, error) {
 
 // TransformWith recursively transforms an element using factory to create
 // NamedType, Struct, and Slice elements and cb to transform leaves.
-func TransformWith(factory Factory, cb func(ir.Element) (ir.Element, error), el ir.Element) (ir.Element, error) {
-	return trWalker{factory: factory, cb: cb}.process(el)
+func TransformWith[T ir.Element](factory Factory[T], cb func(ir.Element) (T, error), el ir.Element) (T, error) {
+	return trWalker[T]{factory: factory, cb: cb}.process(el)
 }
 
 // Transform recursively transforms an element into another.
-func Transform(cb func(ir.Element) (ir.Element, error), el ir.Element) (ir.Element, error) {
-	return TransformWith(defaultFactory{}, cb, el)
+func Transform[T ir.Element](cb func(ir.Element) (T, error), el ir.Element) (T, error) {
+	return TransformWith(defaultFactory[T]{}, cb, el)
 }
