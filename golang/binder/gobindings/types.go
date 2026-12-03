@@ -86,6 +86,12 @@ func (b *binder) nameGoType(tp ir.Type) (string, error) {
 		return typT.Kind().String(), nil
 	case *ir.NamedType:
 		return b.nameGoType(typT.Underlying.Val())
+	case *ir.SliceType:
+		dtype, err := b.nameGoType(typT.DType.Val())
+		if err != nil {
+			return "", err
+		}
+		return "[]" + dtype, nil
 	default:
 		return "", errors.Errorf("cannot write nameGoType bindings for type %T on device", typT)
 	}
