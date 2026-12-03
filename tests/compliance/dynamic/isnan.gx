@@ -1,0 +1,51 @@
+package isnan
+
+import (
+	"dtype"
+	"math"
+)
+
+// Upstream: DynamicOps/IsNaNAllFloatDTypes/Float32
+func TestIsNaNFloat32() [5]bool {
+	// IEEE 754 float32 bit patterns: 0, NaN, +Inf, -Inf, -2.5.
+	x := dtype.Reinterpret[float32]([5]uint32{
+		0x00000000,
+		0x7FC00000,
+		0x7F800000,
+		0xFF800000,
+		0xC0200000,
+	})
+	return math.IsNaN(x)
+	// Want:
+	// [5]bool{false, true, false, false, false}
+}
+
+// Upstream: DynamicOps/IsNaNAllFloatDTypes/Float64
+func TestIsNaNFloat64() [5]bool {
+	// IEEE 754 float64 bit patterns: math.MaxFloat64, NaN, +Inf, -Inf, -0.0.
+	x := dtype.Reinterpret[float64]([5]uint64{
+		0x7FEFFFFFFFFFFFFF,
+		0x7FF8000000000001,
+		0x7FF0000000000000,
+		0xFFF0000000000000,
+		0x8000000000000000,
+	})
+	return math.IsNaN(x)
+	// Want:
+	// [5]bool{false, true, false, false, false}
+}
+
+// Upstream: DynamicOps/IsNaNAllFloatDTypes/BFloat16
+func TestIsNaNBFloat16() [5]bool {
+	// Convert float32 bit patterns (0, NaN, +Inf, -Inf, 1.5) to bfloat16.
+	float32Input := dtype.Reinterpret[float32]([5]uint32{
+		0x00000000,
+		0x7FC00000,
+		0x7F800000,
+		0xFF800000,
+		0x3FC00000,
+	})
+	return math.IsNaN(([5]bfloat16)(float32Input))
+	// Want:
+	// [5]bool{false, true, false, false, false}
+}

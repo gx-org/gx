@@ -70,6 +70,12 @@ func Exp[T dtype.Nums, S []int]([S...]T) [S...]T
 // Floor returns the floor of x.
 func Floor[T dtype.Nums, S []int]([S...]T) [S...]T
 
+// IsFinite reports whether each element of x is neither infinite nor NaN.
+func IsFinite[T dtype.Floats, S []int]([S...]T) [S...]bool
+
+// IsNaN reports whether each element of x is an IEEE 754 "not-a-number" value.
+func IsNaN[T dtype.Floats, S []int]([S...]T) [S...]bool
+
 // Log1p returns log(1+x).
 func Log1p[T dtype.Nums, S []int]([S...]T) [S...]T
 
@@ -103,6 +109,9 @@ func Max[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, 
 
 // Pow returns the first argument to the power of the second.
 func Pow[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, S2)...]T
+
+// Rem returns the remainder of dividing the first argument by the second.
+func Rem[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, S2)...]T
 
 // Round returns the nearest integer of x.
 func Round[T dtype.Nums, S []int]([S...]T) [S...]T

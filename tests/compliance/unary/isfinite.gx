@@ -1,0 +1,51 @@
+package isfinite
+
+import (
+	"dtype"
+	"math"
+)
+
+// Upstream: UnaryOps/IsFinite
+func TestIsFiniteFloat32() [5]bool {
+	// IEEE 754 float32 bit patterns: 1.0, -0.0, NaN, +Inf, -Inf.
+	x := dtype.Reinterpret[float32]([5]uint32{
+		0x3F800000,
+		0x80000000,
+		0x7FC00000,
+		0x7F800000,
+		0xFF800000,
+	})
+	return math.IsFinite(x)
+	// Want:
+	// [5]bool{true, true, false, false, false}
+}
+
+// Upstream: UnaryOps/IsFinite
+func TestIsFiniteFloat64() [5]bool {
+	// IEEE 754 float64 bit patterns: 1.0, math.MaxFloat64, NaN, +Inf, -Inf.
+	x := dtype.Reinterpret[float64]([5]uint64{
+		0x3FF0000000000000,
+		0x7FEFFFFFFFFFFFFF,
+		0x7FF8000000000001,
+		0x7FF0000000000000,
+		0xFFF0000000000000,
+	})
+	return math.IsFinite(x)
+	// Want:
+	// [5]bool{true, true, false, false, false}
+}
+
+// Upstream: UnaryOps/IsFinite
+func TestIsFiniteBFloat16() [5]bool {
+	// Convert float32 bit patterns (1.0, -2.5, NaN, +Inf, -Inf) to bfloat16.
+	float32Input := dtype.Reinterpret[float32]([5]uint32{
+		0x3F800000,
+		0xC0200000,
+		0x7FC00000,
+		0x7F800000,
+		0xFF800000,
+	})
+	return math.IsFinite(([5]bfloat16)(float32Input))
+	// Want:
+	// [5]bool{true, true, false, false, false}
+}

@@ -1,0 +1,19 @@
+package isnan
+
+import (
+	"dtype"
+	"math"
+)
+
+// Upstream: UnaryOps/IsNaN
+func TestIsNaNFloat32() [3]bool {
+	// IEEE 754 float32 bit patterns: 1.0, NaN, +Inf.
+	x := dtype.Reinterpret[float32]([3]uint32{
+		0x3F800000,
+		0x7FC00000,
+		0x7F800000,
+	})
+	return math.IsNaN(x)
+	// Want:
+	// [3]bool{false, true, false}
+}

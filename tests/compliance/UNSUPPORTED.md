@@ -9,6 +9,8 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 ### `float16`
 
+- `UnaryOps/IsFinite` (`float16` case)
+- `DynamicOps/IsNaNAllFloatDTypes/Float16`
 - *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes.)*
 
 ### `int8`, `uint8`, `int16`, and `uint16`
@@ -32,10 +34,11 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `DataDependentOps/ConvAnonymousDynamicAxisDownstream`
 - `DynamicOps/*` (`dynamic.go`), except:
   - static leaves ported separately:
-    - `DynamicOps/IsNaNAllFloatDTypes/{Float32,Float64,BFloat16,Float16}`
+    - `DynamicOps/IsNaNAllFloatDTypes/{Float32,Float64,BFloat16}`
     - `DynamicOps/ConvGeneralInputDilations/{StaticInputDilations,NegativePaddingAndInputDilations}`
     - `DynamicOps/GatherWindowsAndDynamic/{Axis1WindowAndClamping,TwoMappedWindowAxes}`
   - leaves listed under other reasons:
+    - `DynamicOps/IsNaNAllFloatDTypes/Float16` (`float16`)
     - `DynamicOps/BroadcastZeroDimensions/StaticZero` (zero-sized axes)
     - `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` (`num.Where` on `bool` values with size-1 broadcasting)
     - `DynamicOps/ConstantSliceMutation` (not applicable to GX)
