@@ -13,8 +13,8 @@
 # limitations under the License.
 """Blaze extensions for GX."""
 
-load("//devtools/python/blaze:pytype.bzl", "pytype_strict_library")
 load("//third_party/bazel_rules/rules_cc/cc:cc_library.bzl", "cc_library")
+load("//third_party/bazel_rules/rules_python/python:py_library.bzl", "py_library")
 load("//tools/build_defs/go:go_binary.bzl", "go_binary")
 load("//tools/build_defs/go:go_library.bzl", "go_library")
 load("//tools/build_defs/go:go_test.bzl", "go_test")
@@ -295,12 +295,13 @@ def py_gx_library(name, lib, tags = [], visibility = None, testonly = False, bac
     ]
     if backend:
         py_library_deps.append(backend)
-    pytype_strict_library(
+    py_library(
         name = name,
         srcs = [py_file],
         deps = py_library_deps,
         testonly = testonly,
         tags = tags,
+        type_checking = True,
         visibility = visibility,
     )
 
