@@ -13,3 +13,23 @@ func testLogisticWithInt() [2]int32 {
 func testLogisticWithMismatchedShape() [1]float32 {
 	return math.Logistic([2]float32{1, 2}) // ERROR cannot use [2]float32 as [1]float32 value in return statement
 }
+
+func testRemWithMismatchedShape() [2]int32 {
+	return math.Rem([2]int32{1, 2}, [3]int32{1, 2, 3}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testIsFiniteWithInt() [2]bool {
+	return math.IsFinite([2]int32{1, 2}) // ERROR int32 does not satisfy dtype.Floats
+}
+
+func testIsFiniteWithMismatchedShape() [1]bool {
+	return math.IsFinite([2]float32{1, 2}) // ERROR cannot use [2]bool as [1]bool value in return statement
+}
+
+func testIsNaNWithInt() [2]bool {
+	return math.IsNaN([2]int32{1, 2}) // ERROR int32 does not satisfy dtype.Floats
+}
+
+func testIsNaNWithMismatchedShape() [1]bool {
+	return math.IsNaN([2]float32{1, 2}) // ERROR cannot use [2]bool as [1]bool value in return statement
+}
