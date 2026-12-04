@@ -42,6 +42,45 @@ import (
 //	0: x [XShape...]T
 //	1: y [YShape...]T
 func evalEinsum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{})
+}
+
+func evalEinsumAcc(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	accumulatorDType, err := elements.DTypeFromElement(genArgs[4])
+	if err != nil {
+		return nil, err
+	}
+	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{
+		AccumulatorDType: accumulatorDType,
+	})
+}
+
+func evalEinsumOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	outputDType, err := elements.DTypeFromElement(genArgs[4])
+	if err != nil {
+		return nil, err
+	}
+	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{
+		OutputDType: outputDType,
+	})
+}
+
+func evalEinsumAccOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	accumulatorDType, err := elements.DTypeFromElement(genArgs[4])
+	if err != nil {
+		return nil, err
+	}
+	outputDType, err := elements.DTypeFromElement(genArgs[5])
+	if err != nil {
+		return nil, err
+	}
+	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{
+		AccumulatorDType: accumulatorDType,
+		OutputDType:      outputDType,
+	})
+}
+
+func evalEinsumWithConfig(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element, config compute.DotGeneralConfig) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	left, leftShape, err := materialise.ElementWithShape(mat, args[0])
 	if err != nil {
@@ -69,9 +108,9 @@ func evalEinsum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	}
 
 	gr := env.Engine().Graph()
-	op, err := gr.DotGeneral(left, lhsContractingAxes, lhsBatchAxes, right, rhsContractingAxes, rhsBatchAxes, compute.DotGeneralConfig{})
+	op, err := gr.DotGeneral(left, lhsContractingAxes, lhsBatchAxes, right, rhsContractingAxes, rhsBatchAxes, config)
 	if err != nil {
-		return nil, fmt.Errorf("\nlhsContractingAxes: %v\nlhsBatchAxes: %v\nrhsContractingAxes: %v\nrhsBatchAxes: %v\nleft: %v\nright: %v", lhsContractingAxes, lhsBatchAxes, rhsContractingAxes, rhsBatchAxes, leftShape, rightShape)
+		return nil, fmt.Errorf("\nlhsContractingAxes: %v\nlhsBatchAxes: %v\nrhsContractingAxes: %v\nrhsBatchAxes: %v\nleft: %v\nright: %v\nconfig: %+v: %w", lhsContractingAxes, lhsBatchAxes, rhsContractingAxes, rhsBatchAxes, leftShape, rightShape, config, err)
 	}
 	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
 }

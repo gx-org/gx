@@ -125,6 +125,18 @@ func einsumAxes(xS, xContract, xBatch, yS, yContract, yBatch []int) []int
 // Einsum between two arrays.
 func Einsum[XContract, XBatch, YContract, YBatch, XShape, YShape []int, T dtype.Nums](x [XShape...]T, y [YShape...]T) [einsumAxes(XShape, XContract, XBatch, YShape, YContract, YBatch)...]T
 
+// EinsumAcc computes an einsum between two arrays using Accumulator
+// as the accumulator dtype and the input dtype T as the output dtype.
+func EinsumAcc[XContract, XBatch, YContract, YBatch []int, Accumulator dtype.Nums, XShape, YShape []int, T dtype.Nums](x [XShape...]T, y [YShape...]T) [einsumAxes(XShape, XContract, XBatch, YShape, YContract, YBatch)...]T
+
+// EinsumOut computes an einsum between two arrays using the default
+// accumulator dtype and Output as the output dtype.
+func EinsumOut[XContract, XBatch, YContract, YBatch []int, Output dtype.Nums, XShape, YShape []int, T dtype.Nums](x [XShape...]T, y [YShape...]T) [einsumAxes(XShape, XContract, XBatch, YShape, YContract, YBatch)...]Output
+
+// EinsumAccOut computes an einsum between two arrays using
+// Accumulator as the accumulator dtype and Output as the output dtype.
+func EinsumAccOut[XContract, XBatch, YContract, YBatch []int, Accumulator, Output dtype.Nums, XShape, YShape []int, T dtype.Nums](x [XShape...]T, y [YShape...]T) [einsumAxes(XShape, XContract, XBatch, YShape, YContract, YBatch)...]Output
+
 //gx:compeval
 func whereShape(sc, st, sf []int) []int
 
