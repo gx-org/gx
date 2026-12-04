@@ -1,0 +1,57 @@
+package scalar
+
+type numbers interface {
+	int32 | float32
+}
+
+func castGeneric[T numbers](x T) float32 {
+	return float32(x)
+}
+
+func castAtomicBool(x bool) float32 {
+	return float32(x)
+}
+
+func castAtomicSameDType(x float32) float32 {
+	return float32(x)
+}
+
+func castArray1DifferentDType(x [1]int32) float32 {
+	return float32(x)
+}
+
+func castArray1SameDType(x [1]float32) float32 {
+	return float32(x)
+}
+
+func TestCastAtomicBool() (float32, float32) {
+	return castAtomicBool(true), castAtomicBool(false)
+	// Want:
+	// 0: float32(1)
+	// 1: float32(0)
+}
+
+func TestCastAtomicSameDType() float32 {
+	return castAtomicSameDType(float32(2.5))
+	// Want:
+	// float32(2.5)
+}
+
+func TestCastGenericAtomic() (float32, float32) {
+	return castGeneric[int32](int32(-5)), castGeneric[float32](float32(2.5))
+	// Want:
+	// 0: float32(-5)
+	// 1: float32(2.5)
+}
+
+func TestCastArray1DifferentDType() float32 {
+	return castArray1DifferentDType([1]int32{-5})
+	// Want:
+	// float32(-5)
+}
+
+func TestCastArray1SameDType() float32 {
+	return castArray1SameDType([1]float32{-5})
+	// Want:
+	// float32(-5)
+}

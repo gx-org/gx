@@ -360,6 +360,14 @@ func evalReturnStmt(fitp *Interpreter, ret *ir.ReturnStmt) ([]ir.Element, bool, 
 }
 
 func evalCastToScalarExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.NumericalElement, targetType ir.ArrayType) (ir.Element, error) {
+	origType, err := concretizeType(fitp, expr.Orig(), expr.Orig().Type())
+	if err != nil {
+		return nil, err
+	}
+	origRank, _ := ir.Shape(origType)
+	if origRank != nil && origRank.IsAtomic() {
+		return x.Cast(fitp.env, expr, targetType)
+	}
 	xShape, err := elements.ShapeFromElement(x)
 	if err != nil {
 		return nil, fmterr.Error(fitp.File().FileSet(), expr.Node(), err)
