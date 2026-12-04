@@ -1,0 +1,23 @@
+package reduce_err01
+
+import "num"
+
+func testReduceMinBool() bool {
+	return num.ReduceMin[[]int{0}]([2]bool{true, false}) // ERROR bool does not satisfy dtype.Nums
+}
+
+func testReduceProductInvalidAxis() float64 {
+	return num.ReduceProduct[[]int{1}]([2]float64{1, 2}) // ERROR reduce axis 1 out of bound for array with 1 axes
+}
+
+func testReduceBitwiseFloat() float32 {
+	return num.ReduceBitwiseAnd[[]int{0}]([2]float32{1, 2}) // ERROR float32 does not satisfy dtype.Ints
+}
+
+func testReduceBitwiseBool() bool {
+	return num.ReduceBitwiseOr[[]int{0}]([2]bool{true, false}) // ERROR bool does not satisfy dtype.Ints
+}
+
+func testReduceLogicalInt() bool {
+	return num.ReduceLogicalAnd[[]int{0}]([2]int32{1, 0}) // ERROR cannot use type [2]int32 as [2]bool in argument to num.ReduceLogicalAnd
+}
