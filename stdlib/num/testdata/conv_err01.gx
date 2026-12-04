@@ -1,0 +1,146 @@
+package conv_err01
+
+import "num"
+
+func testConvMismatchedDType() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]int32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR type int32 does not match type float32 for T
+}
+
+func testConvBoolDType() [1][1][3]bool {
+	x := [1][1][4]bool{}
+	k := [1][1][2]bool{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](
+		x, // ERROR bool does not satisfy dtype.Nums
+		k, // ERROR bool does not satisfy dtype.Nums
+	)
+}
+
+func testConvInputRankTooLow() [2][2]float32 {
+	x := [2][3]float32{}
+	k := [2][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR input must have at least rank 3
+}
+
+func testConvRankMismatch() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR must have the same rank
+}
+
+func testConvShortInputAxes() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR InputAxes must have at least 3 elements
+}
+
+func testConvOutOfBoundsInputBatchAxis() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{5, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR InputAxes axis 5 is out of bounds for rank 3
+}
+
+func testConvOutOfBoundsKernelAxis() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 5, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR KernelAxes axis 5 is out of bounds for rank 3
+}
+
+func testConvOutOfBoundsOutputAxis() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 5}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR out-of-bounds
+}
+
+func testConvDuplicateInputAxes() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 0, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR duplicate input axes configuration
+}
+
+func testConvWrongStridesCount() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{1, 1}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR strides
+}
+
+func testConvZeroStride() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{0}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR stride[0]=0 must be >= 1
+}
+
+func testConvBadPaddingPair() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{{0, 1, 2}}, []int{}, []int{}, 0, 0](x, k) // ERROR paddings[0] must have 2 elements
+}
+
+func testConvZeroInputDilation() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{0}, []int{}, 0, 0](x, k) // ERROR inputDilations[0]=0 must be >= 1
+}
+
+func testConvZeroKernelDilation() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{0}, 0, 0](x, k) // ERROR kernelDilations[0]=0 must be >= 1
+}
+
+func testConvNegativeChannelGroupCount() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, -1, 0](x, k) // ERROR channelGroupCount=-1 must be >= 1
+}
+
+func testConvNegativeBatchGroupCount() [1][1][3]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, -1](x, k) // ERROR batchGroupCount=-1 must be >= 1
+}
+
+func testConvBothGroupsSet() [1][4][3]float32 {
+	x := [2][4][4]float32{}
+	k := [2][4][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 2, 2](x, k) // ERROR at most one of channelGroupCount
+}
+
+func testConvChannelMismatch() [1][4][3]float32 {
+	x := [1][3][4]float32{}
+	k := [2][4][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 1, 1](x, k) // ERROR inputChannels
+}
+
+func testConvBatchGroupNotDivisible() [1][2][3]float32 {
+	x := [3][1][4]float32{}
+	k := [1][2][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 1, 2](x, k) // ERROR divisible by batchGroupCount
+}
+
+func testConvKernelLargerThanInput() [1][1][1]float32 {
+	x := [1][1][2]float32{}
+	k := [1][1][4]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR effective kernel dimension
+}
+
+func testConvWrongReturnShape() [1][1][4]float32 {
+	x := [1][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR cannot use [1][1][3]float32 as [1][1][4]float32
+}
+
+var batch int
+
+func testConvOutOfBoundsAxisWithStaticDim() [batch][1][3]float32 {
+	x := [batch][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{5, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, 0, 0](x, k) // ERROR InputAxes axis 5 is out of bounds for rank 3
+}
+
+func testConvNegativeGroupCountWithStaticDim() [batch][1][3]float32 {
+	x := [batch][1][4]float32{}
+	k := [1][1][2]float32{}
+	return num.ConvGeneral[[]int{0, 1, 2}, []int{0, 1, 2}, []int{0, 1, 2}, []int{}, [][]int{}, []int{}, []int{}, -1, 0](x, k) // ERROR channelGroupCount=-1 must be >= 1
+}

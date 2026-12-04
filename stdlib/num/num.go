@@ -46,6 +46,8 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("EinsumAccOut", evalEinsumAccOut),
 		builtin.ImplementBuiltin("whereShape", evalWhereShape),
 		builtin.ImplementBuiltin("Where", evalWhere),
+		builtin.ImplementBuiltin("convGeneralShape", evalConvGeneralShape),
+		builtin.ImplementBuiltin("ConvGeneral", evalConvGeneral),
 	},
 }
 

@@ -143,3 +143,35 @@ func whereShape(sc, st, sf []int) []int
 // Where returns elements chosen from onTrue or onFalse depending on cond.
 // Each operand may be a scalar or an array; all non-scalar operands must have the same shape.
 func Where[T dtype.Nums, SC, ST, SF []int](cond [SC...]bool, onTrue [ST...]T, onFalse [SF...]T) [whereShape(SC, ST, SF)...]T
+
+//gx:compeval
+func convGeneralShape(
+	inputShape, kernelShape []int,
+	inputAxes, kernelAxes, outputAxes []int,
+	strides []int,
+	paddings [][]int,
+	inputDilations, kernelDilations []int,
+	channelGroupCount, batchGroupCount int,
+) []int
+
+// ConvGeneral computes a general N-dimensional convolution of input with kernel.
+//
+// Generic configuration parameters:
+//   - InputAxes: []int{InputBatch, InputChannels, InputSpatial...}
+//   - KernelAxes: []int{KernelInputChannels, KernelOutputChannels, KernelSpatial...}
+//   - OutputAxes: []int{OutputBatch, OutputChannels, OutputSpatial...}
+//   - Strides: stride per spatial axis (empty defaults to all 1s)
+//   - Paddings: [low, high] padding pair per spatial axis (empty defaults to no padding)
+//   - InputDilations: input dilation per spatial axis (empty defaults to all 1s)
+//   - KernelDilations: kernel dilation per spatial axis (empty defaults to all 1s)
+//   - ChannelGroupCount: number of channel groups (0 defaults to 1)
+//   - BatchGroupCount: number of batch groups (0 defaults to 1)
+func ConvGeneral[
+	InputAxes, KernelAxes, OutputAxes []int,
+	Strides []int,
+	Paddings [][]int,
+	InputDilations, KernelDilations []int,
+	ChannelGroupCount, BatchGroupCount int,
+	InputShape, KernelShape []int,
+	T dtype.Nums,
+](input [InputShape...]T, kernel [KernelShape...]T) [convGeneralShape(InputShape, KernelShape, InputAxes, KernelAxes, OutputAxes, Strides, Paddings, InputDilations, KernelDilations, ChannelGroupCount, BatchGroupCount)...]T
