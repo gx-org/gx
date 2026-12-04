@@ -6,6 +6,7 @@ import (
 )
 
 // Upstream: UnaryOps/IsFinite
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L388-L441
 func TestIsFiniteFloat32() [5]bool {
 	// IEEE 754 float32 bit patterns: 1.0, -0.0, NaN, +Inf, -Inf.
 	x := dtype.Reinterpret[float32]([5]uint32{
@@ -21,6 +22,7 @@ func TestIsFiniteFloat32() [5]bool {
 }
 
 // Upstream: UnaryOps/IsFinite
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L388-L441
 func TestIsFiniteFloat64() [5]bool {
 	// IEEE 754 float64 bit patterns: 1.0, math.MaxFloat64, NaN, +Inf, -Inf.
 	x := dtype.Reinterpret[float64]([5]uint64{
@@ -36,6 +38,7 @@ func TestIsFiniteFloat64() [5]bool {
 }
 
 // Upstream: UnaryOps/IsFinite
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L388-L441
 func TestIsFiniteBFloat16() [5]bool {
 	// Convert float32 bit patterns (1.0, -2.5, NaN, +Inf, -Inf) to bfloat16.
 	float32Input := dtype.Reinterpret[float32]([5]uint32{

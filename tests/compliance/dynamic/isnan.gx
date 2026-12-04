@@ -6,6 +6,7 @@ import (
 )
 
 // Upstream: DynamicOps/IsNaNAllFloatDTypes/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dynamic.go#L921-L932
 func TestIsNaNFloat32() [5]bool {
 	// IEEE 754 float32 bit patterns: 0, NaN, +Inf, -Inf, -2.5.
 	x := dtype.Reinterpret[float32]([5]uint32{
@@ -21,6 +22,7 @@ func TestIsNaNFloat32() [5]bool {
 }
 
 // Upstream: DynamicOps/IsNaNAllFloatDTypes/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dynamic.go#L934-L945
 func TestIsNaNFloat64() [5]bool {
 	// IEEE 754 float64 bit patterns: math.MaxFloat64, NaN, +Inf, -Inf, -0.0.
 	x := dtype.Reinterpret[float64]([5]uint64{
@@ -36,6 +38,7 @@ func TestIsNaNFloat64() [5]bool {
 }
 
 // Upstream: DynamicOps/IsNaNAllFloatDTypes/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dynamic.go#L966-L983
 func TestIsNaNBFloat16() [5]bool {
 	// Convert float32 bit patterns (0, NaN, +Inf, -Inf, 1.5) to bfloat16.
 	float32Input := dtype.Reinterpret[float32]([5]uint32{

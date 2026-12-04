@@ -3,6 +3,7 @@ package rem
 import "math"
 
 // Upstream: BinaryOps/Rem
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L272-L300
 // Deviation: upstream broadcasts a [1]int32{4} divisor against [2]int32{7, 9};
 // GX only broadcasts scalars, so the divisor is passed as scalar int32(4).
 func TestRemInt32() [2]int32 {
@@ -12,6 +13,7 @@ func TestRemInt32() [2]int32 {
 }
 
 // Upstream: BinaryOps/Rem
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L272-L300
 func TestRemInt32Negative() [4]int32 {
 	return [4]int32{-7, -9, 7, 9} % [4]int32{4, -4, -4, 4}
 	// Want:
@@ -19,6 +21,7 @@ func TestRemInt32Negative() [4]int32 {
 }
 
 // Upstream: BinaryOps/Rem
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L272-L300
 func TestRemFloat32() [2]float32 {
 	return math.Rem([2]float32{-7.5, 7.5}, [2]float32{2.0, -2.0})
 	// Want:
