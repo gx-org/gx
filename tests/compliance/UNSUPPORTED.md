@@ -73,6 +73,11 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 
 - `DynamicOps/ConstantSliceMutation`
 
+### Compiler and scheduling barriers
+
+- `Barriers/OptimizationBarrier` (`barriers.go:13-50`; GX does not expose compiler optimization barriers in stdlib)
+- `Barriers/SchedulingBarrier` (`barriers.go:52-78`; GX does not expose compiler scheduling barriers in stdlib)
+
 ## Deferred: fused ops
 
 Fused ops are skipped for now.
