@@ -1,0 +1,29 @@
+package concatenate
+
+import "shape"
+
+// Upstream: SpecialOps/Concatenate
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1750-L1757
+func TestConcatenateFloat32Vectors() [5]float32 {
+	return shape.Concat[0](
+		[3]float32{1, 2, 3},
+		[2]float32{4, 5},
+	)
+	// Want:
+	// [5]float32{1, 2, 3, 4, 5}
+}
+
+// Upstream: SpecialOps/Concatenate
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1768-L1777
+func TestConcatenateBFloat16MatricesAxis1() [2][4]bfloat16 {
+	return shape.Concat[1](
+		[2][1]bfloat16{{1}, {2}},
+		[2][2]bfloat16{{3, 4}, {5, 6}},
+		[2][1]bfloat16{{7}, {8}},
+	)
+	// Want:
+	// [2][4]bfloat16{
+	// 	{1, 3, 4, 7},
+	// 	{2, 5, 6, 8},
+	// }
+}
