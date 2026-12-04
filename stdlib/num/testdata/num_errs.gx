@@ -84,6 +84,24 @@ func testEinsumDimReused() [2]float32 {
 	return num.Einsum[[]int{0}][[]int{0}][[]int{0}][[]int{0}](a, b) // ERROR axes may only be contracted or batched once
 }
 
+func testEinsumAccBool() float32 {
+	a := [3]float32{}
+	b := [3]float32{}
+	return num.EinsumAcc[[]int{0}, []int{}, []int{0}, []int{}, bool](a, b) // ERROR bool does not satisfy dtype.Nums
+}
+
+func testEinsumOutMismatch() float32 {
+	a := [3]float32{}
+	b := [3]float32{}
+	return num.EinsumOut[[]int{0}, []int{}, []int{0}, []int{}, float64](a, b) // ERROR cannot use float64 as float32 value in return statement
+}
+
+func testEinsumAccOutBool() float32 {
+	a := [3]float32{}
+	b := [3]float32{}
+	return num.EinsumAccOut[[]int{0}, []int{}, []int{0}, []int{}, float64, bool](a, b) // ERROR bool does not satisfy dtype.Nums
+}
+
 func testIotaNumArgs() []int64 {
 	return num.Iota[[]int{2, 3}, int64](4, 5) // ERROR too many arguments in call to num.Iota[[]int{2, 3}][int64] (expected 1, found 2)
 }

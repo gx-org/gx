@@ -20,6 +20,7 @@ import (
 	"reflect"
 
 	"github.com/pkg/errors"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
@@ -138,6 +139,19 @@ func ShapeFromElement(el ir.Element) (shapes.Shape, error) {
 		return shapes.Invalid(), err
 	}
 	return shaper.EvalShape()
+}
+
+// DTypeFromElement returns the data type stored in a generic type element.
+func DTypeFromElement(el ir.Element) (dtypes.DType, error) {
+	genericType, err := cast.To[*GenericType](ir.BareValue(el))
+	if err != nil {
+		return dtypes.InvalidDType, err
+	}
+	dataType := genericType.Value().Kind().DType()
+	if dataType == dtypes.InvalidDType {
+		return dtypes.InvalidDType, errors.Errorf("invalid dtype element %s", genericType.Value().Kind())
+	}
+	return dataType, nil
 }
 
 // ToNumericalElement converts an element into a numerical element.
