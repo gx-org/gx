@@ -55,13 +55,12 @@ func Int64FromElement(el ir.Element) (int64, error) {
 // AxesFromElement returns a shape from a state element.
 // An error is returned if a concrete shape cannot be returned.
 func AxesFromElement(el ir.Element) ([]int, error) {
-	slice, isSlice := el.(*Slice)
-	if !isSlice {
-		return nil, errors.Errorf("cannot convert %T to %s", el, reflect.TypeFor[*Slice]().String())
+	slice, err := coreiface.CastIfDef[*Slice](el)
+	if err != nil {
+		return nil, err
 	}
 	dimensions := make([]int, slice.Len())
 	for i, dimElement := range slice.Elements() {
-		var err error
 		dimScalarI, err := IntFromElement(dimElement)
 		if err != nil {
 			return nil, err
