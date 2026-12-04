@@ -77,8 +77,20 @@ func concreteTypeParam(fr ir.Evaluator, tp *ir.GenericTypeParam) (ir.Type, error
 	return typeEl.Value(), nil
 }
 
+func isVarArgsIndex(expr ir.Expr) bool {
+	switch exprT := expr.(type) {
+	case *ir.VarArgsIndex:
+		return true
+	case *ir.UnpackExpr:
+		return isVarArgsIndex(exprT.X)
+	case *ir.ParenExpr:
+		return isVarArgsIndex(exprT.X)
+	}
+	return false
+}
+
 func evalAxisExpr(fr ir.Evaluator, axis ir.AxisLengths, x ir.Expr) ([]ir.AxisLengths, error) {
-	if isConcreteIntLiteral(x) {
+	if isConcreteIntLiteral(x) || isVarArgsIndex(x) {
 		return []ir.AxisLengths{axis}, nil
 	}
 	el, err := fr.EvalExpr(x)
