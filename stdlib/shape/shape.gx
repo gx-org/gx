@@ -82,3 +82,11 @@ func GatherAxis(input []int, indices []int) []int
 
 // Gather values from an array.
 func Gather[InputShape, SelectShape []int, DType dtype.Nums](x [InputShape...]DType, indices [SelectShape...]int) [GatherAxis(InputShape, SelectShape)...]DType
+
+// GatherSlicesShape computes the output shape of a GatherSlices operation.
+//
+// gx:compeval
+func GatherSlicesShape(input, indices []int, indexVectorAxis int, offsetOutputAxes, collapsedSliceAxes, startIndexMap, sliceSizes []int) []int
+
+// GatherSlices gathers slices from an array using full compute.Function.Gather semantics.
+func GatherSlices[IndexVectorAxis int, OffsetOutputAxes, CollapsedSliceAxes, StartIndexMap, SliceSizes []int, IndicesAreSorted bool, InputShape, IndicesShape []int, T dtype.Nums, I dtype.Ints](x [InputShape...]T, indices [IndicesShape...]I) [GatherSlicesShape(InputShape, IndicesShape, IndexVectorAxis, OffsetOutputAxes, CollapsedSliceAxes, StartIndexMap, SliceSizes)...]T

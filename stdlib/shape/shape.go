@@ -36,6 +36,8 @@ var Package = builtin.PackageBuilder{
 	Builders: []builtin.Builder{
 		builtin.ParseSource(),
 		builtin.ImplementBuiltin("Gather", evalGather),
+		builtin.ImplementBuiltin("GatherSlices", evalGatherSlices),
+		builtin.ImplementBuiltin("GatherSlicesShape", gatherSlicesShape),
 		builtin.ImplementBuiltin("Split", evalSplit),
 		builtin.ImplementBuiltin("Broadcast", evalBroadcast),
 		builtin.ImplementBuiltin("Transpose", evalTranspose),
