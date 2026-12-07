@@ -1,0 +1,17 @@
+package bitwise
+
+// Upstream: BinaryOps/Bitwise/ShiftLeft
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L431-L442
+func TestShiftLeft() [2]int32 {
+	return [2]int32{-1, 3} << [2]int32{1, 2}
+	// Want:
+	// [2]int32{-2, 12}
+}
+
+// Upstream: BinaryOps/Bitwise/ShiftRightArithmetic
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L444-L455
+func TestShiftRightArithmetic() [2]int32 {
+	return [2]int32{-8, 8} >> [2]int32{1, 1}
+	// Want:
+	// [2]int32{-4, 4}
+}
