@@ -60,3 +60,24 @@ func (m *lor) Simplify(srcf ir.SourceFile) (cmp.Comparable, error) {
 	xs := unpackOp(m.op, x, y)
 	return evalBools(m.op, logicalOr, xs), nil
 }
+
+type lxor struct {
+	*binaryExpr
+}
+
+func logicalXor(x, y bool) bool {
+	return x != y
+}
+
+func (m *lxor) Simplify(srcf ir.SourceFile) (cmp.Comparable, error) {
+	x, err := m.x.Simplify(srcf)
+	if err != nil {
+		return nil, err
+	}
+	y, err := m.y.Simplify(srcf)
+	if err != nil {
+		return nil, err
+	}
+	xs := unpackOp(m.op, x, y)
+	return evalBools(m.op, logicalXor, xs), nil
+}
