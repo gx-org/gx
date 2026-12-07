@@ -90,3 +90,12 @@ func GatherSlicesShape(input, indices []int, indexVectorAxis int, offsetOutputAx
 
 // GatherSlices gathers slices from an array using full compute.Function.Gather semantics.
 func GatherSlices[IndexVectorAxis int, OffsetOutputAxes, CollapsedSliceAxes, StartIndexMap, SliceSizes []int, IndicesAreSorted bool, InputShape, IndicesShape []int, T dtype.Nums, I dtype.Ints](x [InputShape...]T, indices [IndicesShape...]I) [GatherSlicesShape(InputShape, IndicesShape, IndexVectorAxis, OffsetOutputAxes, CollapsedSliceAxes, StartIndexMap, SliceSizes)...]T
+
+// SliceShape computes the output shape of a Slice operation.
+//
+// gx:compeval
+func SliceShape(shape, starts, limits, strides []int) []int
+
+// Slice extracts a subarray from x with inclusive starts, exclusive limits, and positive strides.
+// An empty Strides slice defaults to stride 1 on every axis.
+func Slice[Starts, Limits, Strides []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [SliceShape(Shape, Starts, Limits, Strides)...]DType

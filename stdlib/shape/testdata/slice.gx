@@ -1,0 +1,103 @@
+package slice
+
+import "shape"
+
+func TestSlice1D() [3]float32 {
+	x := [5]float32{10, 20, 30, 40, 50}
+	return shape.Slice[[]int{1}, []int{4}, []int{1}](x)
+	// Want:
+	// [3]float32{20, 30, 40}
+}
+
+func TestSlice1DDefaultStrides() [2]int32 {
+	x := [5]int32{0, 1, 2, 3, 4}
+	return shape.Slice[[]int{2}, []int{4}, []int{}](x)
+	// Want:
+	// [2]int32{2, 3}
+}
+
+func TestSlice1DStride() [2]int64 {
+	x := [5]int64{0, 1, 2, 3, 4}
+	return shape.Slice[[]int{1}, []int{4}, []int{2}](x)
+	// Want:
+	// [2]int64{1, 3}
+}
+
+func TestSlice2D() [2][2]float32 {
+	x := [3][4]float32{
+		{1, 2, 3, 4},
+		{5, 6, 7, 8},
+		{9, 10, 11, 12},
+	}
+	return shape.Slice[[]int{0, 1}, []int{3, 4}, []int{2, 2}](x)
+	// Want:
+	// [2][2]float32{
+	// 	{2, 4},
+	// 	{10, 12},
+	// }
+}
+
+func TestSliceScalar() float32 {
+	x := float32([1]float32{42})
+	return shape.Slice[[]int{}, []int{}, []int{}](x)
+	// Want:
+	// float32(42)
+}
+
+func sliceCols[N int](x [N][4]float32, y [N][2]float32) [N][2]float32 {
+	return shape.Slice[[]int{0, 1}, []int{N, 3}, []int{1, 1}](x) + y
+}
+
+func TestSliceSymbolicAxis() [2][2]float32 {
+	x := [2][4]float32{
+		{1, 2, 3, 4},
+		{5, 6, 7, 8},
+	}
+	y := [2][2]float32{
+		{10, 20},
+		{30, 40},
+	}
+	return sliceCols(x, y)
+	// Want:
+	// [2][2]float32{
+	// 	{12, 23},
+	// 	{36, 47},
+	// }
+}
+
+func sliceHead[N int](x [N]float32) [2]float32 {
+	return shape.Slice[[]int{0}, []int{2}, []int{1}](x)
+}
+
+func TestSliceSymbolicDimConcreteLimit() [2]float32 {
+	return sliceHead([4]float32{10, 20, 30, 40})
+	// Want:
+	// [2]float32{10, 20}
+}
+
+func sliceTail[N int](x [N]float32) [N - 1]float32 {
+	return shape.Slice[[]int{1}, []int{N}, []int{1}](x)
+}
+
+func TestSliceSymbolicNonZeroStart() [3]float32 {
+	return sliceTail([4]float32{10, 20, 30, 40})
+	// Want:
+	// [3]float32{20, 30, 40}
+}
+
+func sliceEven[N int](x [N]float32) [N / 2]float32 {
+	return shape.Slice[[]int{0}, []int{N}, []int{2}](x)
+}
+
+func TestSliceSymbolicNonUnitStride() [2]float32 {
+	return sliceEven([4]float32{10, 20, 30, 40})
+	// Want:
+	// [2]float32{10, 30}
+}
+
+//gx:compeval
+func TestSliceShape() []int {
+	return shape.SliceShape([]int{5, 6}, []int{1, 0}, []int{5, 6}, []int{2, 3})
+	// Want:
+	// []int{2, 2}
+}

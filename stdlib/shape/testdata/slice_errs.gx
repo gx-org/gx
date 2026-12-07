@@ -1,0 +1,43 @@
+package slice_errs
+
+import "shape"
+
+func testStartsLenMismatch() [2]float32 {
+	return shape.Slice[[]int{0, 0}, []int{2}, []int{1}]([4]float32{}) // ERROR shape.Slice: len(starts)=2 does not match operand rank 1
+}
+
+func testLimitsLenMismatch() [2]float32 {
+	return shape.Slice[[]int{0}, []int{2, 2}, []int{1}]([4]float32{}) // ERROR shape.Slice: len(limits)=2 does not match operand rank 1
+}
+
+func testStridesLenMismatch() [2]float32 {
+	return shape.Slice[[]int{0}, []int{2}, []int{1, 1}]([4]float32{}) // ERROR shape.Slice: len(strides)=2 does not match operand rank 1
+}
+
+func testZeroStride() [2]float32 {
+	return shape.Slice[[]int{0}, []int{2}, []int{0}]([4]float32{}) // ERROR shape.Slice: stride[0]=0 must be positive
+}
+
+func testNegativeStride() [2]float32 {
+	return shape.Slice[[]int{0}, []int{2}, []int{-1}]([4]float32{}) // ERROR shape.Slice: stride[0]=-1 must be positive
+}
+
+func testNegativeStart() [2]float32 {
+	return shape.Slice[[]int{-1}, []int{2}, []int{1}]([4]float32{}) // ERROR shape.Slice: start[0]=-1 must be non-negative
+}
+
+func testStartOutOfBounds() [2]float32 {
+	return shape.Slice[[]int{5}, []int{5}, []int{1}]([4]float32{}) // ERROR shape.Slice: start[0]=5 out of bounds for axis 0 with size 4
+}
+
+func testLimitLessThanStart() [2]float32 {
+	return shape.Slice[[]int{3}, []int{1}, []int{1}]([4]float32{}) // ERROR shape.Slice: limit[0]=1 must be >= start[0]=3
+}
+
+func testLimitOutOfBounds() [2]float32 {
+	return shape.Slice[[]int{0}, []int{5}, []int{1}]([4]float32{}) // ERROR shape.Slice: limit[0]=5 out of bounds for axis 0 (start=0, size=4)
+}
+
+func testSymbolicReturnMismatch[N int](x [N][4]float32) [N][3]float32 {
+	return shape.Slice[[]int{0, 1}, []int{N, 3}, []int{1, 1}](x) // ERROR cannot use [N][2]float32 as [N][3]float32 value in return statement
+}
