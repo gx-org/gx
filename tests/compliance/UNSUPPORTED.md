@@ -11,6 +11,9 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 - `UnaryOps/IsFinite` (`float16` case)
 - `DynamicOps/IsNaNAllFloatDTypes/Float16`
+- `DotGeneral/float16/DotProduct` (`dotgeneral.go:196-210`)
+- `DotGeneral/float16/small-matmul/{LayoutNonTransposed,LayoutTransposed}`
+  (`dotgeneral.go:309-341`)
 - *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes, and `SpecialOps/CumMax/1D_Float16` and `SpecialOps/CumSum/1D_Float16` under XLA PJRT CPU.)*
 
 ### `int8`, `uint8`, `int16`, and `uint16`
@@ -30,6 +33,8 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - *(See also quantized `FusedOps/*` under deferred fused ops.)*
 
 ### `complex64` and `complex128`
+
+- `DotGeneral/complex64/small-matmul` (`dotgeneral.go:623-642`)
 
 ### Zero-sized axes
 

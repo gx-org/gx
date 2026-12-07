@@ -1,0 +1,52 @@
+package large
+
+import (
+	"math"
+	"num"
+	"shape"
+)
+
+// Upstream: DotGeneral/float64/VeryLarge
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L132-L160
+func TestFloat64VeryLarge() float64 {
+	lhs := (num.IotaFull[[]int{16, 13, 384}, float64]() + 1) * 1e-5
+	rhs := shape.Broadcast[[]int{384, 1536}]([1][1]float64{{1}})
+	result := num.Einsum[[]int{2}, []int{}, []int{0}, []int{}](lhs, rhs)
+	return result[0][0][0]
+	// Want:
+	// float64(0.7392)
+}
+
+// Upstream: DotGeneral/TransposedLarge
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L501-L601
+func TestTransposedLarge() bool {
+	lhsValues := num.IotaFull[[]int{4, 32, 8, 2, 1}, float32]() * 0.0001
+	lhs := shape.Broadcast[[]int{4, 32, 8, 2, 256}](lhsValues)
+	rhs := num.IotaFull[[]int{4, 32, 8, 256}, float32]() * 0.0001
+	got := num.Einsum[[]int{4}, []int{0, 2}, []int{3}, []int{0, 2}](lhs, rhs)
+
+	// Reference computed in float64 without DotGeneral: lhs is constant along depth,
+	// so sum_d(lhs[b,q,h,g,d] * rhs[b,k,h,d]) = lhs[b,q,h,g,0] * sum_d(rhs[b,k,h,d]).
+	batch := num.Iota[[]int{4, 8, 32, 2, 1}, float32](0)
+	head := num.Iota[[]int{4, 8, 32, 2, 1}, float32](1)
+	query := num.Iota[[]int{4, 8, 32, 2, 1}, float32](2)
+	group := num.Iota[[]int{4, 8, 32, 2, 1}, float32](3)
+	lhsReference := shape.Broadcast[[]int{4, 8, 32, 2, 32}](([4][8][32][2][1]float64)((((batch*32+query)*8+head)*2 + group) * 0.0001))
+
+	rhsBatch := num.Iota[[]int{4, 8, 32, 256}, float32](0)
+	rhsHead := num.Iota[[]int{4, 8, 32, 256}, float32](1)
+	rhsKey := num.Iota[[]int{4, 8, 32, 256}, float32](2)
+	rhsDepth := num.Iota[[]int{4, 8, 32, 256}, float32](3)
+	rhsReference := (((rhsBatch*32+rhsKey)*8+rhsHead)*256 + rhsDepth) * 0.0001
+	rhsSum := num.Sum[[]int{3}](([4][8][32][256]float64)(rhsReference))
+	rhsBroadcast := shape.Broadcast[[]int{4, 8, 32, 2, 32}](([4][8][1][1][32]float64)(rhsSum))
+
+	want := ([4][8][32][2][32]float32)(lhsReference * rhsBroadcast)
+
+	difference := math.Abs(want - got)
+	absWant := math.Abs(want)
+	withinTolerance := (difference <= 0.5) || (difference < 0.03*absWant)
+	return num.ReduceLogicalAnd[[]int{0, 1, 2, 3, 4}](withinTolerance)
+	// Want:
+	// bool(true)
+}

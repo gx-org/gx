@@ -1,0 +1,36 @@
+package dtypes
+
+import (
+	"dtype"
+	"num"
+)
+
+func iotaDot[Input dtype.Nums]() Input {
+	lhs := num.Iota[[]int{16}, Input](0)
+	rhs := num.Iota[[]int{16}, Input](0)
+	return num.Einsum[[]int{0}, []int{}, []int{0}, []int{}](lhs, rhs)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_InvalidDType_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32InvalidDTypeInvalidDType() float32 {
+	return iotaDot[float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_InvalidDType_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64InvalidDTypeInvalidDType() float64 {
+	return iotaDot[float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_InvalidDType_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16InvalidDTypeInvalidDType() bfloat16 {
+	return iotaDot[bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
