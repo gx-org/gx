@@ -1,0 +1,13 @@
+package shift_logical
+
+// Upstream: BinaryOps/Bitwise/ShiftRightLogical
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L457-L468
+// GX lowers >> to ShiftRightLogical on unsigned integers (matching Go), so
+// cast the int32 inputs to uint32 for >> and back to int32.
+func TestShiftRightLogical() [2]int32 {
+	x := ([2]uint32)([2]int32{-8, 8})
+	n := ([2]uint32)([2]int32{1, 1})
+	return ([2]int32)(x >> n)
+	// Want:
+	// [2]int32{2147483644, 4}
+}
