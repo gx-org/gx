@@ -147,6 +147,7 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
   `SpecialOps/RNGBitsGenerator/Default/{Uint32,Uint64}` (`rng.go:255-267`; GX
   compliance tests run a single function invocation rather than comparing
   separate backend executions)
+- `Functions/Capabilities` (`function.go:16-21`; GX code cannot query backend capabilities)
 
 ### Compiler and scheduling barriers
 
