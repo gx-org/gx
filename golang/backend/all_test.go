@@ -20,6 +20,7 @@ import (
 	"github.com/gx-org/gx/build/builder/testbuild"
 	"github.com/gx-org/gx/golang/backend"
 	"github.com/gx-org/gx/internal/testing/testrtm"
+	"github.com/gx-org/gx/tests/compliance/goapi"
 	"github.com/gx-org/gx/tests"
 )
 
@@ -35,4 +36,9 @@ func TestGoBackend(t *testing.T) {
 			tests.All...,
 		),
 	)
+	dev, err := rtm.Device(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goapi.Run(t, dev)
 }

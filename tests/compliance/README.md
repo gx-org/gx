@@ -16,8 +16,8 @@ compliance tests.
   `dotgeneral`, `convgeneral`, `functions`, `barriers`, and `dynamic`.
   `compliance.go` embeds them with `//go:embed */*.gx`.
 - GX packages used by Go API tests and benchmarks live two levels down, in
-  `tests/compliance/goapi/<pkg>/`, so that the `//go:embed */*.gx` pattern does
-  not pick them up.
+  `tests/compliance/testpkgs/<pkg>/`, so that the `//go:embed */*.gx` pattern
+  does not pick them up.
 
 ## Porting Rules
 

@@ -36,7 +36,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 ### Sub-byte `int4`, `uint4`, `int2`, and `uint2`
 
-- *(See also quantized `FusedOps/*` under deferred fused ops.)*
+- *(See also `Exec/ConstantFromBuffer/Int4` under GX Go API features and quantized `FusedOps/*` under deferred fused ops.)*
 
 ### `complex64` and `complex128`
 
@@ -79,6 +79,10 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` (also needs implicit size-1 broadcasting)
 
 ### GX Go API features: buffer donation and `ConstantFromBuffer`
+
+- `Exec/BufferReuse`: GX compiled functions always execute without input donation.
+- `Exec/ConstantFromBuffer/{share,donate}`: GX never uses `Function.ConstantFromBuffer`.
+- `Exec/ConstantFromBuffer/Int4`: GX never uses `Function.ConstantFromBuffer` (also needs `int4`).
 
 ## Ops missing on one GX backend
 
@@ -128,6 +132,8 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 
 ### Backend validation and error paths that GX rejects before reaching the backend
 
+- `Exec/WrongNumberOfParameters`: GX validates argument count before calling `compute.Executable.Execute`.
+- `Exec/IncompatibleParameters`: GX validates argument shapes and dtypes before calling `compute.Executable.Execute`.
 - `SpecialOps/RNGBitsGenerator/Default/InvalidOutputDType` (`rng.go:326-337`;
   GX `rand` sources only expose `Uint32` and `Uint64`, so backend validation
   of float output dtypes is not reachable from GX)
