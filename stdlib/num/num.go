@@ -17,6 +17,7 @@ package num
 
 import (
 	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/interp/elements"
@@ -31,6 +32,9 @@ var Package = builtin.PackageBuilder{
 	Builders: []builtin.Builder{
 		builtin.ParseSource("num.gx"),
 		builtin.ImplementBuiltin("ArgMax", evalArgMax),
+		builtin.ImplementBuiltin("ArgMaxOut", evalArgMaxOut),
+		builtin.ImplementBuiltin("ArgMin", evalArgMin),
+		builtin.ImplementBuiltin("ArgMinOut", evalArgMinOut),
 		builtin.ImplementBuiltin("Iota", evalIota),
 		builtin.ImplementBuiltin("IotaFull", evalIotaFull),
 		builtin.ImplementBuiltin("ReduceMax", evalReduceMax),
@@ -82,7 +86,7 @@ func evalDotGeneral(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, gen
 	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
 }
 
-func evalArgMax(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalArgMinMax(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element, outputDType dtypes.DType, isMin bool) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	argNode, err := materialise.Element(mat, args[0])
 	if err != nil {
@@ -93,11 +97,35 @@ func evalArgMax(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 		return nil, err
 	}
 	gr := env.Engine().Graph()
-	op, err := gr.ArgMinMax(argNode, int(axisIndex), irkind.Int.DType(), false)
+	op, err := gr.ArgMinMax(argNode, int(axisIndex), outputDType, isMin)
 	if err != nil {
 		return nil, err
 	}
 	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+}
+
+func evalArgMax(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalArgMinMax(env, call, genArgs, args, irkind.Int.DType(), false)
+}
+
+func evalArgMin(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalArgMinMax(env, call, genArgs, args, irkind.Int.DType(), true)
+}
+
+func evalArgMaxOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	outputDType, err := elements.DTypeFromElement(genArgs[1])
+	if err != nil {
+		return nil, err
+	}
+	return evalArgMinMax(env, call, genArgs, args, outputDType, false)
+}
+
+func evalArgMinOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	outputDType, err := elements.DTypeFromElement(genArgs[1])
+	if err != nil {
+		return nil, err
+	}
+	return evalArgMinMax(env, call, genArgs, args, outputDType, true)
 }
 
 func evalReduce(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element, reduce func(x compute.Value, axes ...int) (compute.Value, error)) ([]ir.Element, error) {

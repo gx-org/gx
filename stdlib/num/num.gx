@@ -82,6 +82,15 @@ func MatMul[LI, LJ, LK int, T dtype.Nums](x [LI][LJ]T, y [LJ][LK]T) [LI][LK]T
 // ArgMax applies a max reduce operator over an axis.
 func ArgMax[Axis int, Shape []int, T dtype.Nums](x [Shape...]T) [shape.ReduceAxes(Shape, Axis)...]int
 
+// ArgMaxOut applies a max reduce operator over an axis, returning indices with dtype Output.
+func ArgMaxOut[Axis int, Output dtype.Ints, Shape []int, T dtype.Nums](x [Shape...]T) [shape.ReduceAxes(Shape, Axis)...]Output
+
+// ArgMin applies a min reduce operator over an axis.
+func ArgMin[Axis int, Shape []int, T dtype.Nums](x [Shape...]T) [shape.ReduceAxes(Shape, Axis)...]int
+
+// ArgMinOut applies a min reduce operator over an axis, returning indices with dtype Output.
+func ArgMinOut[Axis int, Output dtype.Ints, Shape []int, T dtype.Nums](x [Shape...]T) [shape.ReduceAxes(Shape, Axis)...]Output
+
 func vjpReduceMax[Axis []int, Shape []int, nums dtype.Nums](x [Shape...]nums) (
 	[shape.ReduceAxes(Shape, Axis...)...]nums,
 	func([shape.ReduceAxes(Shape, Axis...)...]nums) [Shape...]nums,

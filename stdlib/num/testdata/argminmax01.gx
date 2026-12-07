@@ -1,0 +1,67 @@
+package argminmax01
+
+import (
+	"dtype"
+	"num"
+)
+
+func TestArgMin() (int, [3]int, [2]int, int) {
+	m := [2][3]int32{{4, 1, 2}, {3, 5, 1}}
+	return num.ArgMin[0]([5]float32{3, 1, 4, 1, 5}),
+		num.ArgMin[0](m),
+		num.ArgMin[1](m),
+		num.ArgMin[0]([3]bfloat16{5, -2, 3})
+	// Want:
+	// 0: int(1)
+	// 1: [3]int{1, 0, 1}
+	// 2: [2]int{1, 2}
+	// 3: int(1)
+}
+
+func TestArgMinOut() (int32, [2]int64, uint32, uint64, int) {
+	m := [2][3]int32{{4, 1, 2}, {3, 5, 1}}
+	x := [5]float32{3, 1, 4, 1, 5}
+	return num.ArgMinOut[0, int32](x),
+		num.ArgMinOut[1, int64](m),
+		num.ArgMinOut[0, uint32](x),
+		num.ArgMinOut[0, uint64](x),
+		num.ArgMinOut[0, int](x)
+	// Want:
+	// 0: int32(1)
+	// 1: [2]int64{1, 2}
+	// 2: uint32(1)
+	// 3: uint64(1)
+	// 4: int(1)
+}
+
+func TestArgMaxOut() ([3]int32, int64, uint32, uint64, int) {
+	m := [3][3]int32{{1, 2, 3}, {4, 1, 2}, {7, 8, 5}}
+	x := [5]float32{-1, 2, -4, 8, -16}
+	return num.ArgMaxOut[1, int32](m),
+		num.ArgMaxOut[0, int64](x),
+		num.ArgMaxOut[0, uint32](x),
+		num.ArgMaxOut[0, uint64](x),
+		num.ArgMaxOut[0, int](x)
+	// Want:
+	// 0: [3]int32{2, 0, 1}
+	// 1: int64(3)
+	// 2: uint32(3)
+	// 3: uint64(3)
+	// 4: int(3)
+}
+
+func argMinOutHelper[Output dtype.Ints, T dtype.Nums, N int](x [N]T) Output {
+	return num.ArgMinOut[0, Output](x)
+}
+
+func argMaxOutHelper[Output dtype.Ints, T dtype.Nums, N int](x [N]T) Output {
+	return num.ArgMaxOut[0, Output](x)
+}
+
+func TestArgMinMaxOutGenericHelper() (int32, uint64) {
+	x := [4]float32{5, 2, 9, 2}
+	return argMinOutHelper[int32](x), argMaxOutHelper[uint64](x)
+	// Want:
+	// 0: int32(1)
+	// 1: uint64(2)
+}
