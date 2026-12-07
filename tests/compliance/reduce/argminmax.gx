@@ -1,0 +1,24 @@
+package argminmax
+
+import "num"
+
+// Upstream: SpecialOps/ArgMinMax
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2222-L2239
+func TestArgMin1D() int32 {
+	return num.ArgMinOut[0, int32]([5]float32{3, 1, 4, 1, 5})
+	// Want:
+	// int32(1)
+}
+
+// Upstream: SpecialOps/ArgMinMax
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2222-L2239
+func TestArgMax2DAxis1() [3]int32 {
+	x := [3][3]int32{
+		{1, 2, 3},
+		{4, 1, 2},
+		{7, 8, 5},
+	}
+	return num.ArgMaxOut[1, int32](x)
+	// Want:
+	// [3]int32{2, 0, 1}
+}
