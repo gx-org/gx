@@ -1,0 +1,47 @@
+package xor_err01
+
+import "dtype"
+
+func xorFloat32(x float32) float32 {
+	return ^x // ERROR operator ^ not defined on float32 (expect an integer type)
+}
+
+func xorFloat64(x float64) float64 {
+	return ^x // ERROR operator ^ not defined on float64 (expect an integer type)
+}
+
+func xorBfloat16(x bfloat16) bfloat16 {
+	return ^x // ERROR operator ^ not defined on bfloat16 (expect an integer type)
+}
+
+func xorArrayFloat32(x [2]float32) [2]float32 {
+	return ^x // ERROR operator ^ not defined on float32 (expect an integer type)
+}
+
+func xorArrayFloat64(x [2]float64) [2]float64 {
+	return ^x // ERROR operator ^ not defined on float64 (expect an integer type)
+}
+
+func xorBool(x bool) bool {
+	return ^x // ERROR operator ^ not defined on bool (expect an integer type)
+}
+
+func xorArrayBool(x [2]bool) [2]bool {
+	return ^x // ERROR operator ^ not defined on bool (expect an integer type)
+}
+
+func xorFloatLit() float32 {
+	return ^1.5 // ERROR operator ^ not defined on float number (expect an integer type)
+}
+
+func xorGenericFloats[T dtype.Floats](x T) T {
+	return ^x // ERROR operator ^ not defined on T (expect an integer type)
+}
+
+func xorGenericNums[T dtype.Nums](x T) T {
+	return ^x // ERROR operator ^ not defined on T (expect an integer type)
+}
+
+func xorGenericArrayFloats[T dtype.Floats](x [2]T) [2]T {
+	return ^x // ERROR operator ^ not defined on T (expect an integer type)
+}

@@ -60,7 +60,11 @@ func evalNumberUnaryExpr(fitp *Interpreter, expr *ir.UnaryExpr) (engine.ScalarNu
 	if err != nil {
 		return nil, err
 	}
-	return x.UnaryOp(fitp.env, expr)
+	cType, err := concretizeType(fitp, expr, expr.Type())
+	if err != nil {
+		return nil, err
+	}
+	return x.UnaryOp(fitp.env, expr, cType)
 }
 
 func evalNumberBinaryExpr(fitp *Interpreter, expr *ir.BinaryExpr) (engine.ScalarNumber, error) {

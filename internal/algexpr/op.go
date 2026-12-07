@@ -66,12 +66,7 @@ func (c *opCmp) toOneLessIR() ir.Expr {
 
 func (c *opCmp) toUnaryIR() ir.Expr {
 	switch c.op {
-	case token.SUB:
-		return &ir.UnaryExpr{
-			Src: &ast.UnaryExpr{Op: c.op},
-			X:   c.xs[0].BuildIR(),
-		}
-	case token.NEQ:
+	case token.SUB, token.NEQ, token.XOR:
 		return &ir.UnaryExpr{
 			Src: &ast.UnaryExpr{Op: c.op},
 			X:   c.xs[0].BuildIR(),

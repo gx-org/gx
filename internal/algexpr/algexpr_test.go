@@ -173,5 +173,16 @@ func TestToExpr(t *testing.T) {
 			X:    "A==B",
 			Want: "false",
 		},
+		testalgexpr.Simplify{
+			Vars: map[string]ir.Type{
+				"A": ir.IntType(),
+			},
+			X:    "^A",
+			Want: "^A",
+		},
+		testalgexpr.Simplify{
+			X:    "^7",
+			Want: "-8",
+		},
 	)
 }

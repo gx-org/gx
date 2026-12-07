@@ -31,7 +31,7 @@ type ScalarNumber interface {
 	Float() *big.Float
 
 	// UnaryOp applies a unary operator on x.
-	UnaryOp(env ir.SourceFile, expr *ir.UnaryExpr) (ScalarNumber, error)
+	UnaryOp(env ir.SourceFile, expr *ir.UnaryExpr, typ ir.Type) (ScalarNumber, error)
 
 	// BinaryOp applies a binary operator to x and y.
 	BinaryOp(env ir.SourceFile, expr *ir.BinaryExpr, y ScalarNumber, typ ir.Type) (ScalarNumber, error)
