@@ -22,6 +22,8 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `SpecialOps/Concatenate` (`int8` rank-2 axis-0 case)
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint8[6]` (`uint8`)
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint16[6]` (`uint16`)
+- `SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint8[6]` (`uint8`)
+- `SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint16[6]` (`uint16`)
 
 ### Sub-byte `int4`, `uint4`, `int2`, and `uint2`
 
@@ -33,6 +35,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 - `DynamicOps/BroadcastZeroDimensions/StaticZero`
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Empty`
+- `SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Empty`
 
 ### Dynamic and data-dependent shapes
 
@@ -75,6 +78,15 @@ Ops missing on XLA PJRT CPU include `CumSum`, `CumMax`, and the `SplitMix64`,
 
 - `SpecialOps/CumMax/*` (`1D_Int32`, `2D_Float32`, `3D_Int64`, `1D_Float16`, `1D_BFloat16`; `1D_Float16` also needs `float16`)
 - `SpecialOps/CumSum/*` (`1D_Int32`, `2D_Float32`, `3D_Int64`, `1D_Float16`, `1D_BFloat16`; `1D_Float16` also needs `float16`)
+- `SpecialOps/RNGBitsGenerator/Algorithm/split_mix64` and its goldens
+  `SpecialOps/RNGBitsGenerator/Algorithm/split_mix64/SplitMix64/{Uint64[3],Uint32[3]}`
+  (`rng.go:176-191,341-405`)
+- `SpecialOps/RNGBitsGenerator/Algorithm/pcg` and its golden
+  `SpecialOps/RNGBitsGenerator/Algorithm/pcg/PCG/Uint64[3]`
+  (`rng.go:193-201,341-405`)
+- `SpecialOps/RNGBitsGenerator/Algorithm/cha_cha8` and its goldens
+  `SpecialOps/RNGBitsGenerator/Algorithm/cha_cha8/ChaCha8/{Uint32[4],Uint64[2]}`
+  (`rng.go:203-219,341-405`)
 
 ### Go backend of vendored `gomlx/compute` v0.1.33
 
@@ -88,9 +100,17 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 
 ### Backend validation and error paths that GX rejects before reaching the backend
 
+- `SpecialOps/RNGBitsGenerator/Default/InvalidOutputDType` (`rng.go:326-337`;
+  GX `rand` sources only expose `Uint32` and `Uint64`, so backend validation
+  of float output dtypes is not reachable from GX)
+
 ### Backend API internals
 
 - `DynamicOps/ConstantSliceMutation`
+- Cross-execution determinism check of
+  `SpecialOps/RNGBitsGenerator/Default/{Uint32,Uint64}` (`rng.go:255-267`; GX
+  compliance tests run a single function invocation rather than comparing
+  separate backend executions)
 
 ### Compiler and scheduling barriers
 
