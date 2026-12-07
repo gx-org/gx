@@ -180,6 +180,13 @@ struct cgx_value_field_get_result {
 	cgx_error error;
 };
 
+// cgx_value_slice_elements_result is the return value for cgx_value_slice_elements().
+struct cgx_value_slice_elements_result {
+	cgx_value* elements;
+	uint32_t num_elements;
+	cgx_error error;
+};
+
 // cgx_shape_axes_result is the return value for cgx_shape_axes().
 struct cgx_shape_axes_result {
 	const int64_t* axis_lengths;
@@ -1000,6 +1007,43 @@ func cgx_value_field_get(crecv C.cgx_value, fieldNamePtr *C.cchar_t) (res C.stru
 	}
 	res.value = wrap(fieldVal)
 	return
+}
+
+//export cgx_value_slice_elements
+func cgx_value_slice_elements(cgxValue C.cgx_value) C.struct_cgx_value_slice_elements_result {
+	val, cErr := unwrap[hostio.Value]("cgx_value_slice_elements", cgxValue)
+	if cErr != 0 {
+		return C.struct_cgx_value_slice_elements_result{error: cErr}
+	}
+	slice, err := elements.SliceFromElement(val)
+	if err != nil {
+		return C.struct_cgx_value_slice_elements_result{error: (C.cgx_error)(wrap[error](err))}
+	}
+	els := slice.Elements()
+	vals := make([]hostio.Value, len(els))
+	for i, el := range els {
+		elVal, ok := el.(hostio.Value)
+		if !ok {
+			return C.struct_cgx_value_slice_elements_result{
+				error: Errorf("cannot use slice element %d of type %T: not a GX value", i, el),
+			}
+		}
+		vals[i] = elVal
+	}
+	return C.struct_cgx_value_slice_elements_result{
+		elements:     (*C.cgx_value)(handle.PinSliceData(handle.WrapSlice(vals))),
+		num_elements: C.uint32_t(len(vals)),
+	}
+}
+
+//export cgx_free_value_slice_elements_result
+func cgx_free_value_slice_elements_result(res *C.struct_cgx_value_slice_elements_result) {
+	if res == nil {
+		return
+	}
+	handle.UnpinSliceData(unsafe.Pointer(res.elements))
+	res.elements = nil
+	res.num_elements = 0
 }
 
 //export cgx_value_get_type

@@ -25,10 +25,12 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
+	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/cgx/handle"
 	cgxtesting "github.com/gx-org/gx/golang/binder/cgx/testing"
 	"github.com/gx-org/gx/interp/elements"
@@ -260,6 +262,144 @@ func TestValueGetFetchError(t *testing.T) {
 	want := fmt.Sprintf("cgx_value_get_int64: value of handle %d (type int64): %s", failingHandle, wantTransferErr)
 	if !strings.Contains(got, want) {
 		t.Errorf("cgx_value_get_int64(%v) error = %q, want substring %q", failingHandle, got, want)
+	}
+}
+
+type nonValueElement struct{}
+
+func (nonValueElement) Type() ir.Type { return ir.IntType() }
+
+// TestValueSliceElements tests cgx_value_slice_elements for empty, plain, named, and invalid inputs.
+// The test is not in a _test.go file because Go does not support CGo in test files.
+func TestValueSliceElements(t *testing.T) {
+	defer cgxtesting.CheckHandleCount(t, handle.Count())
+	_, dev, finalize, err := Setup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finalize()
+
+	newInt64 := func(v int64) (C.cgx_value, hostio.Value) {
+		t.Helper()
+		res := C.cgx_value_new_int64(C.cgx_device(dev), C.int64_t(v))
+		if res.error != Null {
+			t.Fatal(GoError(Error(res.error)))
+		}
+		el, err := handle.Unwrap[hostio.Value](handle.Handle(res.value))
+		if err != nil {
+			C.cgx_release_reference(res.value)
+			t.Fatal(err)
+		}
+		return res.value, el
+	}
+	v0, el0 := newInt64(10)
+	defer C.cgx_release_reference(v0)
+	v1, el1 := newInt64(20)
+	defer C.cgx_release_reference(v1)
+
+	emptySlice, err := elements.NewSlice(ir.IntSliceType(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{el0, el1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	namedSlice := elements.NewNamedType(&ir.NamedType{Underlying: ir.TypeExpr(nil, ir.IntSliceType())}, rawSlice)
+	for _, tc := range []struct {
+		name string
+		val  hostio.Value
+		want []int64
+	}{
+		{name: "empty", val: emptySlice},
+		{name: "slice", val: rawSlice, want: []int64{10, 20}},
+		{name: "named_slice", val: namedSlice, want: []int64{10, 20}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := C.cgx_value(handle.Wrap[hostio.Value](tc.val))
+			defer C.cgx_release_reference(h)
+			res := C.cgx_value_slice_elements(h)
+			if res.error != Null {
+				defer C.cgx_release_reference(C.cgx_handle(res.error))
+				t.Fatalf("unexpected error: %v", GoError(Error(res.error)))
+			}
+			released := false
+			defer func() {
+				if !released {
+					C.cgx_release_references(res.elements, res.num_elements)
+					C.cgx_free_value_slice_elements_result(&res)
+				}
+			}()
+			if int(res.num_elements) != len(tc.want) {
+				t.Fatalf("num_elements = %d, want %d", res.num_elements, len(tc.want))
+			}
+			if len(tc.want) == 0 && res.elements != nil {
+				t.Fatalf("elements = %v, want nil", res.elements)
+			}
+			for i, elemHandle := range unsafe.Slice(res.elements, res.num_elements) {
+				got := C.cgx_value_get_int64(elemHandle)
+				if got.error != Null {
+					defer C.cgx_release_reference(C.cgx_handle(got.error))
+					t.Fatalf("element %d: %v", i, GoError(Error(got.error)))
+				}
+				if int64(got.value) != tc.want[i] {
+					t.Errorf("element %d = %d, want %d", i, got.value, tc.want[i])
+				}
+			}
+			released = true
+			C.cgx_release_references(res.elements, res.num_elements)
+			C.cgx_free_value_slice_elements_result(&res)
+			if res.elements != nil || res.num_elements != 0 {
+				t.Errorf("after first free: got (%v, %d), want (nil, 0)", res.elements, res.num_elements)
+			}
+			C.cgx_free_value_slice_elements_result(&res)
+			if res.elements != nil || res.num_elements != 0 {
+				t.Errorf("after second free: got (%v, %d), want (nil, 0)", res.elements, res.num_elements)
+			}
+		})
+	}
+
+	t.Run("free_nil", func(t *testing.T) {
+		C.cgx_free_value_slice_elements_result(nil)
+	})
+
+	badSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{el0, nonValueElement{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	badHandle := C.cgx_value(handle.Wrap[hostio.Value](badSlice))
+	defer C.cgx_release_reference(badHandle)
+
+	releasedHandle, _ := newInt64(99)
+	C.cgx_release_reference(releasedHandle)
+
+	for _, tc := range []struct {
+		name     string
+		h        C.cgx_value
+		wantErrs []string
+	}{
+		{name: "zero_handle", h: 0, wantErrs: []string{"cgx_value_slice_elements: invalid handle 0"}},
+		{name: "released_handle", h: releasedHandle, wantErrs: []string{fmt.Sprintf("cgx_value_slice_elements: invalid handle %d (released or never created)", releasedHandle)}},
+		{name: "device_handle", h: C.cgx_value(dev), wantErrs: []string{fmt.Sprintf("cgx_value_slice_elements: invalid handle %d:", dev), "cannot convert *core.DeviceSetup to hostio.Value"}},
+		{name: "non_slice", h: v0, wantErrs: []string{"cannot convert *hostio.DeviceArray to *elements.Slice"}},
+		{name: "non_value_element", h: badHandle, wantErrs: []string{"cannot use slice element 1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := C.cgx_value_slice_elements(tc.h)
+			if res.elements != nil || res.num_elements != 0 {
+				t.Errorf("got (%v, %d), want (nil, 0)", res.elements, res.num_elements)
+			}
+			if res.error == Null {
+				t.Fatal("error = 0, want non-zero handle")
+			}
+			defer C.cgx_release_reference(C.cgx_handle(res.error))
+			got := GoError(Error(res.error)).Error()
+			for _, wantErr := range tc.wantErrs {
+				if !strings.Contains(got, wantErr) {
+					t.Errorf("error = %q, want substring %q", got, wantErr)
+				}
+			}
+		})
 	}
 }
 

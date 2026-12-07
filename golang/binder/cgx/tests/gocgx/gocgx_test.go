@@ -37,6 +37,10 @@ func TestValueGetFetchError(t *testing.T) {
 	gocgx.TestValueGetFetchError(t)
 }
 
+func TestValueSliceElements(t *testing.T) {
+	gocgx.TestValueSliceElements(t)
+}
+
 func TestInvalidHandlePanic(t *testing.T) {
 	gocgx.TestInvalidHandlePanic(t)
 }
