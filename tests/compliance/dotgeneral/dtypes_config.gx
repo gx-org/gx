@@ -1,0 +1,256 @@
+package dtypes_config
+
+import (
+	"dtype"
+	"num"
+)
+
+func iotaDotAcc[Input, Accumulator dtype.Nums]() Input {
+	lhs := num.Iota[[]int{16}, Input](0)
+	rhs := num.Iota[[]int{16}, Input](0)
+	return num.EinsumAcc[[]int{0}, []int{}, []int{0}, []int{}, Accumulator](lhs, rhs)
+}
+
+func iotaDotOut[Input, Output dtype.Nums]() Output {
+	lhs := num.Iota[[]int{16}, Input](0)
+	rhs := num.Iota[[]int{16}, Input](0)
+	return num.EinsumOut[[]int{0}, []int{}, []int{0}, []int{}, Output](lhs, rhs)
+}
+
+func iotaDotAccOut[Input, Accumulator, Output dtype.Nums]() Output {
+	lhs := num.Iota[[]int{16}, Input](0)
+	rhs := num.Iota[[]int{16}, Input](0)
+	return num.EinsumAccOut[[]int{0}, []int{}, []int{0}, []int{}, Accumulator, Output](lhs, rhs)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_InvalidDType_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32InvalidDTypeFloat32() float32 {
+	return iotaDotOut[float32, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_InvalidDType_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32InvalidDTypeFloat64() float64 {
+	return iotaDotOut[float32, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_InvalidDType_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32InvalidDTypeBFloat16() bfloat16 {
+	return iotaDotOut[float32, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float32_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float32InvalidDType() float32 {
+	return iotaDotAcc[float32, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float32_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float32Float32() float32 {
+	return iotaDotAccOut[float32, float32, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float32_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float32Float64() float64 {
+	return iotaDotAccOut[float32, float32, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float32_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float32BFloat16() bfloat16 {
+	return iotaDotAccOut[float32, float32, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float64_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float64InvalidDType() float32 {
+	return iotaDotAcc[float32, float64]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float64_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float64Float32() float32 {
+	return iotaDotAccOut[float32, float64, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float64_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float64Float64() float64 {
+	return iotaDotAccOut[float32, float64, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float32_Float64_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat32Float64BFloat16() bfloat16 {
+	return iotaDotAccOut[float32, float64, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_InvalidDType_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64InvalidDTypeFloat32() float32 {
+	return iotaDotOut[float64, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_InvalidDType_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64InvalidDTypeFloat64() float64 {
+	return iotaDotOut[float64, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_InvalidDType_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64InvalidDTypeBFloat16() bfloat16 {
+	return iotaDotOut[float64, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_Float64_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64Float64InvalidDType() float64 {
+	return iotaDotAcc[float64, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_Float64_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64Float64Float32() float32 {
+	return iotaDotAccOut[float64, float64, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_Float64_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64Float64Float64() float64 {
+	return iotaDotAccOut[float64, float64, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/Float64_Float64_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestFloat64Float64BFloat16() bfloat16 {
+	return iotaDotAccOut[float64, float64, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_InvalidDType_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16InvalidDTypeFloat32() float32 {
+	return iotaDotOut[bfloat16, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_InvalidDType_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16InvalidDTypeFloat64() float64 {
+	return iotaDotOut[bfloat16, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_InvalidDType_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16InvalidDTypeBFloat16() bfloat16 {
+	return iotaDotOut[bfloat16, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_Float64_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16Float64InvalidDType() bfloat16 {
+	return iotaDotAcc[bfloat16, float64]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_Float64_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16Float64Float32() float32 {
+	return iotaDotAccOut[bfloat16, float64, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_Float64_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16Float64Float64() float64 {
+	return iotaDotAccOut[bfloat16, float64, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_Float64_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16Float64BFloat16() bfloat16 {
+	return iotaDotAccOut[bfloat16, float64, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_BFloat16_InvalidDType
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16BFloat16InvalidDType() bfloat16 {
+	return iotaDotAcc[bfloat16, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_BFloat16_Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16BFloat16Float32() float32 {
+	return iotaDotAccOut[bfloat16, bfloat16, float32]()
+	// Want:
+	// float32(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_BFloat16_Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16BFloat16Float64() float64 {
+	return iotaDotAccOut[bfloat16, bfloat16, float64]()
+	// Want:
+	// float64(1240)
+}
+
+// Upstream: DotGeneral/DTypes/BFloat16_BFloat16_BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L446-L499
+func TestBFloat16BFloat16BFloat16() bfloat16 {
+	return iotaDotAccOut[bfloat16, bfloat16, bfloat16]()
+	// Want:
+	// bfloat16(1240)
+}

@@ -11,9 +11,14 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 - `UnaryOps/IsFinite` (`float16` case)
 - `DynamicOps/IsNaNAllFloatDTypes/Float16`
+- `DotGeneral/float16/DotProduct-with-f32-acc` (`dotgeneral.go:179-194`)
 - `DotGeneral/float16/DotProduct` (`dotgeneral.go:196-210`)
 - `DotGeneral/float16/small-matmul/{LayoutNonTransposed,LayoutTransposed}`
   (`dotgeneral.go:309-341`)
+- `DotGeneral/ConfigDTypes/{AccumulatorDType,OutputDType}`
+  (`dotgeneral.go:379-421`)
+- `DotGeneral/DTypes/*` (52 combinations involving `Float16`,
+  `dotgeneral.go:446-499`: `Float16_*_*`, `*_Float16_*`, and `*_*_Float16`)
 - *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes, and `SpecialOps/CumMax/1D_Float16` and `SpecialOps/CumSum/1D_Float16` under XLA PJRT CPU.)*
 
 ### `int8`, `uint8`, `int16`, and `uint16`
@@ -100,6 +105,23 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 
 - `SpecialOps/DynamicSlice/*` (`1D_Clamped`, `2D_ScalarIndices`, `2D_VectorIndices`)
 - `SpecialOps/BatchNorm/{Inference,Training,Gradient}`
+- `DotGeneral/DTypes/Float32_BFloat16_{InvalidDType,Float32,Float64,BFloat16}`
+  (`dotgeneral.go:446-499`; Go backend has no `DotGeneral` implementation for
+  `BFloat16,BFloat16` after converting inputs to the `BFloat16` accumulator
+  dtype)
+- `DotGeneral/DTypes/Float64_BFloat16_{InvalidDType,Float32,Float64,BFloat16}`
+  (`dotgeneral.go:446-499`; same `BFloat16,BFloat16` limitation)
+
+### XLA PJRT TPU
+
+- `DotGeneral/bfloat16/DotProduct-with-f32-acc` (`dotgeneral.go:162-177`;
+  vendored `gomlx/go_xla` emits `ALG_DOT_F32_F32_F32` when
+  `inputDType != Float32` and `AccumulatorDType == Float32` on non-CUDA PJRT
+  plugins, which TPU rejects)
+- `DotGeneral/DTypes/BFloat16_Float32_{InvalidDType,Float32,Float64,BFloat16}`
+  (`dotgeneral.go:446-499`; same `ALG_DOT_F32_F32_F32` TPU compilation error)
+- `DotGeneral/DTypes/Float64_Float32_{InvalidDType,Float32,Float64,BFloat16}`
+  (`dotgeneral.go:446-499`; same `ALG_DOT_F32_F32_F32` TPU compilation error)
 
 ## Not applicable to GX
 
