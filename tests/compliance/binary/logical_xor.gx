@@ -1,0 +1,9 @@
+package logical_xor
+
+// Upstream: BinaryOps/Logical/Xor
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L373-L385
+func TestLogicalXor() [2]bool {
+	return [2]bool{true, false} ^ [2]bool{true, true}
+	// Want:
+	// [2]bool{false, true}
+}

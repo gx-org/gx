@@ -19,6 +19,7 @@ import (
 	"go/token"
 
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 )
 
@@ -36,6 +37,10 @@ func NewBinary(op token.Token, typ ir.Type, x, y cmp.Expr) (cmp.Expr, error) {
 		return &lor{binaryExpr: bin}, nil
 	case token.LAND:
 		return &land{binaryExpr: bin}, nil
+	case token.XOR:
+		if typ.Kind() == irkind.Bool {
+			return &lxor{binaryExpr: bin}, nil
+		}
 	case token.ADD:
 		return &add{binaryExpr: bin}, nil
 	case token.MUL:

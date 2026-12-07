@@ -121,3 +121,53 @@ func TestLogicalOr(t *testing.T) {
 		},
 	)
 }
+
+func TestLogicalXor(t *testing.T) {
+	testbuild.Run(t,
+		testalgexpr.Compare{
+			X: "true",
+			Ys: []string{
+				"true",
+				"true^false",
+				"false^true",
+			},
+		},
+		testalgexpr.Compare{
+			X: "false",
+			Ys: []string{
+				"false",
+				"true^true",
+				"false^false",
+			},
+		},
+		testalgexpr.Compare{
+			Vars: map[string]ir.Type{
+				"A": ir.BoolType(),
+				"B": ir.BoolType(),
+				"C": ir.BoolType(),
+				"D": ir.BoolType(),
+			},
+			X: "A^B^C^D",
+			Ys: []string{
+				"(A^B)^(C^D)",
+				"A^(B^C)^D",
+				"A^(B^C^D)",
+				"(A^(B^C^D))",
+			},
+		},
+		testalgexpr.Compare{
+			Vars: map[string]ir.Type{
+				"A": ir.BoolType(),
+			},
+			X:  "false^A",
+			Ys: []string{"false^A^false", "false^false^A", "true^A^true", "true^true^A"},
+		},
+		testalgexpr.Compare{
+			Vars: map[string]ir.Type{
+				"A": ir.BoolType(),
+			},
+			X:  "true^A",
+			Ys: []string{"false^A^true", "false^true^A", "true^A^false"},
+		},
+	)
+}

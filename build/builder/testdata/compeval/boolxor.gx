@@ -1,0 +1,57 @@
+package boolxor
+
+// No runtime test function
+
+//gx:compeval
+func xorEqTwo(a, b int) int {
+	if (a == 2) ^ (b == 2) {
+		return 2
+	}
+	return 1
+}
+
+func f[a, b int](x [a]float32, y [b]float32) [xorEqTwo(a, b)]float32
+
+func test11() [1]float32 {
+	return f([1]float32{}, [1]float32{})
+}
+
+func test12() [2]float32 {
+	return f([1]float32{}, [2]float32{})
+}
+
+func test21() [2]float32 {
+	return f([2]float32{}, [1]float32{})
+}
+
+func test22() [1]float32 {
+	return f([2]float32{}, [2]float32{})
+}
+
+//gx:compeval
+func TestFalseFalse() bool {
+	return false ^ false
+	// Want:
+	// false
+}
+
+//gx:compeval
+func TestFalseTrue() bool {
+	return false ^ true
+	// Want:
+	// true
+}
+
+//gx:compeval
+func TestTrueFalse() bool {
+	return true ^ false
+	// Want:
+	// true
+}
+
+//gx:compeval
+func TestTrueTrue() bool {
+	return true ^ true
+	// Want:
+	// false
+}

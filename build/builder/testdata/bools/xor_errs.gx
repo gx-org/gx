@@ -1,0 +1,43 @@
+package xor_errs
+
+func xorBoolInt() bool {
+	return true ^ int32(1) // ERROR mismatched types int32 and bool
+}
+
+func xorIntBool() bool {
+	return int32(1) ^ true // ERROR mismatched types bool and int32
+}
+
+func xorBoolNumber() bool {
+	return true ^ 1 // ERROR cannot use a number as bool
+}
+
+func xorNumberBool() bool {
+	return 1 ^ true // ERROR cannot use a number as bool
+}
+
+func xorArrayBoolScalarInt() [2]bool {
+	return [2]bool{true, false} ^ int32(1) // ERROR mismatched types int32 and bool
+}
+
+func xorScalarIntArrayBool() [2]bool {
+	return int32(1) ^ [2]bool{true, false} // ERROR mismatched types int32 and bool
+}
+
+func xorArrayBoolShapeMismatch() [2]bool {
+	return [2]bool{true, false} ^ [3]bool{true, false, true} // ERROR mismatched types [2]bool and [3]bool
+}
+
+func xorFloat() float32 {
+	return float32(1) ^ float32(2) // ERROR operator ^ not defined on float32
+}
+
+func xorArrayFloat() [2]float32 {
+	return [2]float32{1, 2} ^ [2]float32{3, 4} // ERROR operator ^ not defined on float32
+}
+
+func xorAssignScalarWithArray() bool {
+	x := true
+	x ^= [2]bool{true, false} // ERROR cannot use [2]bool as bool value in assignment
+	return x
+}

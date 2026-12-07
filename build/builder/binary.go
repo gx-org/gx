@@ -78,8 +78,10 @@ func (n *binaryExpr) determineOutputType(scope resolveScope, ops ir.Type) (resul
 	switch op {
 	case token.ADD, token.MUL, token.SUB, token.QUO:
 		ok = ir.SupportOperators(ops) && opsKind != irkind.Bool
-	case token.REM, token.SHL, token.SHR, token.AND, token.OR, token.XOR:
+	case token.REM, token.SHL, token.SHR, token.AND, token.OR:
 		ok = ir.SupportOperators(ops) && ir.IsInteger(ops)
+	case token.XOR:
+		ok = ir.SupportOperators(ops) && (ir.IsInteger(ops) || opsKind == irkind.Bool)
 	case token.EQL, token.GTR, token.LSS, token.NEQ, token.LEQ, token.GEQ:
 		if isArray {
 			result = ir.NewArrayType(&ast.ArrayType{}, ir.BoolType(), array.Rank())

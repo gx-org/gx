@@ -20,6 +20,7 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/fmterr"
@@ -141,7 +142,16 @@ func (n *BackendNode) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.Nu
 	case token.OR:
 		binaryNode, err = n.ao.Graph().BitwiseOr(xNode, yNode)
 	case token.XOR:
-		binaryNode, err = n.ao.Graph().BitwiseXor(xNode, yNode)
+		var xShape shapes.Shape
+		xShape, err = n.ao.Graph().Builder().OpShape(xNode)
+		if err != nil {
+			return nil, err
+		}
+		if xShape.DType == dtypes.Bool {
+			binaryNode, err = n.ao.Graph().LogicalXor(xNode, yNode)
+		} else {
+			binaryNode, err = n.ao.Graph().BitwiseXor(xNode, yNode)
+		}
 	case token.LAND:
 		binaryNode, err = n.ao.Graph().LogicalAnd(xNode, yNode)
 	case token.LOR:

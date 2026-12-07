@@ -1,0 +1,70 @@
+package xor
+
+func TestBoolXorScalarFalseFalse() bool {
+	return false ^ false
+	// Want:
+	// bool(false)
+}
+
+func TestBoolXorScalarFalseTrue() bool {
+	return false ^ true
+	// Want:
+	// bool(true)
+}
+
+func TestBoolXorScalarTrueFalse() bool {
+	return true ^ false
+	// Want:
+	// bool(true)
+}
+
+func TestBoolXorScalarTrueTrue() bool {
+	return true ^ true
+	// Want:
+	// bool(false)
+}
+
+func TestBoolXorArray() [4]bool {
+	return [4]bool{false, false, true, true} ^ [4]bool{false, true, false, true}
+	// Want:
+	// [4]bool{false, true, true, false}
+}
+
+func TestBoolXorArrayScalar() [2]bool {
+	return [2]bool{true, false} ^ true
+	// Want:
+	// [2]bool{false, true}
+}
+
+func TestBoolXorScalarArray() [2]bool {
+	return true ^ [2]bool{true, false}
+	// Want:
+	// [2]bool{false, true}
+}
+
+func TestBoolXorAssignScalar() (bool, bool) {
+	a := true
+	a ^= true
+	b := false
+	b ^= true
+	return a, b
+	// Want:
+	// 0: bool(false)
+	// 1: bool(true)
+}
+
+func TestBoolXorAssignArray() [2]bool {
+	x := [2]bool{true, false}
+	x ^= [2]bool{true, true}
+	return x
+	// Want:
+	// [2]bool{false, true}
+}
+
+func TestBoolXorAssignArrayScalar() [2]bool {
+	x := [2]bool{true, false}
+	x ^= true
+	return x
+	// Want:
+	// [2]bool{false, true}
+}
