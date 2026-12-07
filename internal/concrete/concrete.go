@@ -58,7 +58,7 @@ func canConvertToExpr(element ir.Element) bool {
 	return true
 }
 
-func concreteTypeParam(fr ir.Evaluator, tp *ir.GenericTypeParam) (ir.Type, error) {
+func concreteTypeParam(fr ir.Evaluator, tp *ir.GenericTypeParam, done concretized) (ir.Type, error) {
 	typeExpr := &ir.Ident{
 		Src:  tp.OrigField().Name,
 		Stor: tp,
@@ -74,7 +74,11 @@ func concreteTypeParam(fr ir.Evaluator, tp *ir.GenericTypeParam) (ir.Type, error
 	if !isType {
 		return nil, fmterr.Internalf("element %T is not a type", el)
 	}
-	return typeEl.Value(), nil
+	val := typeEl.Value()
+	if ntp, ok := val.(*ir.NamedType); ok {
+		return concreteNamedType(fr, ntp, done)
+	}
+	return val, nil
 }
 
 func isVarArgsIndex(expr ir.Expr) bool {
@@ -159,66 +163,64 @@ func concreteRank(fr ir.Evaluator, rnk ir.ArrayRank) (ir.ArrayRank, error) {
 	}
 }
 
-func concreteTypeArg(fr ir.Evaluator, tp ir.Type) (ir.Type, error) {
-	switch tpT := tp.(type) {
-	case *ir.NamedType:
-		return NamedType(fr, tpT)
-	case *ir.GenericTypeParam:
-		cType, err := concreteTypeParam(fr, tpT)
-		if err != nil {
-			return nil, err
-		}
-		if ntp, ok := cType.(*ir.NamedType); ok {
-			return NamedType(fr, ntp)
-		}
-		return cType, nil
-	default:
-		return Concrete(fr, tp)
+func concreteNonTypeGenericValue(fr ir.Evaluator, gv *ir.NonTypeGenericValue) (*ir.NonTypeGenericValue, error) {
+	val := gv.Value()
+	if isConcreteIntLiteral(val) || isVarArgsIndex(val) {
+		return gv, nil
 	}
+	el, err := fr.EvalExpr(val)
+	if err == nil {
+		if !canConvertToExpr(el) {
+			return gv, nil
+		}
+		var expr ir.Expr
+		if expr, err = ir.ToSingleExpr(fr, val.Expr(), el); err == nil {
+			return ir.NewNonTypeGenericValue(gv.Generic().(*ir.GenericNonTypeParam), expr), nil
+		}
+	}
+	if undef.Is(err) {
+		return gv, nil
+	}
+	return nil, err
 }
 
-// NamedType resolves generic parameter values on a named type given the context.
-func NamedType(fr ir.Evaluator, ntp *ir.NamedType) (*ir.NamedType, error) {
-	if len(ntp.GenParams.Values) == 0 {
-		return ntp, nil
-	}
-	values := make([]ir.GenericValue, len(ntp.GenParams.Values))
-	for i, gv := range ntp.GenParams.Values {
+// concreteGenericValues returns nil when no generic value changed.
+func concreteGenericValues(fr ir.Evaluator, srcValues []ir.GenericValue, done concretized) ([]ir.GenericValue, error) {
+	var values []ir.GenericValue
+	for i, gv := range srcValues {
 		if gv == nil {
 			continue
 		}
+		var cGV ir.GenericValue
 		switch gvT := gv.(type) {
 		case *ir.TypeGenericValue:
-			cType, err := concreteTypeArg(fr, gvT.DefinedType())
+			cType, err := concreteType(fr, gvT.DefinedType(), done)
 			if err != nil {
 				return nil, err
 			}
-			values[i] = ir.NewTypeExprGenericValue(gvT.Generic().(*ir.GenericTypeParam), ir.TypeExpr(gvT.Value().Expr(), cType))
-		case *ir.NonTypeGenericValue:
-			val := gvT.Value()
-			el, err := fr.EvalExpr(val)
-			if err == nil {
-				if !canConvertToExpr(el) {
-					values[i] = gv
-					continue
-				}
-				var expr ir.Expr
-				if expr, err = ir.ToSingleExpr(fr, val.Expr(), el); err == nil {
-					values[i] = ir.NewNonTypeGenericValue(gvT.Generic().(*ir.GenericNonTypeParam), expr)
-					continue
-				}
+			if cType == gvT.DefinedType() {
+				continue
 			}
-			if !undef.Is(err) {
+			cGV = ir.NewTypeExprGenericValue(gvT.Generic().(*ir.GenericTypeParam), ir.TypeExpr(gvT.Value().Expr(), cType))
+		case *ir.NonTypeGenericValue:
+			cNonType, err := concreteNonTypeGenericValue(fr, gvT)
+			if err != nil {
 				return nil, err
 			}
-			values[i] = gv
+			if cNonType == gvT {
+				continue
+			}
+			cGV = cNonType
 		default:
 			return nil, fmterr.Internalf("cannot compute concrete generic value of %s:%T: not supported", gv.SourceString(fr.File()), gv)
 		}
+		if values == nil {
+			values = make([]ir.GenericValue, len(srcValues))
+			copy(values, srcValues)
+		}
+		values[i] = cGV
 	}
-	cNamed := *ntp
-	cNamed.GenParams.Values = values
-	return &cNamed, nil
+	return values, nil
 }
 
 // concretized maps named types to their concrete types.
@@ -234,18 +236,27 @@ func concreteNamedType(fr ir.Evaluator, ntp *ir.NamedType, done concretized) (ir
 		// Recursive type: return the concrete type being computed.
 		return cNamed, nil
 	}
-	cNamed, err := NamedType(fr, ntp)
+	values, err := concreteGenericValues(fr, ntp.GenParams.Values, done)
 	if err != nil {
 		return nil, err
 	}
-	res := *cNamed
+	res := *ntp
+	if values != nil {
+		res.GenParams.Values = values
+	}
 	done[ntp] = &res
 	under, err := concreteType(fr, ntp.Underlying.Val(), done)
 	if err != nil {
 		return nil, err
 	}
-	if cNamed == ntp && under == ntp.Underlying.Val() {
+	if values == nil && under == ntp.Underlying.Val() {
+		done[ntp] = ntp
 		return ntp, nil
+	}
+	if st, isStruct := under.(*ir.StructType); isStruct && st.GenParams != nil {
+		stCopy := *st
+		stCopy.GenParams = &res.GenParams
+		under = &stCopy
 	}
 	res.Underlying = ir.TypeExpr(ntp.Underlying.Expr(), under)
 	return &res, nil
@@ -307,31 +318,9 @@ func concreteVarArgsType(fr ir.Evaluator, vt *ir.VarArgsType, done concretized) 
 }
 
 func concreteFieldPathType(fr ir.Evaluator, fp *ir.FieldPathType, done concretized) (*ir.FieldPathType, error) {
-	srcValues := fp.Generics().Values
-	var values []ir.GenericValue
-	for i, gv := range srcValues {
-		if gv == nil {
-			continue
-		}
-		gvT, ok := gv.(*ir.TypeGenericValue)
-		if !ok {
-			return nil, fmterr.Internalf("cannot compute concrete fieldpath generic value of %s:%T: not supported", gv.SourceString(fr.File()), gv)
-		}
-		cType, err := concreteType(fr, gvT.DefinedType(), done)
-		if err != nil {
-			return nil, err
-		}
-		if cType == gvT.DefinedType() {
-			continue
-		}
-		if values == nil {
-			values = make([]ir.GenericValue, len(srcValues))
-			copy(values, srcValues)
-		}
-		values[i] = ir.NewTypeExprGenericValue(gvT.Generic().(*ir.GenericTypeParam), ir.TypeExpr(gvT.Value().Expr(), cType))
-	}
-	if values == nil {
-		return fp, nil
+	values, err := concreteGenericValues(fr, fp.Generics().Values, done)
+	if err != nil || values == nil {
+		return fp, err
 	}
 	cFP := *fp
 	cFP.Generics().Values = values
@@ -341,7 +330,7 @@ func concreteFieldPathType(fr ir.Evaluator, fp *ir.FieldPathType, done concretiz
 func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 	switch tpT := tp.(type) {
 	case *ir.GenericTypeParam:
-		return concreteTypeParam(fr, tpT)
+		return concreteTypeParam(fr, tpT, done)
 	case *ir.NamedType:
 		return concreteNamedType(fr, tpT, done)
 	case *ir.StructType:
