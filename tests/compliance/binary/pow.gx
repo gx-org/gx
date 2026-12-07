@@ -1,0 +1,13 @@
+package pow
+
+import "math"
+
+// Upstream: BinaryOps/Pow
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L302-L314
+// Deviation: upstream passes rhs as [1]int32{2}; GX does not support implicit
+// size-1 broadcasting, so rhs is passed as scalar int32(2).
+func TestPowInt32() [2]int32 {
+	return math.Pow([2]int32{2, 3}, int32(2))
+	// Want:
+	// [2]int32{4, 9}
+}

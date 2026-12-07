@@ -1,0 +1,13 @@
+package max
+
+import "math"
+
+// Upstream: BinaryOps/Max
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L316-L328
+// Deviation: upstream passes rhs as [1]int32{0}; GX does not support implicit
+// size-1 broadcasting, so rhs is passed as scalar int32(0).
+func TestMaxInt32() [2]int32 {
+	return math.Max([2]int32{-1, 2}, int32(0))
+	// Want:
+	// [2]int32{0, 2}
+}
