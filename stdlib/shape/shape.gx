@@ -99,3 +99,12 @@ func SliceShape(shape, starts, limits, strides []int) []int
 // Slice extracts a subarray from x with inclusive starts, exclusive limits, and positive strides.
 // An empty Strides slice defaults to stride 1 on every axis.
 func Slice[Starts, Limits, Strides []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [SliceShape(Shape, Starts, Limits, Strides)...]DType
+
+// PadShape computes the output shape of a Pad operation.
+//
+// gx:compeval
+func PadShape(shape []int, config [][]int) []int
+
+// Pad pads x with fill using per-axis {start, end, interior} rows for the leading axes.
+// Missing trailing rows default to zero padding, and negative start or end crops elements.
+func Pad[Config [][]int, Shape []int, DType dtype.Nums](x [Shape...]DType, fill DType) [PadShape(Shape, Config)...]DType

@@ -38,6 +38,8 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("Gather", evalGather),
 		builtin.ImplementBuiltin("GatherSlices", evalGatherSlices),
 		builtin.ImplementBuiltin("GatherSlicesShape", gatherSlicesShape),
+		builtin.ImplementBuiltin("Pad", evalPad),
+		builtin.ImplementBuiltin("PadShape", padShape),
 		builtin.ImplementBuiltin("Split", evalSplit),
 		builtin.ImplementBuiltin("Broadcast", evalBroadcast),
 		builtin.ImplementBuiltin("Transpose", evalTranspose),

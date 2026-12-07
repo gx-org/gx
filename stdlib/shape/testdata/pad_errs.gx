@@ -1,0 +1,58 @@
+package pad_errs
+
+import "shape"
+
+func testTooManyConfigRows() [4]float32 {
+	return shape.Pad[[][]int{{0, 0, 0}, {0, 0, 0}}]([4]float32{}, float32(0)) // ERROR shape.Pad: len(config)=2 exceeds operand rank 1
+}
+
+func testScalarNonEmptyConfig() float32 {
+	return shape.Pad[[][]int{{1, 1, 0}}](float32(1), float32(0)) // ERROR shape.Pad: len(config)=1 exceeds operand rank 0
+}
+
+func testConfigRowTooShort() [4]float32 {
+	return shape.Pad[[][]int{{1, 2}}]([4]float32{}, float32(0)) // ERROR shape.Pad: config[0] must have 3 elements {start, end, interior}, got 2
+}
+
+func testConfigRowTooLong() [4]float32 {
+	return shape.Pad[[][]int{{1, 2, 0, 0}}]([4]float32{}, float32(0)) // ERROR shape.Pad: config[0] must have 3 elements {start, end, interior}, got 4
+}
+
+func testNegativeInterior() [4]float32 {
+	return shape.Pad[[][]int{{0, 0, -1}}]([4]float32{}, float32(0)) // ERROR shape.Pad: config[0] interior=-1 must be non-negative
+}
+
+func testNegativeOutputSize() [4]float32 {
+	return shape.Pad[[][]int{{-3, -2, 0}}]([4]float32{}, float32(0)) // ERROR shape.Pad: output size -1 for axis 0 is negative (dim=4, start=-3, end=-2, interior=0)
+}
+
+func testMissingConfig() [4]float32 {
+	return shape.Pad([4]float32{}, float32(0)) // ERROR in call to shape.Pad, cannot infer type Config
+}
+
+func testFillDTypeMismatch() [6]float32 {
+	return shape.Pad[[][]int{{1, 1, 0}}]([4]float32{}, int32(0)) // ERROR type int32 does not match type float32 for DType
+}
+
+func testFillNonScalar() [6]float32 {
+	return shape.Pad[[][]int{{1, 1, 0}}]([4]float32{}, [1]float32{0}) // ERROR [1]float32 does not satisfy dtype.Nums
+}
+
+func testBoolUnsupported() [6]bool {
+	return shape.Pad[[][]int{{1, 1, 0}}](
+		[4]bool{}, // ERROR bool does not satisfy dtype.Nums
+		false,     // ERROR bool does not satisfy dtype.Nums
+	)
+}
+
+func testSymbolicReturnMismatch[N int](x [N][4]float32, fill float32) [N][5]float32 {
+	return shape.Pad[[][]int{{0, 0, 0}, {1, 1, 0}}](x, fill) // ERROR cannot use [N][6]float32 as [N][5]float32 value in return statement
+}
+
+func testSymbolicOmittedTrailingMismatch[N int](x [4][N]float32, fill float32) [6][N + 1]float32 {
+	return shape.Pad[[][]int{{1, 1, 0}}](x, fill) // ERROR cannot use [6][N]float32 as [6][N + 1]float32 value in return statement
+}
+
+func testSymbolicStartNegativeInterior[S int](x [3]float32, fill float32) [3 + S]float32 {
+	return shape.Pad[[][]int{{S, 0, -1}}](x, fill) // ERROR shape.Pad: config[0] interior=-1 must be non-negative
+}
