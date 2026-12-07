@@ -18,6 +18,8 @@ package rand
 import (
 	"math"
 
+	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/stdlib/builtin"
@@ -39,7 +41,7 @@ var Package = builtin.PackageBuilder{
 		builtin.ParseSource("rand.gx"),
 		builtin.ImplementBuiltin("newBootstrapGenerator", evalNewBootstrapGenerator),
 		builtin.ImplementBuiltin("bootstrapGenerator.next", evalBootstrapGeneratorNext),
-		builtin.ImplementBuiltin("Philox.Uint32", evalPhiloxUint32),
-		builtin.ImplementBuiltin("Philox.Uint64", evalPhiloxUint64),
+		buildRNGBitGenerator("Philox.Uint32", compute.RNGPhilox, dtypes.Uint32),
+		buildRNGBitGenerator("Philox.Uint64", compute.RNGPhilox, dtypes.Uint64),
 	},
 }
