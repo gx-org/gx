@@ -1,0 +1,125 @@
+package matmul
+
+import "num"
+
+// Upstream: DotGeneral/float32/small-matmul/LayoutNonTransposed
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L216-L229
+func TestFloat32LayoutNonTransposed() [2][2]float32 {
+	a := [2][2]float32{{1, 2}, {3, 4}}
+	b := [2][2]float32{{10, 11}, {12, 13}}
+	return num.MatMul(a, b)
+	// Want:
+	// [2][2]float32{
+	// 	{34, 37},
+	// 	{78, 85},
+	// }
+}
+
+// Upstream: DotGeneral/float32/small-matmul/LayoutTransposed
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L230-L243
+func TestFloat32LayoutTransposed() [2][2]float32 {
+	a := [2][2]float32{{1, 2}, {3, 4}}
+	b := [2][2]float32{{10, 11}, {12, 13}}
+	return num.Einsum[[]int{1}, []int{}, []int{1}, []int{}](a, b)
+	// Want:
+	// [2][2]float32{
+	// 	{32, 38},
+	// 	{74, 88},
+	// }
+}
+
+// Upstream: DotGeneral/float32/small-matmul/VectorMatrix_Rank1_x_Rank2
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L244-L257
+func TestFloat32VectorMatrix() [3]float32 {
+	vec := [2]float32{1, 2}
+	mat := [2][3]float32{{10, 11, 12}, {20, 21, 22}}
+	return num.VecMatMul(vec, mat)
+	// Want:
+	// [3]float32{50, 53, 56}
+}
+
+// Upstream: DotGeneral/float32/small-matmul/MatrixVector_Rank2_x_Rank1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L258-L271
+func TestFloat32MatrixVector() [3]float32 {
+	mat := [3][2]float32{{10, 20}, {11, 21}, {12, 22}}
+	vec := [2]float32{1, 2}
+	return num.MatVecMul(mat, vec)
+	// Want:
+	// [3]float32{50, 53, 56}
+}
+
+// Upstream: DotGeneral/bfloat16/small-matmul/LayoutNonTransposed
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L279-L292
+func TestBFloat16LayoutNonTransposed() [2][2]bfloat16 {
+	a := [2][2]bfloat16{{1, 2}, {3, 4}}
+	b := [2][2]bfloat16{{10, 11}, {12, 13}}
+	return num.MatMul(a, b)
+	// Want:
+	// [2][2]bfloat16{
+	// 	{34, 37},
+	// 	{78, 85},
+	// }
+}
+
+// Upstream: DotGeneral/bfloat16/small-matmul/LayoutTransposed
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L293-L306
+func TestBFloat16LayoutTransposed() [2][2]bfloat16 {
+	a := [2][2]bfloat16{{1, 2}, {3, 4}}
+	b := [2][2]bfloat16{{10, 11}, {12, 13}}
+	return num.Einsum[[]int{1}, []int{}, []int{1}, []int{}](a, b)
+	// Want:
+	// [2][2]bfloat16{
+	// 	{32, 38},
+	// 	{74, 88},
+	// }
+}
+
+// Upstream: DotGeneral/float64/small-matmul/LayoutNonTransposed
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L349-L362
+func TestFloat64LayoutNonTransposed() [2][2]float64 {
+	a := [2][2]float64{{1, 2}, {3, 4}}
+	b := [2][2]float64{{10, 11}, {12, 13}}
+	return num.MatMul(a, b)
+	// Want:
+	// [2][2]float64{
+	// 	{34, 37},
+	// 	{78, 85},
+	// }
+}
+
+// Upstream: DotGeneral/float64/small-matmul/LayoutTransposed
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L363-L376
+func TestFloat64LayoutTransposed() [2][2]float64 {
+	a := [2][2]float64{{1, 2}, {3, 4}}
+	b := [2][2]float64{{10, 11}, {12, 13}}
+	return num.Einsum[[]int{1}, []int{}, []int{1}, []int{}](a, b)
+	// Want:
+	// [2][2]float64{
+	// 	{32, 38},
+	// 	{74, 88},
+	// }
+}
+
+// Upstream: DotGeneral/int32/small-matmul
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L603-L621
+func TestInt32SmallMatMul() [2][2]int32 {
+	a := [2][2]int32{{1, 2}, {3, 4}}
+	b := [2][2]int32{{10, 20}, {30, 40}}
+	return num.MatMul(a, b)
+	// Want:
+	// [2][2]int32{
+	// 	{70, 100},
+	// 	{150, 220},
+	// }
+}
+
+// Upstream: DotGeneral/Dot
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dotgeneral.go#L424-L444
+func TestDot() (float32, [2]float32) {
+	y0 := num.Dot([3]float32{1, 2, 3}, [3]float32{10, 11, 12})
+	y1 := num.MatVecMul([2][3]float32{{1, 2, 3}, {2, 4, 6}}, [3]float32{10, 11, 12})
+	return y0, y1
+	// Want:
+	// 0: float32(68)
+	// 1: [2]float32{68, 136}
+}
