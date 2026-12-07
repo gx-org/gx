@@ -478,7 +478,7 @@ func (n *arrayArgument) EvalShape() (shapes.Shape, error) {
 }
 
 func (n *arrayArgument) Axes(ev ir.Evaluator) (ir.FixedSlice, error) {
-	return n.node.ao.axesFromShape(ev, n.shape.Dimensions)
+	return elements.SliceFromShape(n.node.ao, ev, n.shape.Dimensions)
 }
 
 func (n *arrayArgument) Length(ev ir.Evaluator) (int, error) {

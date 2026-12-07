@@ -27,6 +27,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/coreiface"
 	"github.com/gx-org/gx/internal/interp/flatten"
+	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -314,6 +315,22 @@ func SliceFromElement(el ir.Element) (*Slice, error) {
 		return nil, err
 	}
 	return cast.To[*Slice](under)
+}
+
+// SliceFromShape returns a slice of integer constant elements representing axlens.
+func SliceFromShape(eng engine.Engine, ctx ir.Evaluator, axlens []int) (*Slice, error) {
+	axes := make([]ir.Element, len(axlens))
+	for i, axisSize := range axlens {
+		iEl, err := numbers.NewConstant(ir.IntType(), axisSize)
+		if err != nil {
+			return nil, err
+		}
+		axes[i], err = eng.ElementFromHostValue(ctx, iEl)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return NewSlice(ir.IntSliceType(), axes)
 }
 
 // Flatten replaces the slices in a list of elements by their elements, recursively.

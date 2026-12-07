@@ -304,7 +304,7 @@ func (n *BackendNode) Axes(ev ir.Evaluator) (ir.FixedSlice, error) {
 	if err != nil {
 		return nil, err
 	}
-	return n.ao.axesFromShape(ev, sh.Dimensions)
+	return elements.SliceFromShape(n.ao, ev, sh.Dimensions)
 }
 
 // Length returns the evaluation of the len built-in.
