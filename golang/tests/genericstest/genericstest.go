@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/gx-org/gx/api"
+	"github.com/gx-org/gx/golang/binder/gobindings/types"
 	"github.com/gx-org/gx/tests/bindings/generics/generics_go_gx"
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
@@ -33,7 +34,7 @@ func TestNewUseS(t *testing.T) {
 
 // TestVecF32 checks calling a function with a generic axis length.
 func TestVecF32(t *testing.T) {
-	vec, err := generics.GFuncs.VecF32(3)()
+	vec, err := generics.Funcs.ZeroVecF32(3)()
 	if err != nil {
 		t.Fatalf("%+v", err)
 	}
@@ -47,7 +48,7 @@ func TestVecF32(t *testing.T) {
 
 // TestArrayF32 checks calling a function with a generic shape.
 func TestArrayF32(t *testing.T) {
-	array, err := generics.GFuncs.ArrayF32([]int{2, 3})()
+	array, err := generics.Funcs.ZeroArrayF32([]int{2, 3})()
 	if err != nil {
 		t.Fatalf("%+v", err)
 	}
@@ -56,6 +57,85 @@ func TestArrayF32(t *testing.T) {
 	}
 	if got, want := gxtesting.FetchArray(t, array), []float32{0, 0, 0, 0, 0, 0}; !cmp.Equal(got, want) {
 		t.Errorf("got %v but want %v", got, want)
+	}
+}
+
+// TestCstVecF32 checks calling a function with a generic axis length and a parameter.
+// The function is compiled once and then called with different values.
+func TestCstVecF32(t *testing.T) {
+	cstVecF32 := generics.Funcs.CstVecF32(3)
+	for _, c := range []float32{2, -1} {
+		vec, err := cstVecF32(types.Float32(c))
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if got, want := vec.Shape().Dimensions, []int{3}; !cmp.Equal(got, want) {
+			t.Errorf("CstVecF32(%v): got shape %v but want %v", c, got, want)
+		}
+		if got, want := gxtesting.FetchArray(t, vec), []float32{c, c, c}; !cmp.Equal(got, want) {
+			t.Errorf("CstVecF32(%v): got %v but want %v", c, got, want)
+		}
+	}
+}
+
+// TestCstArrayF32 checks calling a function with a generic shape and a parameter.
+// The function is compiled once and then called with different values.
+func TestCstArrayF32(t *testing.T) {
+	cstArrayF32 := generics.Funcs.CstArrayF32([]int{2, 3})
+	for _, c := range []float32{2, -1} {
+		array, err := cstArrayF32(types.Float32(c))
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if got, want := array.Shape().Dimensions, []int{2, 3}; !cmp.Equal(got, want) {
+			t.Errorf("CstArrayF32(%v): got shape %v but want %v", c, got, want)
+		}
+		if got, want := gxtesting.FetchArray(t, array), []float32{c, c, c, c, c, c}; !cmp.Equal(got, want) {
+			t.Errorf("CstArrayF32(%v): got %v but want %v", c, got, want)
+		}
+	}
+}
+
+// TestAddVecF32 checks calling a function with array parameters
+// whose axis length is a generic parameter.
+// The function is compiled once and then called with different values.
+func TestAddVecF32(t *testing.T) {
+	addVecF32 := generics.Funcs.AddVecF32(3)
+	for _, c := range []float32{2, -1} {
+		vec, err := addVecF32(
+			types.ArrayFloat32([]float32{1, 2, 3}),
+			types.ArrayFloat32([]float32{c, c, c}),
+		)
+		if err != nil {
+			t.Errorf("AddVecF32(3)([1 2 3], [%v %v %v]) failed: %+v", c, c, c, err)
+			continue
+		}
+		if got, want := gxtesting.FetchArray(t, vec), []float32{1 + c, 2 + c, 3 + c}; !cmp.Equal(got, want) {
+			t.Errorf("AddVecF32(%v): got %v but want %v", c, got, want)
+		}
+	}
+}
+
+// TestAddArrayF32 checks calling a function with array parameters
+// whose shape is a generic parameter.
+// The function is compiled once and then called with different values.
+func TestAddArrayF32(t *testing.T) {
+	addArrayF32 := generics.Funcs.AddArrayF32([]int{2, 3})
+	for _, c := range []float32{2, -1} {
+		array, err := addArrayF32(
+			types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3),
+			types.ArrayFloat32([]float32{c, c, c, c, c, c}, 2, 3),
+		)
+		if err != nil {
+			t.Errorf("AddArrayF32([2 3])([[1 2 3] [4 5 6]], %v) failed: %+v", c, err)
+			continue
+		}
+		if got, want := array.Shape().Dimensions, []int{2, 3}; !cmp.Equal(got, want) {
+			t.Errorf("AddArrayF32(%v): got shape %v but want %v", c, got, want)
+		}
+		if got, want := gxtesting.FetchArray(t, array), []float32{1 + c, 2 + c, 3 + c, 4 + c, 5 + c, 6 + c}; !cmp.Equal(got, want) {
+			t.Errorf("AddArrayF32(%v): got %v but want %v", c, got, want)
+		}
 	}
 }
 

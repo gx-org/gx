@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"text/template"
 
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
@@ -179,30 +178,36 @@ type backendArgument struct {
 	Type  string
 }
 
-var backendArgumentsTmpl = template.Must(template.New("backendArgumentsTMPL").Parse(`[]hostio.Value{
-{{- range .}}
-		{{.Value}}.Bridge().GXValue(), // {{.Name}} {{.Type}}
-{{- end}}
-	}`))
-
-// BackendArguments returns the values passed to the backend:
-// the values of the generic parameters followed by the values of the parameters.
-func (f function) BackendArguments() (string, error) {
+// GenericBackendArguments returns the values of the generic parameters passed to the backend.
+func (f function) GenericBackendArguments() ([]backendArgument, error) {
 	var args []backendArgument
 	for i, field := range f.FuncType().GenParams.Fields.Fields() {
 		hostValue, err := f.genericHostValue(genArgN(i), field.Type())
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		args = append(args, backendArgument{Value: hostValue, Name: fmt.Sprint(field.Name), Type: field.Type().ReferString(nil)})
 	}
+	return args, nil
+}
+
+// ParameterBackendArguments returns the values of the parameters passed to the backend.
+func (f function) ParameterBackendArguments() []backendArgument {
+	var args []backendArgument
 	for i, field := range f.FuncType().Params.Fields() {
 		args = append(args, backendArgument{Value: argN(i), Name: fmt.Sprint(field.Name), Type: field.Type().ReferString(nil)})
 	}
-	if len(args) == 0 {
-		return "nil", nil
+	return args
+}
+
+// BackendArguments returns the values passed to the backend:
+// the values of the generic parameters followed by the values of the parameters.
+func (f function) BackendArguments() ([]backendArgument, error) {
+	args, err := f.GenericBackendArguments()
+	if err != nil {
+		return nil, err
 	}
-	return tmplExecute(backendArgumentsTmpl, args)
+	return append(args, f.ParameterBackendArguments()...), nil
 }
 
 // GenericParameters returns the Go parameters for the non-type generic parameters of the function.
@@ -217,6 +222,16 @@ func (f function) GenericParameters() (string, error) {
 		params[i] = genArgN(i) + " " + typeS
 	}
 	return strings.Join(params, ", "), nil
+}
+
+// GenericArguments returns the names of the Go parameters for the non-type generic parameters of the function.
+func (f function) GenericArguments() string {
+	fields := f.FuncType().GenParams.Fields.Fields()
+	args := make([]string, len(fields))
+	for i := range fields {
+		args[i] = genArgN(i)
+	}
+	return strings.Join(args, ", ")
 }
 
 func (f function) Parameters() (string, error) {

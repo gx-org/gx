@@ -16,6 +16,7 @@ package core
 
 import (
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/golang/binder/gobindings/core/proxies"
+	"github.com/gx-org/gx/golang/binder/gobindings/types"
 	"github.com/gx-org/gx/interp/eagereval"
 	"github.com/gx-org/gx/interp/grapheval"
 )
@@ -32,6 +35,7 @@ import (
 type Func interface {
 	Device() *api.Device
 	Build(recv hostio.Value, args []hostio.Value) (grapheval.CompiledFunc, error)
+	BuildGen(recv hostio.Value, genArgs []hostio.Value) (grapheval.CompiledFunc, error)
 	Run(receiver hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error)
 	Func() *ir.FuncDecl
 	Tracer() trace.Callback
@@ -97,6 +101,32 @@ func (c *funcCache) Build(recv hostio.Value, args []hostio.Value) (grapheval.Com
 	return c.runner, c.err
 }
 
+// BuildGen compiles a generic function given the values of its generic parameters.
+// The compiled function is then run given the values of the parameters only.
+func (c *funcCache) BuildGen(recv hostio.Value, genArgs []hostio.Value) (grapheval.CompiledFunc, error) {
+	dev := c.pkg.devSetup.Device()
+	callArgs, err := proxies.Build(dev, c.fn, genArgs, c.pkg.devSetup.opts)
+	if err != nil {
+		return nil, err
+	}
+	runner, err := c.buildRunner(recv, slices.Concat(genArgs, callArgs))
+	if err != nil {
+		return nil, err
+	}
+	return &genRunner{runner: runner, genArgs: genArgs}, nil
+}
+
+// genRunner runs a function compiled for given values of its generic parameters.
+type genRunner struct {
+	runner  grapheval.CompiledFunc
+	genArgs []hostio.Value
+}
+
+// Run the function given the values of its parameters.
+func (r *genRunner) Run(recv hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error) {
+	return r.runner.Run(recv, slices.Concat(r.genArgs, args), tracer)
+}
+
 func (c *funcCache) Run(recv hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error) {
 	runner, err := c.Build(recv, args)
 	if err != nil {
@@ -114,6 +144,19 @@ func (c *funcNoCache) Build(recv hostio.Value, args []hostio.Value) (grapheval.C
 	return nil, errors.Errorf("cannot build a function for backend %T: does not support graph compilation", c.coreFunc.Device().Backend())
 }
 
+func (c *funcNoCache) BuildGen(recv hostio.Value, genArgs []hostio.Value) (grapheval.CompiledFunc, error) {
+	return c.Build(recv, genArgs)
+}
+
 func (c *funcNoCache) Run(recv hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error) {
 	return eagereval.Run(c.pkg.devSetup.device, c.fn, recv, args, c.pkg.devSetup.opts)
+}
+
+// GXValues returns the GX values of Go values.
+func GXValues(vals ...types.Bridger) []hostio.Value {
+	var gxVals []hostio.Value
+	for _, val := range vals {
+		gxVals = append(gxVals, val.Bridge().GXValue())
+	}
+	return gxVals
 }

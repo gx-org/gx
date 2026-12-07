@@ -36,8 +36,8 @@ import (
 	"github.com/gx-org/gx/interp/materialise"
 )
 
-// New returns a new evaluator given a elements.
-func New(importer ir.Importer, pr *processor.Processor, gr compute.Function) (*engine.Registry, *Ops) {
+// newRegistry returns a new evaluator given a elements.
+func newRegistry(importer ir.Importer, pr *processor.Processor, gr compute.Function) (*engine.Registry, *Ops) {
 	ao := &Ops{
 		graph:   gr,
 		process: pr,
@@ -69,6 +69,7 @@ func unpackTypes(file *ir.File, src ir.Node, tp ir.Type) (*ir.StructType, []*ir.
 }
 
 // GraphFromElement returns a graph given an element.
+// Used for while.
 func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, args []ir.Element) (compute.Function, error) {
 	fn, ok := el.(engine.Func)
 	if !ok {
@@ -79,7 +80,7 @@ func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, arg
 		return nil, err
 	}
 	proc := processor.New()
-	subReg, subOps := New(env.Registry().Importer, proc, subGraph)
+	subReg, subOps := newRegistry(env.Registry().Importer, proc, subGraph)
 	fnIR := fn.FuncIR()
 	vis := newInputVisitor(subOps, fnIR)
 	paramFields := fnIR.FuncType().Params.Fields()
@@ -113,6 +114,39 @@ type CompiledFunc interface {
 	Run(receiver hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error)
 }
 
+// FuncEval evaluates a function given some argument.
+type FuncEval struct {
+	itp *interp.Base
+	bld compute.Builder
+	mat *Ops
+}
+
+// New returns a new graph func evaluator.
+func New(dev *api.Device, name string, options []options.PackageOption) (*FuncEval, error) {
+	proc := processor.New()
+	builder := dev.Runtime().Backend().Builder(name)
+	reg, mat := newRegistry(dev.Runtime().Builder(), proc, builder.Main())
+	itp, err := interp.New(reg, options)
+	if err != nil {
+		return nil, err
+	}
+	return &FuncEval{
+		itp: itp,
+		mat: mat,
+		bld: builder,
+	}, nil
+}
+
+// Interpreter used by the evaluator.
+func (fe *FuncEval) Interpreter() *interp.Base {
+	return fe.itp
+}
+
+// InputConverter returns the converter of the inputs of a function into elements.
+func (fe *FuncEval) InputConverter(fn ir.Func) hostio.InputConverter {
+	return newInputVisitor(fe.mat, fn)
+}
+
 // Trace a function and returns a runner to run the function on the device.
 func Trace(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.Value, options []options.PackageOption) (_ CompiledFunc, err error) {
 	defer func() {
@@ -125,25 +159,22 @@ func Trace(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hosti
 		}
 		err = fmterr.ToStackTraceError(err)
 	}()
-	// Create a new graph and evaluator for the interpreter.
-	proc := processor.New()
-	fc := &togo.FuncInputs{Receiver: receiver, Args: hostio.ToElements(args)}
-	proc.ProcessInits(fc)
-	builder := dev.Runtime().Backend().Builder(fn.FullyQualifiedName())
-	reg, mat := New(dev.Runtime().Builder(), proc, builder.Main())
-	// Create the interpreter.
-	itp, err := interp.New(reg, options)
+	fe, err := New(dev, fn.FullyQualifiedName(), options)
 	if err != nil {
 		return nil, err
 	}
+	// Process arguments init.
+	fc := &togo.FuncInputs{Receiver: receiver, Args: hostio.ToElements(args)}
+	proc := fe.itp.Registry().Processor
+	proc.ProcessInits(fc)
 	// Interpret the function with the evaluator to build the graph.
 	// The evaluation returns a single output element.
-	outs, err := itp.EvalFunc(newInputVisitor(mat, fn), fn, receiver, args)
+	outs, err := fe.itp.EvalFunc(newInputVisitor(fe.mat, fn), fn, receiver, args)
 	if err != nil {
 		return nil, err
 	}
 	// Compile the resulting graph given the output element.
-	return cfunc.Compile(dev, fn, proc, mat, builder, outs)
+	return cfunc.Compile(dev, fn, proc, fe.mat, fe.bld, outs)
 }
 
 // TraceAndRun traces fn, runs it on dev, transfers its outputs to the host,

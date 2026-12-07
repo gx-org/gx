@@ -17,12 +17,32 @@ func Floats[T dtype.Floats]() [2]T {
 	return [2]T{2, 3}
 }
 
-// VecF32 returns an vector of float32 given a size.
-func VecF32[Size int]() [Size]float32 {
+// ZeroVecF32 returns an vector of float32 given a size.
+func ZeroVecF32[Size int]() [Size]float32 {
 	return [Size]float32{}
 }
 
-// ArrayF32 returns an array of float32 given a shape.
-func ArrayF32[Size []int]() [Size...]float32 {
+// ZeroArrayF32 returns an array of float32 given a shape.
+func ZeroArrayF32[Size []int]() [Size...]float32 {
 	return [Size...]float32{}
+}
+
+// CstVecF32 returns an vector of float32 given a size.
+func CstVecF32[Size int](c float32) [Size]float32 {
+	return [Size]float32(c)
+}
+
+// CstArrayF32 returns an array of float32 given a shape.
+func CstArrayF32[Size []int](c float32) [Size...]float32 {
+	return [Size...]float32(c)
+}
+
+// AddVecF32 adds two vectors of float32 given their size.
+func AddVecF32[Size int](x, y [Size]float32) [Size]float32 {
+	return x + y
+}
+
+// AddArrayF32 adds two arrays of float32 given their shape.
+func AddArrayF32[Size []int](x, y [Size...]float32) [Size...]float32 {
+	return x + y
 }

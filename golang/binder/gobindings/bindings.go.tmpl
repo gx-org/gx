@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strings"
 	"reflect"
+	"slices"
 
 	"github.com/pkg/errors"
 	"github.com/gx-org/gx/api"
@@ -45,6 +46,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -145,7 +147,11 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 {{.Text}}
 {{end}}{{end -}}
 func (f *Funcs) {{.Name}}({{.Parameters}}) ({{.Results}}, err error) {
-	var args []hostio.Value = {{.BackendArguments}}
+	var args []hostio.Value = core.GXValues(
+{{- range .BackendArguments}}
+		{{.Value}}, // {{.Name}} {{.Type}}
+{{- end}}
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cache{{.Name}}.Build(nil, args)
 	if err != nil {
@@ -229,7 +235,11 @@ func (h *handle{{.Named.Name}}) SetField(field *ir.Field, val types.Bridge) erro
 {{.Text}}
 {{end}}{{end -}}
 func (recv *{{.RecvTypeName}}) {{.Name}}({{.Parameters}}) ({{.Results}}, err error) {
-	var args []hostio.Value = {{.BackendArguments}}
+	var args []hostio.Value = core.GXValues(
+{{- range .BackendArguments}}
+		{{.Value}}, // {{.Name}} {{.Type}}
+{{- end}}
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cache{{.RecvTypeName}}{{.Name}}.Build(recv.value, args)
 	if err != nil {
@@ -254,30 +264,51 @@ func (recv *{{.RecvTypeName}}) {{.Name}}({{.Parameters}}) ({{.Results}}, err err
 {{with .Doc}}{{range .List -}}
 {{.Text}}
 {{end}}{{end -}}
-func (gf *GenericFuncs) {{.Name}}({{.GenericParameters}}) (func ({{.Parameters}}) ({{.Results}}, err error)) {
+func (gf *GenericFuncs) {{.Name}}({{.GenericParameters}}) (func ({{.Parameters}}) ({{.Results}}, err error), error) {
 	handle := gf.handle
 	// Each instance has its own cache to compile the function for its generic values.
 	cache, cacheErr := handle.NewFunc("", "{{.Name}}")
+	if cacheErr != nil {
+		return nil, cacheErr
+	}
+	var genArgs []hostio.Value = core.GXValues(
+{{- range .GenericBackendArguments}}
+		{{.Value}}, // {{.Name}} {{.Type}}
+{{- end}}
+	)
+	var rn grapheval.CompiledFunc
+	rn, buildErr := cache.BuildGen(nil, genArgs)
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
 	return func({{.Parameters}}) ({{.Results}}, err error) {
-		if cacheErr != nil {
-			err = cacheErr
-			return
-		}
-		var args []hostio.Value = {{.BackendArguments}}
-		var rn grapheval.CompiledFunc
-		rn, err = cache.Build(nil, args)
-		if err != nil {
-			return
-		}
+		callArgs := core.GXValues(
+{{- range .ParameterBackendArguments}}
+			{{.Value}}, // {{.Name}} {{.Type}}
+{{- end}}
+		)
 		var outputs []hostio.Value
-		outputs, err = rn.Run(nil, args, handle.Tracer())
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
 		if err != nil {
 			return
 		}
 
 		{{.DefinePackageVariable}}{{.ProcessDeviceOutput}}
 		return {{.Returns}}, nil
+	}, nil
+}
+
+func (f *Funcs) {{.Name}}({{.GenericParameters}}) func ({{.Parameters}}) ({{.Results}}, err error) {
+	fn, err := f.handle.GFuncs.{{.Name}}({{.GenericArguments}})
+	if err != nil {
+		return func ({{.Parameters}}) ({{.Results}}, ferr error) {
+			ferr = err
+			return
+		}
 	}
+	return fn
 }
 
 {{end -}}

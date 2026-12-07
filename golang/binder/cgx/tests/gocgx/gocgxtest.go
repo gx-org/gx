@@ -69,7 +69,7 @@ func TestGenericScalar(t *testing.T) {
 	}
 	defer C.cgx_release_reference(vecSize.value)
 
-	fn, err := FindFunction(genpkg, "VecF32")
+	fn, err := FindFunction(genpkg, "ZeroVecF32")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestGenericSlice(t *testing.T) {
 	}
 	defer C.cgx_release_reference(C.cgx_handle(arraySize))
 
-	fn, err := FindFunction(genpkg, "ArrayF32")
+	fn, err := FindFunction(genpkg, "ZeroArrayF32")
 	if err != nil {
 		t.Fatal(err)
 	}
