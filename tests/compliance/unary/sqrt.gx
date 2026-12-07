@@ -1,0 +1,12 @@
+package sqrt
+
+import "math"
+
+// Upstream: UnaryOps/Sqrt
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L323-L335
+func TestSqrt() float32 {
+	x := float32([1]float32{4.0})
+	return math.Sqrt(x)
+	// Want:
+	// float32(2)
+}
