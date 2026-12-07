@@ -26,6 +26,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `Bitcast/Uint32ToUint16` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
 - `Bitcast/Uint16ToUint32` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
 - `SpecialOps/Where` (`uint8` scalar-cond case)
+- `SpecialOps/ReduceBitwise` (`uint8` `ReduceBitwiseOr` case)
 - `SpecialOps/Iota` (`int8` case)
 - `SpecialOps/Concatenate` (`int8` rank-2 axis-0 case)
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint8[6]` (`uint8`)

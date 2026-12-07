@@ -1,0 +1,36 @@
+package minprod
+
+import (
+	"math"
+	"num"
+)
+
+// Upstream: SpecialOps/Reduce/Min
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1438-L1445
+func TestReduceMin() [3]float32 {
+	x := [3][3]float32{
+		{7, 0, 9},
+		{0, 3, 2},
+		{1001, 101, 11},
+	}
+	return num.ReduceMin[[]int{1}](x)
+	// Want:
+	// [3]float32{0, 0, 11}
+}
+
+// Upstream: SpecialOps/Reduce/Product
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1491-L1497
+func TestReduceProduct() bool {
+	got := num.ReduceProduct[[]int{0}]([3]float32{-1e-2, 1e5, -1e-3})
+	return math.Abs(got-float32(1)) <= float32(1e-3)
+	// Want:
+	// bool(true)
+}
+
+// Upstream: SpecialOps/Reduce/MinBFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1499-L1513
+func TestReduceMinBFloat16() bfloat16 {
+	return num.ReduceMin[[]int{0}]([3]bfloat16{-11, -17, -8})
+	// Want:
+	// bfloat16(-17)
+}

@@ -1,0 +1,19 @@
+package bitwise
+
+import "num"
+
+// Upstream: SpecialOps/ReduceBitwise
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1583-L1604
+func TestReduceBitwiseAnd() int32 {
+	return num.ReduceBitwiseAnd[[]int{0}]([3]int32{7, 3, 2})
+	// Want:
+	// int32(2)
+}
+
+// Upstream: SpecialOps/ReduceBitwise
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1583-L1604
+func TestReduceBitwiseXor() [1]int64 {
+	return num.ReduceBitwiseXor[[]int{0}]([3][1]int64{{3}, {12}, {17}})
+	// Want:
+	// [1]int64{30}
+}
