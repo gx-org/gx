@@ -198,12 +198,12 @@ func conv1DGeneric[T dtype.Nums](x [batch][1][3]T, k [1][1][2]T) [batch][1][2]T 
 	](x, k)
 }
 
-func TestConvGeneralGenericAndStaticDim() [batch][1][2]int32 {
-	x := num.IotaFull[[]int{batch, 1, 3}, int32]()
-	k := [1][1][2]int32{{{1, 2}}}
+func TestConvGeneralGenericAndStaticDim() [batch][1][2]float32 {
+	x := num.IotaFull[[]int{batch, 1, 3}, float32]()
+	k := [1][1][2]float32{{{1, 2}}}
 	return conv1DGeneric(x, k)
 	// Want:
-	// [2][1][2]int32{
+	// [2][1][2]float32{
 	// 	{
 	// 		{2, 5},
 	// 	},
