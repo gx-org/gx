@@ -1,0 +1,12 @@
+package tanh
+
+import "math"
+
+// Upstream: UnaryOps/Tanh
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L362-L374
+func TestTanh() float32 {
+	x := float32([1]float32{0.0})
+	return math.Tanh(x)
+	// Want:
+	// float32(0)
+}

@@ -1,0 +1,12 @@
+package cos
+
+import "math"
+
+// Upstream: UnaryOps/Cos
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L336-L348
+func TestCos() float32 {
+	x := float32([1]float32{0.0})
+	return math.Cos(x)
+	// Want:
+	// float32(1)
+}

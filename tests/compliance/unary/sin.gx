@@ -1,0 +1,12 @@
+package sin
+
+import "math"
+
+// Upstream: UnaryOps/Sin
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L349-L361
+func TestSin() float32 {
+	x := float32([1]float32{math.Pi / 2})
+	return math.Sin(x)
+	// Want:
+	// float32(1)
+}
