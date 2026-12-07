@@ -1,0 +1,39 @@
+package logical
+
+import "num"
+
+// Upstream: SpecialOps/ReduceLogical
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1606-L1625
+func TestReduceLogicalAnd() [2]bool {
+	x := [2][2]bool{
+		{true, false},
+		{true, true},
+	}
+	return num.ReduceLogicalAnd[[]int{1}](x)
+	// Want:
+	// [2]bool{false, true}
+}
+
+// Upstream: SpecialOps/ReduceLogical
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1606-L1625
+func TestReduceLogicalOr() [2]bool {
+	x := [2][2]bool{
+		{true, false},
+		{false, false},
+	}
+	return num.ReduceLogicalOr[[]int{0}](x)
+	// Want:
+	// [2]bool{true, false}
+}
+
+// Upstream: SpecialOps/ReduceLogical
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1606-L1625
+func TestReduceLogicalXor() [2]bool {
+	x := [2][2]bool{
+		{true, false},
+		{true, true},
+	}
+	return num.ReduceLogicalXor[[]int{1}](x)
+	// Want:
+	// [2]bool{true, false}
+}
