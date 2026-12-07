@@ -25,7 +25,6 @@ import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/constants"
-	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/tracer/processor"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
@@ -268,21 +267,6 @@ func (ao *Ops) ElementFromTuple(file *ir.File, expr ir.Expr, tpl []compute.Value
 		el = elements.NewNamedType(nType, el)
 	}
 	return el, err
-}
-
-func (ao *Ops) axesFromShape(ctx ir.Evaluator, axlens []int) (*elements.Slice, error) {
-	axes := make([]ir.Element, len(axlens))
-	for i, axisSize := range axlens {
-		iEl, err := numbers.NewConstant(ir.IntType(), axisSize)
-		if err != nil {
-			return nil, err
-		}
-		axes[i], err = ao.ElementFromHostValue(ctx, iEl)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return elements.NewSlice(ir.IntSliceType(), axes)
 }
 
 func (ao *Ops) convertToElement(ev ir.Evaluator, field *ir.Field, arg hostio.Value) (ir.Element, error) {
