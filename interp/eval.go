@@ -768,11 +768,11 @@ func evalFuncValExpr(fitp *Interpreter, expr *ir.FuncValExpr) (ir.Element, error
 
 // evalTypeValExpr returns an element encapsulating the concrete type referenced by expr.
 func evalTypeValExpr(fitp *Interpreter, expr *ir.TypeValExpr) (ir.Element, error) {
-	typeEl, err := findConcreteTypeElement(fitp, expr.Node(), expr.Val())
+	cType, err := concretizeType(fitp, expr, expr.Val())
 	if err != nil {
 		return nil, err
 	}
-	return typeEl, nil
+	return elements.NewGenType(cType), nil
 }
 
 func evalIdent(fitp *Interpreter, ref *ir.Ident) (ir.Element, error) {
@@ -904,14 +904,6 @@ func evalTypeArgumentExprs(fitp *Interpreter, callee *ir.FuncValExpr) ([]ir.Elem
 	for i, expr := range genVals {
 		var err error
 		tpArgs[i], err = fitp.compEvalExpr(expr.Value())
-		if err != nil {
-			return nil, err
-		}
-		tp, isType := tpArgs[i].(ir.Type)
-		if !isType {
-			continue
-		}
-		tpArgs[i], err = findConcreteTypeElement(fitp, callee.Node(), tp)
 		if err != nil {
 			return nil, err
 		}

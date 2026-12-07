@@ -375,3 +375,35 @@ func TestGenericVarArgs() (float32, [2]float32, [][2]float32, [4]float32) {
 	// }
 	// 3: [4]float32{1, 2, 3, 4}
 }
+
+type BoxContainer[U any] struct {
+	inner U
+}
+
+func makeZero[U any]() U {
+	return BoxContainer[U]{}.inner
+}
+
+func fillStructFields[U any, N dtype.Nums](delta N) U {
+	b := BoxContainer[U]{}.inner
+	for _, k := range reflect.Arrays[U, N]() {
+		b[k] = b[k] + delta
+	}
+	return b
+}
+
+func forwardGenericTypes[A int, N dtype.Nums](delta N) ([testcpundef.Undef(A)]N, NumBox[testcpundef.Undef(A), N]) {
+	arr := makeZero[[testcpundef.Undef(A)]N]()
+	box := fillStructFields[NumBox[testcpundef.Undef(A), N], N](delta)
+	return arr, box
+}
+
+func TestGenericTypeArgs() ([4]float32, NumBox[4, float32]) {
+	return forwardGenericTypes[2, float32](scalarFromArray([1]float32{3}))
+	// Want:
+	// 0: [4]float32{0, 0, 0, 0}
+	// 1: NumBox[4, float32]{
+	// 	val: [4]float32{3, 3, 3, 3},
+	// 	opt: float32(3),
+	// }
+}
