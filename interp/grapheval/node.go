@@ -167,6 +167,8 @@ func (n *BackendNode) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) 
 		unaryNode, err = n.ao.Graph().Neg(n.node)
 	case token.NOT:
 		unaryNode, err = n.ao.Graph().LogicalNot(n.node)
+	case token.XOR:
+		unaryNode, err = n.ao.Graph().BitwiseNot(n.node)
 	default:
 		return nil, fmterr.InternalAt(env.File().FileSet(), expr.Src, "unary operator %s for %T not implemented", expr.Src.Op, n)
 	}

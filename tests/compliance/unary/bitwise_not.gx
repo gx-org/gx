@@ -1,0 +1,10 @@
+package bitwise_not
+
+// Upstream: UnaryOps/BitwiseNot
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L122-L134
+func TestBitwiseNotInt32() int32 {
+	x := int32([1]int32{7})
+	return ^x
+	// Want:
+	// int32(-8)
+}

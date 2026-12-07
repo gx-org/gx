@@ -20,6 +20,7 @@ import (
 
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/fmtexpr"
 	"github.com/gx-org/gx/interp/engine"
@@ -41,13 +42,25 @@ func NewIntNumber(x *ir.NumberInt) engine.ScalarNumber {
 	return newInt(x.Val)
 }
 
+func bitwiseNot(x *big.Int, typ ir.Type) *big.Int {
+	switch typ.Kind() {
+	case irkind.Uint32:
+		return new(big.Int).SetUint64(uint64(^uint32(x.Uint64())))
+	case irkind.Uint64:
+		return new(big.Int).SetUint64(^x.Uint64())
+	}
+	return new(big.Int).Not(x)
+}
+
 // UnaryOp applies a unary operator on x.
-func (n *elInt) UnaryOp(env ir.SourceFile, expr *ir.UnaryExpr) (engine.ScalarNumber, error) {
+func (n *elInt) UnaryOp(env ir.SourceFile, expr *ir.UnaryExpr, typ ir.Type) (engine.ScalarNumber, error) {
 	switch expr.Src.Op {
 	case token.ADD:
 		return n, nil
 	case token.SUB:
 		return newInt(new(big.Int).Neg(n.val)), nil
+	case token.XOR:
+		return newInt(bitwiseNot(n.val, typ)), nil
 	default:
 		return nil, fmterr.InternalAt(env.File().FileSet(), expr.Src, "unary operator %s for %T not implemented", expr.Src.Op, n)
 	}

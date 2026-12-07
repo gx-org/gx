@@ -33,7 +33,7 @@ func processUnaryExpr(pscope procScope, expr *ast.UnaryExpr) (exprNode, bool) {
 	x, ok := processExpr(pscope, expr.X)
 	n := &unaryExpr{src: expr, x: x}
 	switch expr.Op {
-	case token.SUB, token.ADD, token.NOT:
+	case token.SUB, token.ADD, token.NOT, token.XOR:
 		return n, ok
 	}
 	return n, pscope.Err().Appendf(expr, "unary operator %s not supported", expr.Op.String())
@@ -43,7 +43,7 @@ func (n *unaryExpr) source() ast.Node {
 	return n.src
 }
 
-func (n *unaryExpr) checkSub(scope resolveScope, x ir.Expr) bool {
+func (n *unaryExpr) checkOperand(scope resolveScope, x ir.Expr, valid func(ir.Type) bool, expected string) bool {
 	xType := x.Type()
 	if ir.IsInvalidType(xType) || xType.Kind() == irkind.Unknown {
 		return true
@@ -51,8 +51,8 @@ func (n *unaryExpr) checkSub(scope resolveScope, x ir.Expr) bool {
 	if array, isArray := xType.(ir.ArrayType); isArray {
 		xType = array.DataType()
 	}
-	if !ir.IsSigned(xType) {
-		return scope.Err().Appendf(n.src, "operator %s not defined on %s (expect a signed type)", n.src.Op.String(), xType.ReferString(scope.fileScope().File()))
+	if !valid(xType) {
+		return scope.Err().Appendf(n.src, "operator %s not defined on %s (expect %s)", n.src.Op.String(), xType.ReferString(scope.fileScope().File()), expected)
 	}
 	return true
 }
@@ -63,8 +63,11 @@ func (n *unaryExpr) buildExpr(scope resolveScope) (ir.Expr, bool) {
 	if !ok {
 		return ext, false
 	}
-	if n.src.Op == token.SUB {
-		ok = n.checkSub(scope, x)
+	switch n.src.Op {
+	case token.SUB:
+		ok = n.checkOperand(scope, x, ir.IsSigned, "a signed type")
+	case token.XOR:
+		ok = n.checkOperand(scope, x, ir.IsInteger, "an integer type")
 	}
 	return ext, ok
 }

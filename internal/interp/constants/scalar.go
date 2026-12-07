@@ -98,7 +98,7 @@ func (n *scalar) AlgExpr(eva ir.Evaluator) (cmp.Expr, error) {
 
 // EvalUnary greedily evaluates an unary expression.
 func (n *scalar) EvalUnary(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (engine.Constant, error) {
-	nb, err := n.nb.UnaryOp(env, expr)
+	nb, err := n.nb.UnaryOp(env, expr, typ)
 	return NewScalar(typ, nb), err
 }
 

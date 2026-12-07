@@ -1,0 +1,174 @@
+package xor01
+
+import "dtype"
+
+const constXor = ^7
+
+type (
+	myint  int32
+	myuint uint32
+)
+
+func TestXorConst() int {
+	return constXor
+	// Want:
+	// int(-8)
+}
+
+func TestXorInt() int {
+	a := 7
+	return ^a
+	// Want:
+	// int(-8)
+}
+
+func TestXorInt32() int32 {
+	a := int32(7)
+	return ^a
+	// Want:
+	// int32(-8)
+}
+
+func TestXorInt64() int64 {
+	a := int64(7)
+	return ^a
+	// Want:
+	// int64(-8)
+}
+
+func TestXorUint32() (uint32, uint32) {
+	a := uint32(0)
+	b := uint32(7)
+	return ^a, ^b
+	// Want:
+	// 0: uint32(4294967295)
+	// 1: uint32(4294967288)
+}
+
+func TestXorUint64() (uint64, uint64) {
+	a := uint64(0)
+	b := uint64(7)
+	return ^a, ^b
+	// Want:
+	// 0: uint64(18446744073709551615)
+	// 1: uint64(18446744073709551608)
+}
+
+func TestXorDouble() (uint32, uint64) {
+	a := uint32(7)
+	b := uint64(7)
+	return ^(^a), ^(^b)
+	// Want:
+	// 0: uint32(7)
+	// 1: uint64(7)
+}
+
+func TestXorUnsignedCastAndCompare() (uint64, bool) {
+	a := ^uint32(0)
+	return uint64(a), a == uint32(0xFFFFFFFF)
+	// Want:
+	// 0: uint64(4294967295)
+	// 1: bool(true)
+}
+
+func TestXorBackendScalars() (int, int32, int64, uint32, uint64) {
+	a := int([1]int{7})
+	b := int32([1]int32{-8})
+	c := int64([1]int64{0})
+	d := uint32([1]uint32{0})
+	e := uint64([1]uint64{7})
+	return ^a, ^b, ^c, ^d, ^e
+	// Want:
+	// 0: int(-8)
+	// 1: int32(7)
+	// 2: int64(-1)
+	// 3: uint32(4294967295)
+	// 4: uint64(18446744073709551608)
+}
+
+func TestXorConstAxis() [-(^2)]int32 {
+	return [3]int32{1, 2, 3}
+	// Want:
+	// [3]int32{1, 2, 3}
+}
+
+func TestXorNamedTypes() (myint, myuint) {
+	return ^myint(7), ^myuint(0)
+	// Want:
+	// 0: myint(-8)
+	// 1: myuint(4294967295)
+}
+
+func TestXorArrayInt32() [3]int32 {
+	a := [3]int32{0, 7, -8}
+	return ^a
+	// Want:
+	// [3]int32{-1, -8, 7}
+}
+
+func TestXorArrayInt64() [3]int64 {
+	a := [3]int64{0, 7, -8}
+	return ^a
+	// Want:
+	// [3]int64{-1, -8, 7}
+}
+
+func TestXorArrayUint32() [3]uint32 {
+	a := [3]uint32{0, 7, 0xFFFFFFFF}
+	return ^a
+	// Want:
+	// [3]uint32{4294967295, 4294967288, 0}
+}
+
+func TestXorArrayUint64() [3]uint64 {
+	a := [3]uint64{0, 7, 0xFFFFFFFFFFFFFFFF}
+	return ^a
+	// Want:
+	// [3]uint64{18446744073709551615, 18446744073709551608, 0}
+}
+
+func TestXorUintHexAndBinary() (bool, bool, [3]bool, [2]bool) {
+	s32 := ^uint32(0x0F0F0F0F) == uint32(0xF0F0F0F0)
+	s64 := ^uint64(0x0123456789ABCDEF) == uint64(0xFEDCBA9876543210)
+	a32 := [3]uint32{
+		0x00000000,
+		0xAAAAAAAA,
+		0b1111_0000_1010_0101_0000_1111_0101_1010,
+	}
+	want32 := [3]uint32{
+		0xFFFFFFFF,
+		0x55555555,
+		0B0000_1111_0101_1010_1111_0000_1010_0101,
+	}
+	a64 := [2]uint64{
+		0x0123456789ABCDEF,
+		0xFFFFFFFFFFFFFFFF,
+	}
+	want64 := [2]uint64{
+		0xFEDCBA9876543210,
+		0x0000000000000000,
+	}
+	return s32, s64, ^a32 == want32, ^a64 == want64
+	// Want:
+	// 0: bool(true)
+	// 1: bool(true)
+	// 2: [3]bool{true, true, true}
+	// 3: [2]bool{true, true}
+}
+
+func bitwiseNot[T dtype.Ints](x T) T {
+	return ^x
+}
+
+func bitwiseNotArray[T dtype.Ints](x [2]T) [2]T {
+	return ^x
+}
+
+func TestXorGeneric() (int32, uint32, [2]int32, [2]uint64) {
+	return bitwiseNot(int32(7)), bitwiseNot(uint32(0)), bitwiseNotArray([2]int32{7, -8}), bitwiseNotArray([2]uint64{0, 7})
+	// Want:
+	// 0: int32(-8)
+	// 1: uint32(4294967295)
+	// 2: [2]int32{-8, 7}
+	// 3: [2]uint64{18446744073709551615, 18446744073709551608}
+}

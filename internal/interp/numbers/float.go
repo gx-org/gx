@@ -55,7 +55,7 @@ func (n *elFloat) CmpOp(env ir.SourceFile, expr *ir.BinaryExpr, y engine.ScalarN
 }
 
 // UnaryOp applies a unary operator on x.
-func (n *elFloat) UnaryOp(env ir.SourceFile, expr *ir.UnaryExpr) (engine.ScalarNumber, error) {
+func (n *elFloat) UnaryOp(env ir.SourceFile, expr *ir.UnaryExpr, typ ir.Type) (engine.ScalarNumber, error) {
 	switch expr.Src.Op {
 	case token.ADD:
 		return n, nil
