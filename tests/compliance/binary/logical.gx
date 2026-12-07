@@ -1,0 +1,17 @@
+package logical
+
+// Upstream: BinaryOps/Logical/And
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L345-L357
+func TestLogicalAnd() [2]bool {
+	return [2]bool{true, false} && [2]bool{true, true}
+	// Want:
+	// [2]bool{true, false}
+}
+
+// Upstream: BinaryOps/Logical/Or
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L359-L371
+func TestLogicalOr() [2]bool {
+	return [2]bool{true, false} || [2]bool{true, true}
+	// Want:
+	// [2]bool{true, true}
+}

@@ -1,0 +1,51 @@
+package comparison
+
+// Upstream: BinaryOps/Comparison/Equal
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L486-L498
+func TestEqual() bool {
+	x := float32([1]float32{1.5})
+	y := float32([1]float32{1.5})
+	return x == y
+	// Want:
+	// bool(true)
+}
+
+// Upstream: BinaryOps/Comparison/GreaterOrEqual
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L500-L512
+func TestGreaterOrEqual() bool {
+	x := float32([1]float32{2.5})
+	y := float32([1]float32{1.5})
+	return x >= y
+	// Want:
+	// bool(true)
+}
+
+// Upstream: BinaryOps/Comparison/GreaterThan
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L514-L526
+func TestGreaterThan() bool {
+	x := float32([1]float32{2.5})
+	y := float32([1]float32{1.5})
+	return x > y
+	// Want:
+	// bool(true)
+}
+
+// Upstream: BinaryOps/Comparison/LessOrEqual
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L528-L540
+func TestLessOrEqual() bool {
+	x := float32([1]float32{1.0})
+	y := float32([1]float32{2.0})
+	return x <= y
+	// Want:
+	// bool(true)
+}
+
+// Upstream: BinaryOps/Comparison/LessThan
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L542-L554
+func TestLessThan() bool {
+	x := float32([1]float32{1.5})
+	y := float32([1]float32{2.5})
+	return x < y
+	// Want:
+	// bool(true)
+}
