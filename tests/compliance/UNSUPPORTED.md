@@ -9,6 +9,8 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 ### `float16`
 
+- `UnaryOps/Neg` (`float16` case)
+- `UnaryOps/Expm1` (`float16` case)
 - `UnaryOps/IsFinite` (`float16` case)
 - `DynamicOps/IsNaNAllFloatDTypes/Float16`
 - `DotGeneral/float16/DotProduct-with-f32-acc` (`dotgeneral.go:179-194`)
@@ -23,6 +25,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 ### `int8`, `uint8`, `int16`, and `uint16`
 
+- `BinaryOps/Bitwise/{And,Or,Xor}` (`uint8`)
 - `Bitcast/Uint32ToUint16` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
 - `Bitcast/Uint16ToUint32` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
 - `UnaryOps/BitCount` (`int8` case; `uint64` case ported in `unary/bits.gx`)
@@ -42,16 +45,24 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 ### `complex64` and `complex128`
 
+- `BinaryOps/Complex` (`complex64`)
+- `UnaryOps/ComplexUnary` (`complex64`)
 - `DotGeneral/complex64/small-matmul` (`dotgeneral.go:623-642`)
 
 ### Zero-sized axes
 
+- `BinaryOps/ZeroSizedBroadcast/*` (13 cases: `Add_1x4_0x4`, `Add_0x4_1x4`,
+  `Sub_1x4_0x4`, `Sub_0x4_1x4`, `Mul_1x4_0x4`, `Div_1x4_0x4`, `Max_1x4_0x4`,
+  `Min_0x4_1x4`, `Add_Scalar_0x4`, `Mul_MidAxis_1x0x3_2x1x3`, `Equal_1x4_0x4`,
+  `ShiftLeft_1x4_0x4`, and `Where_1x4_0x4_1x4`; all except `Add_Scalar_0x4`
+  also need implicit size-1 broadcasting)
 - `DynamicOps/BroadcastZeroDimensions/StaticZero`
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Empty`
 - `SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Empty`
 
 ### Dynamic and data-dependent shapes
 
+- `BinaryOps/Add/DynamicShapesBroadcasting/{Dim1Broadcast,ScalarBroadcast}`
 - `DataDependentOps/NonZero/*` (8 leaves; `DataDependentOps/NonZero/Float16` also needs `float16`)
 - `DataDependentOps/ConvAnonymousDynamicAxisDownstream`
 - `DynamicOps/*` (`dynamic.go`), except:
@@ -73,8 +84,9 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 ### Implicit size-1 broadcasting (GX only broadcasts scalars)
 
+- `BinaryOps/Add` (case `y4`: `[3][1]int32 + [1][2]int32`)
 - `SpecialOps/Where` (2D multidirectional broadcast and 3D broadcast with trailing dimension cases)
-- *(See also `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` under `num.Where` on `bool` values.)*
+- *(See also `BinaryOps/ZeroSizedBroadcast/*` under zero-sized axes and `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` under `num.Where` on `bool` values.)*
 
 ### `num.Where` on `bool` values
 
@@ -134,6 +146,7 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 
 ### Backend validation and error paths that GX rejects before reaching the backend
 
+- `BinaryOps/ZeroSizedBroadcast/InvalidNonUnitBroadcastToZero` (GX rejects mismatched shapes at compile time, so backend validation is not reachable)
 - `Exec/WrongNumberOfParameters`: GX validates argument count before calling `compute.Executable.Execute`.
 - `Exec/IncompatibleParameters`: GX validates argument shapes and dtypes before calling `compute.Executable.Execute`.
 - `SpecialOps/RNGBitsGenerator/Default/InvalidOutputDType` (`rng.go:326-337`;
