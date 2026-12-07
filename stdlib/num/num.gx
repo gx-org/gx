@@ -199,3 +199,26 @@ func ConvGeneral[
 	InputShape, KernelShape []int,
 	T dtype.Nums,
 ](input [InputShape...]T, kernel [KernelShape...]T) [convGeneralShape(InputShape, KernelShape, InputAxes, KernelAxes, OutputAxes, Strides, Paddings, InputDilations, KernelDilations, ChannelGroupCount, BatchGroupCount)...]T
+
+//gx:compeval
+func reduceWindowShape(shape, window, strides, baseDilations, windowDilations []int, paddings [][]int) []int
+
+// ReduceWindowSum applies a sliding-window sum reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowSum[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// ReduceWindowProduct applies a sliding-window product reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowProduct[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// ReduceWindowMax applies a sliding-window maximum reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowMax[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// ReduceWindowMin applies a sliding-window minimum reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowMin[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T

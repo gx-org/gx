@@ -1,0 +1,63 @@
+package reducewindow_err01
+
+import "num"
+
+func testReduceWindowBadWindowRank() [4]float32 {
+	return num.ReduceWindowSum[[]int{2, 2}, []int{}, []int{}, []int{}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: len(windowDimensions)=2, but operand rank is 1
+}
+
+func testReduceWindowBadStridesRank() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1, 1}, []int{}, []int{}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: len(strides)=2, but operand rank is 1
+}
+
+func testReduceWindowBadBaseDilationsRank() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{1, 1}, []int{}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: baseDilations is not nil and len(baseDilations)=2, but operand rank is 1
+}
+
+func testReduceWindowBadWindowDilationsRank() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{1, 1}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: windowDilations is not nil and len(windowDilations)=2, but operand rank is 1
+}
+
+func testReduceWindowBadPaddingsRank() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{}, [][]int{{0, 0}, {0, 0}}]([5]float32{}) // ERROR ReduceWindowOp: len(paddings)=2, but operand rank is 1
+}
+
+func testReduceWindowBadPaddingPairLen() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{}, [][]int{{1}}]([5]float32{}) // ERROR paddings[0] must have 2 elements [low, high], got 1
+}
+
+func testReduceWindowZeroWindow() [4]float32 {
+	return num.ReduceWindowSum[[]int{0}, []int{1}, []int{}, []int{}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: windowDimensions[0]=0 must be >= 1
+}
+
+func testReduceWindowZeroStride() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{0}, []int{}, []int{}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: strides[0]=0 must be >= 1
+}
+
+func testReduceWindowZeroBaseDilation() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{0}, []int{}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: baseDilations[0]=0 must be >= 1
+}
+
+func testReduceWindowZeroWindowDilation() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{0}, [][]int{}]([5]float32{}) // ERROR ReduceWindowOp: windowDilations[0]=0 must be >= 1
+}
+
+func testReduceWindowNegativePadding() [4]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{}, [][]int{{-1, 0}}]([5]float32{}) // ERROR ReduceWindowOp: paddings[0]=[-1, 0] must be non-negative
+}
+
+func testReduceWindowTooLarge() [1]float32 {
+	return num.ReduceWindowMax[[]int{4}, []int{1}, []int{}, []int{}, [][]int{}]([3]float32{}) // ERROR ReduceWindowOp: effective window dimension 4 for axis 0 is larger than padded effective input dimension 3
+}
+
+func testReduceWindowDilatedTooLarge() [1]float32 {
+	return num.ReduceWindowMax[[]int{3}, []int{1}, []int{}, []int{2}, [][]int{}]([4]float32{}) // ERROR ReduceWindowOp: effective window dimension 5 for axis 0 is larger than padded effective input dimension 4
+}
+
+func testReduceWindowWrongReturnShape() [3]float32 {
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{}, [][]int{}]([5]float32{}) // ERROR cannot use [4]float32 as [3]float32 value in return statement
+}
+
+func testReduceWindowBool() [2]bool {
+	return num.ReduceWindowMax[[]int{2}, []int{1}, []int{}, []int{}, [][]int{}]([3]bool{}) // ERROR bool does not satisfy dtype.Nums
+}

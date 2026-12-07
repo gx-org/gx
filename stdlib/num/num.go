@@ -56,6 +56,11 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("Where", evalWhere),
 		builtin.ImplementBuiltin("convGeneralShape", evalConvGeneralShape),
 		builtin.ImplementBuiltin("ConvGeneral", evalConvGeneral),
+		builtin.ImplementBuiltin("reduceWindowShape", evalReduceWindowShape),
+		builtin.ImplementBuiltin("ReduceWindowSum", evalReduceWindow(compute.ReduceOpSum)),
+		builtin.ImplementBuiltin("ReduceWindowProduct", evalReduceWindow(compute.ReduceOpProduct)),
+		builtin.ImplementBuiltin("ReduceWindowMax", evalReduceWindow(compute.ReduceOpMax)),
+		builtin.ImplementBuiltin("ReduceWindowMin", evalReduceWindow(compute.ReduceOpMin)),
 	},
 }
 

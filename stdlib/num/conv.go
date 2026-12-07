@@ -3,7 +3,7 @@ package num
 import (
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/dtypes"
-	"google3/third_party/golang/github_com/gomlx/compute/v/v0/shapeinference/shapeinference"
+	"github.com/gomlx/compute/shapeinference"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/coreiface"
@@ -47,7 +47,7 @@ func paddingsFromElement(el ir.Element) ([][2]int, error) {
 			return nil, err
 		}
 		if len(pair) != 2 {
-			return nil, ir.CompileErrorF("ConvGeneral: paddings[%d] must have 2 elements [low, high], got %d", i, len(pair))
+			return nil, ir.CompileErrorF("paddings[%d] must have 2 elements [low, high], got %d", i, len(pair))
 		}
 		out[i] = [2]int{pair[0], pair[1]}
 	}
