@@ -32,7 +32,15 @@ compliance tests.
    list the others in `UNSUPPORTED.md`.
 3. **File and comment conventions.** Write one `.gx` file per upstream subtest
    group. Every test function starts with a `// Upstream: <full subtest path>`
-   comment, for example `// Upstream: SpecialOps/Pad/EdgePadding`.
+   comment followed immediately by a `// Source:` permalink to the upstream
+   subtest at the pinned commit with line anchors. When several test functions
+   port cases of the same upstream subtest, they all link the lines of that
+   subtest. For example:
+
+   ```
+   // Upstream: SpecialOps/Pad/EdgePadding
+   // Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1907-L1928
+   ```
 4. **Upstream expected values.** Expected values come from upstream. When
    upstream computes them at runtime (reference implementations, generated
    data), compute them once with the upstream Go code and embed them, with a

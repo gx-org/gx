@@ -6,6 +6,7 @@ import (
 )
 
 // Upstream: UnaryOps/IsNaN
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L442-L453
 func TestIsNaNFloat32() [3]bool {
 	// IEEE 754 float32 bit patterns: 1.0, NaN, +Inf.
 	x := dtype.Reinterpret[float32]([3]uint32{

@@ -1,0 +1,14 @@
+package iota
+
+import "num"
+
+// Upstream: SpecialOps/Iota
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1665-L1672
+func TestIotaBFloat16() [2][3]bfloat16 {
+	return num.Iota[[]int{2, 3}, bfloat16](0)
+	// Want:
+	// [2][3]bfloat16{
+	// 	{0, 0, 0},
+	// 	{1, 1, 1},
+	// }
+}

@@ -1,0 +1,70 @@
+package where
+
+import "num"
+
+// Upstream: SpecialOps/Where
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L46-L55
+func TestWhereBFloat16Scalars() bfloat16 {
+	cond := bool([1]bool{true})
+	onTrue := bfloat16([1]bfloat16{7})
+	onFalse := bfloat16([1]bfloat16{11})
+	return num.Where(cond, onTrue, onFalse)
+	// Want:
+	// bfloat16(7)
+}
+
+// Upstream: SpecialOps/Where
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L66-L73
+func TestWhereInt32ScalarValues() [2]int32 {
+	return num.Where([2]bool{true, false}, int32(1), int32(0))
+	// Want:
+	// [2]int32{1, 0}
+}
+
+// Upstream: SpecialOps/Where
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L75-L82
+func TestWhereFloat32Vectors() [3]float32 {
+	return num.Where(
+		[3]bool{false, true, true},
+		[3]float32{1, 2, 3},
+		[3]float32{101, 102, 103},
+	)
+	// Want:
+	// [3]float32{101, 2, 3}
+}
+
+// Upstream: SpecialOps/Where
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L84-L91
+func TestWhereFloat32VectorOnTrueScalarOnFalse() [3]float32 {
+	return num.Where(
+		[3]bool{true, false, true},
+		[3]float32{1, 2, 3},
+		float32(10),
+	)
+	// Want:
+	// [3]float32{1, 10, 3}
+}
+
+// Upstream: SpecialOps/Where
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L93-L100
+func TestWhereFloat32ScalarOnTrueVectorOnFalse() [3]float32 {
+	return num.Where(
+		[3]bool{true, false, true},
+		float32(10),
+		[3]float32{1, 2, 3},
+	)
+	// Want:
+	// [3]float32{10, 2, 10}
+}
+
+// Upstream: SpecialOps/Where
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L102-L109
+func TestWhereFloat32VectorCondScalarValues() [3]float32 {
+	return num.Where(
+		[3]bool{true, false, true},
+		float32(10),
+		float32(20),
+	)
+	// Want:
+	// [3]float32{10, 20, 10}
+}

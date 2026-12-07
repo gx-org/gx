@@ -1,6 +1,7 @@
 package convert
 
 // Upstream: ConvertDType/ConvertDType/Int32ToFloat32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convert.go#L19-L31
 func TestInt32ToFloat32() float32 {
 	x := int32([1]int32{42})
 	return float32(x)
@@ -9,6 +10,7 @@ func TestInt32ToFloat32() float32 {
 }
 
 // Upstream: ConvertDType/ConvertDType/Float32ToBFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convert.go#L34-L46
 func TestFloat32ToBFloat16() bfloat16 {
 	x := float32([1]float32{3.14})
 	return bfloat16(x)
@@ -17,6 +19,7 @@ func TestFloat32ToBFloat16() bfloat16 {
 }
 
 // Upstream: ConvertDType/ConvertDType/BFloat16ToInt32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convert.go#L49-L61
 func TestBFloat16ToInt32() int32 {
 	x := bfloat16([1]bfloat16{7.8})
 	return int32(x)
@@ -25,6 +28,7 @@ func TestBFloat16ToInt32() int32 {
 }
 
 // Upstream: ConvertDType/ConvertDType/BoolToInt32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convert.go#L64-L76
 func TestBoolToInt32() int32 {
 	x := bool([1]bool{true})
 	return int32(x)
@@ -33,6 +37,7 @@ func TestBoolToInt32() int32 {
 }
 
 // Upstream: ConvertDType/ConvertDType/Float32ToBool
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convert.go#L79-L91
 func TestFloat32ToBool() bool {
 	x := float32([1]float32{1.0})
 	return bool(x)

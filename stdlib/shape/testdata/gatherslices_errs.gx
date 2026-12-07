@@ -1,0 +1,75 @@
+package gatherslices_errs
+
+import "shape"
+
+func testScalarOperand() float32 {
+	return shape.GatherSlices[1, []int{}, []int{}, []int{}, []int{}, false](float32(1), [1][1]int32{{0}}) // ERROR GatherSlices requires a non-scalar operand
+}
+
+func testIndexVectorAxisNegative() [2][3]float32 {
+	return shape.GatherSlices[-1, []int{1}, []int{0}, []int{0}, []int{1, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR indexVectorAxis -1 out of range [0, 2] for indices of rank 2
+}
+
+func testIndexVectorAxisTooLarge() [2][3]float32 {
+	return shape.GatherSlices[3, []int{1}, []int{0}, []int{0}, []int{1, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR indexVectorAxis 3 out of range [0, 2] for indices of rank 2
+}
+
+func testCollapsedAxisOutOfRange() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{2}, []int{0}, []int{1, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR collapsedSliceAxes axis 2 out of range [0, 2) for operand of rank 2
+}
+
+func testCollapsedAxisDuplicate() [2]float32 {
+	return shape.GatherSlices[1, []int{}, []int{0, 0}, []int{0}, []int{1, 1}, false]([4][3]float32{}, [2][1]int32{}) // ERROR collapsedSliceAxes axis 0 specified more than once
+}
+
+func testCollapsedAxisUnsorted() [2]float32 {
+	return shape.GatherSlices[1, []int{}, []int{1, 0}, []int{0}, []int{1, 1}, false]([4][3]float32{}, [2][1]int32{}) // ERROR collapsedSliceAxes must be sorted in ascending order
+}
+
+func testSliceSizesLengthMismatch() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1}, false]([4][3]float32{}, [2][1]int32{}) // ERROR sliceSizes length (1) must match operand rank (2)
+}
+
+func testOperandRankMismatch() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1, 2}, []int{0}, []int{0}, []int{1, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR len(collapsedSliceAxes) (1) + len(offsetOutputAxes) (2) must equal operand rank (2)
+}
+
+func testSliceSizeNegative() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, -1}, false]([4][3]float32{}, [2][1]int32{}) // ERROR sliceSize -1 for axis 1 must be non-negative
+}
+
+func testCollapsedSliceSizeNotOne() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{2, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR collapsed slice axis 0 must have sliceSize 1, got 2
+}
+
+func testSliceSizeExceedsOperand() [2][4]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, 4}, false]([4][3]float32{}, [2][1]int32{}) // ERROR sliceSize 4 for axis 1 exceeds operand dimension 3
+}
+
+func testStartIndexMapLengthMismatch() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0, 1}, []int{1, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR startIndexMap length (2) must match index vector size (1)
+}
+
+func testStartIndexMapOutOfRange() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{2}, []int{1, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR startIndexMap[0] = 2 out of range [0, 2) for operand of rank 2
+}
+
+func testStartIndexMapDuplicate() [2]float32 {
+	return shape.GatherSlices[1, []int{}, []int{0, 1}, []int{0, 0}, []int{1, 1}, false]([4][3]float32{}, [2][2]int32{}) // ERROR startIndexMap axis 0 specified more than once
+}
+
+func testOffsetOutputAxisOutOfRange() [2][3]float32 {
+	return shape.GatherSlices[1, []int{2}, []int{0}, []int{0}, []int{1, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR offsetOutputAxes axis 2 out of range [0, 2) for output of rank 2
+}
+
+func testOffsetOutputAxisDuplicate() [2][4][3]float32 {
+	return shape.GatherSlices[1, []int{1, 1}, []int{}, []int{0}, []int{4, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR offsetOutputAxes axis 1 specified more than once
+}
+
+func testOffsetOutputAxisUnsorted() [2][4][3]float32 {
+	return shape.GatherSlices[1, []int{2, 1}, []int{}, []int{0}, []int{4, 3}, false]([4][3]float32{}, [2][1]int32{}) // ERROR offsetOutputAxes must be sorted in ascending order
+}
+
+func testNonIntIndices() [2][3]float32 {
+	return shape.GatherSlices[1, []int{1}, []int{0}, []int{0}, []int{1, 3}, false]([4][3]float32{}, [2][1]float32{}) // ERROR float32 does not satisfy dtype.Ints
+}

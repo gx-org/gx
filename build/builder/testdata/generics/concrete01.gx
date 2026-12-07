@@ -3,6 +3,7 @@ package concrete01
 import (
 	"dtype"
 	"reflect"
+	"shape"
 	"testcpundef"
 )
 
@@ -341,4 +342,36 @@ func TestGenericSliceExpr() ([]float32, [][2]float32, []Box[2, float32], []float
 	// 4: [][2]float64{
 	// 	{3, 4},
 	// }
+}
+
+func forwardVariadic[N int, T dtype.Floats](s T, a [N]T) (T, [N]T) {
+	return sumVariadic(s, s + 1, s + 2), sumVariadicArrays[N, T](a, a + 1)
+}
+
+func collectVariadic[N int, T dtype.Floats](xs ...[N]T) [][N]T {
+	return xs
+}
+
+func forwardCollectVariadic[N int, T dtype.Floats](a [N]T) [][N]T {
+	return collectVariadic[N, T](a, a + 1)
+}
+
+func concatGeneric[N int, T dtype.Floats](a, b [N]T) [N + N]T {
+	return shape.Concat[0](a, b)
+}
+
+func TestGenericVarArgs() (float32, [2]float32, [][2]float32, [4]float32) {
+	s := scalarFromArray([1]float32{1})
+	a := [2]float32{1, 2}
+	b := [2]float32{3, 4}
+	sumS, sumA := forwardVariadic(s, a)
+	return sumS, sumA, forwardCollectVariadic(a), concatGeneric(a, b)
+	// Want:
+	// 0: float32(6)
+	// 1: [2]float32{3, 5}
+	// 2: [][2]float32{
+	// 	{1, 2},
+	// 	{2, 3},
+	// }
+	// 3: [4]float32{1, 2, 3, 4}
 }

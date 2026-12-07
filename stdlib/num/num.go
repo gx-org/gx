@@ -34,6 +34,14 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("Iota", evalIota),
 		builtin.ImplementBuiltin("IotaFull", evalIotaFull),
 		builtin.ImplementBuiltin("ReduceMax", evalReduceMax),
+		buildReduce("ReduceMin", func(g compute.Function) reduceFunc { return g.ReduceMin }),
+		buildReduce("ReduceProduct", func(g compute.Function) reduceFunc { return g.ReduceProduct }),
+		buildReduce("ReduceBitwiseAnd", func(g compute.Function) reduceFunc { return g.ReduceBitwiseAnd }),
+		buildReduce("ReduceBitwiseOr", func(g compute.Function) reduceFunc { return g.ReduceBitwiseOr }),
+		buildReduce("ReduceBitwiseXor", func(g compute.Function) reduceFunc { return g.ReduceBitwiseXor }),
+		buildReduce("ReduceLogicalAnd", func(g compute.Function) reduceFunc { return g.ReduceLogicalAnd }),
+		buildReduce("ReduceLogicalOr", func(g compute.Function) reduceFunc { return g.ReduceLogicalOr }),
+		buildReduce("ReduceLogicalXor", func(g compute.Function) reduceFunc { return g.ReduceLogicalXor }),
 		builtin.ImplementBuiltin("MatMul", evalDotGeneral),
 		builtin.ImplementBuiltin("MatVecMul", evalDotGeneral),
 		builtin.ImplementBuiltin("VecMatMul", evalDotGeneral),
@@ -46,6 +54,13 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("EinsumAccOut", evalEinsumAccOut),
 		builtin.ImplementBuiltin("whereShape", evalWhereShape),
 		builtin.ImplementBuiltin("Where", evalWhere),
+		builtin.ImplementBuiltin("convGeneralShape", evalConvGeneralShape),
+		builtin.ImplementBuiltin("ConvGeneral", evalConvGeneral),
+		builtin.ImplementBuiltin("reduceWindowShape", evalReduceWindowShape),
+		builtin.ImplementBuiltin("ReduceWindowSum", evalReduceWindow(compute.ReduceOpSum)),
+		builtin.ImplementBuiltin("ReduceWindowProduct", evalReduceWindow(compute.ReduceOpProduct)),
+		builtin.ImplementBuiltin("ReduceWindowMax", evalReduceWindow(compute.ReduceOpMax)),
+		builtin.ImplementBuiltin("ReduceWindowMin", evalReduceWindow(compute.ReduceOpMin)),
 	},
 }
 
@@ -111,4 +126,12 @@ func evalReduceSum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genA
 
 func evalReduceMax(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	return evalReduce(env, call, recv, genArgs, args, env.Engine().Graph().ReduceMax)
+}
+
+type reduceFunc = func(x compute.Value, axes ...int) (compute.Value, error)
+
+func buildReduce(name string, f func(graph compute.Function) reduceFunc) builtin.Builder {
+	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+		return evalReduce(env, call, recv, genArgs, args, f(env.Engine().Graph()))
+	})
 }

@@ -946,7 +946,11 @@ func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, error) {
 		args = append(args, el)
 	}
 	if ftype.VarArgs != nil {
-		varargsSlice, err := elements.NewSlice(ftype.VarArgs.Typ, varargs)
+		varargsType, err := concretizeType(fitp, expr, ftype.VarArgs.Typ)
+		if err != nil {
+			return nil, err
+		}
+		varargsSlice, err := elements.NewSlice(varargsType, varargs)
 		if err != nil {
 			return nil, err
 		}

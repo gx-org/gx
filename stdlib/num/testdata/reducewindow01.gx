@@ -1,0 +1,117 @@
+package reducewindow01
+
+import (
+	"dtype"
+	"num"
+)
+
+// Test options:
+// setStatic dim int 2
+
+var dim int
+
+func TestReduceWindowSum1D() [4]float32 {
+	x := [5]float32{1, 2, 3, 4, 5}
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{}, [][]int{}](x)
+	// Want:
+	// [4]float32{3, 5, 7, 9}
+}
+
+func TestReduceWindowSumDefaultStrides() [2]int32 {
+	x := [4]int32{1, 2, 3, 4}
+	return num.ReduceWindowSum[[]int{2}, []int{}, []int{}, []int{}, [][]int{}](x)
+	// Want:
+	// [2]int32{3, 7}
+}
+
+func TestReduceWindowSumIdentityDefaults() [3]float32 {
+	x := [3]float32{1, 2, 3}
+	return num.ReduceWindowSum[[]int{}, []int{}, []int{}, []int{}, [][]int{}](x)
+	// Want:
+	// [3]float32{1, 2, 3}
+}
+
+func TestReduceWindowSum2D() [2][2]int32 {
+	x := [3][3]int32{
+		{1, 2, 3},
+		{4, 5, 6},
+		{7, 8, 9},
+	}
+	return num.ReduceWindowSum[[]int{2, 2}, []int{1, 1}, []int{}, []int{}, [][]int{}](x)
+	// Want:
+	// [2][2]int32{
+	// 	{12, 16},
+	// 	{24, 28},
+	// }
+}
+
+func TestReduceWindowProductPad() [3]float32 {
+	x := [4]float32{1, 2, 3, 4}
+	return num.ReduceWindowProduct[[]int{2}, []int{2}, []int{}, []int{}, [][]int{{1, 1}}](x)
+	// Want:
+	// [3]float32{1, 6, 4}
+}
+
+func TestReduceWindowMaxWindowDilation() [3]float64 {
+	x := [7]float64{1, 2, 3, 4, 5, 6, 7}
+	return num.ReduceWindowMax[[]int{3}, []int{1}, []int{}, []int{2}, [][]int{}](x)
+	// Want:
+	// [3]float64{5, 6, 7}
+}
+
+func TestReduceWindowMaxBaseDilationAndPad() [5]float32 {
+	x := [3]float32{2, 5, 1}
+	return num.ReduceWindowMax[[]int{3}, []int{1}, []int{2}, []int{}, [][]int{{1, 1}}](x)
+	// Want:
+	// [5]float32{2, 5, 5, 5, 1}
+}
+
+func TestReduceWindowMin1D() [3]int32 {
+	x := [5]int32{4, -2, 7, 1, -5}
+	return num.ReduceWindowMin[[]int{3}, []int{1}, []int{}, []int{}, [][]int{}](x)
+	// Want:
+	// [3]int32{-2, -2, -5}
+}
+
+func TestReduceWindowMin2DWithPad() [2][2]float32 {
+	x := [2][2]float32{
+		{3, 1},
+		{4, 2},
+	}
+	return num.ReduceWindowMin[[]int{2, 2}, []int{2, 2}, []int{}, []int{}, [][]int{{1, 1}, {1, 1}}](x)
+	// Want:
+	// [2][2]float32{
+	// 	{3, 1},
+	// 	{4, 2},
+	// }
+}
+
+func TestReduceWindowStaticBatchDim() [dim][2]float32 {
+	x := num.IotaFull[[]int{dim, 4}, float32]()
+	return num.ReduceWindowMax[[]int{1, 2}, []int{1, 2}, []int{}, []int{}, [][]int{}](x)
+	// Want:
+	// [2][2]float32{
+	// 	{1, 3},
+	// 	{5, 7},
+	// }
+}
+
+func pool1DMax2[N int, T dtype.Nums](x [N]T) [2]T {
+	return num.ReduceWindowMax[[]int{2}, []int{2}, []int{}, []int{}, [][]int{}](x)
+}
+
+func TestReduceWindowGeneric() [2]int32 {
+	return pool1DMax2([4]int32{1, 4, 2, 3})
+	// Want:
+	// [2]int32{4, 3}
+}
+
+func pool1DGenericParams[W []int, T dtype.Nums](x [4]T) [3]T {
+	return num.ReduceWindowSum[W, []int{1}, []int{}, []int{}, [][]int{}](x)
+}
+
+func TestReduceWindowGenericParams() [3]float32 {
+	return pool1DGenericParams[[]int{2}]([4]float32{1, 2, 3, 4})
+	// Want:
+	// [3]float32{3, 5, 7}
+}

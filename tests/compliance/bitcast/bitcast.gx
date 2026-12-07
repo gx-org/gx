@@ -3,6 +3,7 @@ package bitcast
 import "dtype"
 
 // Upstream: Bitcast/Uint32ToFloat32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/bitcast.go#L15-L27
 func TestUint32ToFloat32() [1]float32 {
 	return dtype.Reinterpret[float32]([1]uint32{0x3F800000})
 	// Want:

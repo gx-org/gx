@@ -103,6 +103,30 @@ func vjpReduceMax[Axis []int, Shape []int, nums dtype.Nums](x [Shape...]nums) (
 // gx:@grad.SetVJP(vjpReduceMax)
 func ReduceMax[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
+// ReduceMin computes minimums along the specified axes.
+func ReduceMin[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
+
+// ReduceProduct computes products along the specified axes.
+func ReduceProduct[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
+
+// ReduceBitwiseAnd computes the bitwise AND along the specified axes.
+func ReduceBitwiseAnd[Axis []int, Shape []int, DType dtype.Ints](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
+
+// ReduceBitwiseOr computes the bitwise OR along the specified axes.
+func ReduceBitwiseOr[Axis []int, Shape []int, DType dtype.Ints](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
+
+// ReduceBitwiseXor computes the bitwise XOR along the specified axes.
+func ReduceBitwiseXor[Axis []int, Shape []int, DType dtype.Ints](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
+
+// ReduceLogicalAnd computes the logical AND along the specified axes.
+func ReduceLogicalAnd[Axis []int, Shape []int](x [Shape...]bool) [shape.ReduceAxes(Shape, Axis...)...]bool
+
+// ReduceLogicalOr computes the logical OR along the specified axes.
+func ReduceLogicalOr[Axis []int, Shape []int](x [Shape...]bool) [shape.ReduceAxes(Shape, Axis...)...]bool
+
+// ReduceLogicalXor computes the logical XOR along the specified axes.
+func ReduceLogicalXor[Axis []int, Shape []int](x [Shape...]bool) [shape.ReduceAxes(Shape, Axis...)...]bool
+
 // Sum along axes.
 func Sum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
@@ -143,3 +167,58 @@ func whereShape(sc, st, sf []int) []int
 // Where returns elements chosen from onTrue or onFalse depending on cond.
 // Each operand may be a scalar or an array; all non-scalar operands must have the same shape.
 func Where[T dtype.Nums, SC, ST, SF []int](cond [SC...]bool, onTrue [ST...]T, onFalse [SF...]T) [whereShape(SC, ST, SF)...]T
+
+//gx:compeval
+func convGeneralShape(
+	inputShape, kernelShape []int,
+	inputAxes, kernelAxes, outputAxes []int,
+	strides []int,
+	paddings [][]int,
+	inputDilations, kernelDilations []int,
+	channelGroupCount, batchGroupCount int,
+) []int
+
+// ConvGeneral computes a general N-dimensional convolution of input with kernel.
+//
+// Generic configuration parameters:
+//   - InputAxes: []int{InputBatch, InputChannels, InputSpatial...}
+//   - KernelAxes: []int{KernelInputChannels, KernelOutputChannels, KernelSpatial...}
+//   - OutputAxes: []int{OutputBatch, OutputChannels, OutputSpatial...}
+//   - Strides: stride per spatial axis (empty defaults to all 1s)
+//   - Paddings: [low, high] padding pair per spatial axis (empty defaults to no padding)
+//   - InputDilations: input dilation per spatial axis (empty defaults to all 1s)
+//   - KernelDilations: kernel dilation per spatial axis (empty defaults to all 1s)
+//   - ChannelGroupCount: number of channel groups (0 defaults to 1)
+//   - BatchGroupCount: number of batch groups (0 defaults to 1)
+func ConvGeneral[
+	InputAxes, KernelAxes, OutputAxes []int,
+	Strides []int,
+	Paddings [][]int,
+	InputDilations, KernelDilations []int,
+	ChannelGroupCount, BatchGroupCount int,
+	InputShape, KernelShape []int,
+	T dtype.Nums,
+](input [InputShape...]T, kernel [KernelShape...]T) [convGeneralShape(InputShape, KernelShape, InputAxes, KernelAxes, OutputAxes, Strides, Paddings, InputDilations, KernelDilations, ChannelGroupCount, BatchGroupCount)...]T
+
+//gx:compeval
+func reduceWindowShape(shape, window, strides, baseDilations, windowDilations []int, paddings [][]int) []int
+
+// ReduceWindowSum applies a sliding-window sum reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowSum[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// ReduceWindowProduct applies a sliding-window product reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowProduct[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// ReduceWindowMax applies a sliding-window maximum reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowMax[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// ReduceWindowMin applies a sliding-window minimum reduction to x.
+// Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
+// to Window; empty Paddings defaults to {0, 0} per axis.
+func ReduceWindowMin[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T

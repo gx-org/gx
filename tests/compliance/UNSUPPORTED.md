@@ -11,12 +11,17 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 
 - `UnaryOps/IsFinite` (`float16` case)
 - `DynamicOps/IsNaNAllFloatDTypes/Float16`
-- *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes.)*
+- *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes, and `SpecialOps/CumMax/1D_Float16` and `SpecialOps/CumSum/1D_Float16` under XLA PJRT CPU.)*
 
 ### `int8`, `uint8`, `int16`, and `uint16`
 
 - `Bitcast/Uint32ToUint16` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
 - `Bitcast/Uint16ToUint32` (`uint16`; also needs a size-changing `dtype.Reinterpret`)
+- `SpecialOps/Where` (`uint8` scalar-cond case)
+- `SpecialOps/Iota` (`int8` case)
+- `SpecialOps/Concatenate` (`int8` rank-2 axis-0 case)
+- `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint8[6]` (`uint8`)
+- `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint16[6]` (`uint16`)
 
 ### Sub-byte `int4`, `uint4`, `int2`, and `uint2`
 
@@ -27,6 +32,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 ### Zero-sized axes
 
 - `DynamicOps/BroadcastZeroDimensions/StaticZero`
+- `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Empty`
 
 ### Dynamic and data-dependent shapes
 
@@ -42,9 +48,16 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
     - `DynamicOps/BroadcastZeroDimensions/StaticZero` (zero-sized axes)
     - `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` (`num.Where` on `bool` values with size-1 broadcasting)
     - `DynamicOps/ConstantSliceMutation` (not applicable to GX)
+- `SpecialOps/DynamicReshape/*` (`ExplicitDynamicValues`, `MixedDynamicAndInferred`)
+- `SpecialOps/DynamicBroadcastInDim/*` (`BroadcastStaticToDynamic`, `BroadcastDynamicOperandPreservingAxis`)
+- `SpecialOps/DynamicIota`
+- `SpecialOps/DynamicPad/*` (`EdgePadding`, `InteriorPadding`, `NegativePadding`, `NegativeAndInteriorPadding`, `InteriorAndNegative2D`, `CropAllElements`, `PartialAxesConfigWithNegative`)
+- `SpecialOps/Reduce/DynamicShapeReduction`
+- `SpecialOps/Concatenate/DynamicNonConcatAxis`
 
 ### Implicit size-1 broadcasting (GX only broadcasts scalars)
 
+- `SpecialOps/Where` (2D multidirectional broadcast and 3D broadcast with trailing dimension cases)
 - *(See also `DynamicOps/WhereBoolAndAnonymousDynamic/MultidirectionalBroadcast` under `num.Where` on `bool` values.)*
 
 ### `num.Where` on `bool` values
@@ -60,10 +73,16 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 Ops missing on XLA PJRT CPU include `CumSum`, `CumMax`, and the `SplitMix64`,
 `PCG`, and `ChaCha8` RNGs.
 
+- `SpecialOps/CumMax/*` (`1D_Int32`, `2D_Float32`, `3D_Int64`, `1D_Float16`, `1D_BFloat16`; `1D_Float16` also needs `float16`)
+- `SpecialOps/CumSum/*` (`1D_Int32`, `2D_Float32`, `3D_Int64`, `1D_Float16`, `1D_BFloat16`; `1D_Float16` also needs `float16`)
+
 ### Go backend of vendored `gomlx/compute` v0.1.33
 
 Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 `DynamicSlice` and `BatchNorm*`.
+
+- `SpecialOps/DynamicSlice/*` (`1D_Clamped`, `2D_ScalarIndices`, `2D_VectorIndices`)
+- `SpecialOps/BatchNorm/{Inference,Training,Gradient}`
 
 ## Not applicable to GX
 

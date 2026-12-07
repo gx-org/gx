@@ -1,0 +1,13 @@
+package reshape
+
+// Upstream: SpecialOps/Reshape
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L176-L188
+func TestReshape() [2][2]int32 {
+	x := [4]int32{42, 0, 1, 2}
+	return ([2][2]int32)(x)
+	// Want:
+	// [2][2]int32{
+	// 	{42, 0},
+	// 	{1, 2},
+	// }
+}
