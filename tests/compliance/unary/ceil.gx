@@ -1,0 +1,12 @@
+package ceil
+
+import "math"
+
+// Upstream: UnaryOps/Ceil
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L271-L283
+func TestCeil() float32 {
+	x := float32([1]float32{1.6})
+	return math.Ceil(x)
+	// Want:
+	// float32(2)
+}

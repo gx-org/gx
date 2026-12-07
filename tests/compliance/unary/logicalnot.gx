@@ -1,0 +1,9 @@
+package logicalnot
+
+// Upstream: UnaryOps/LogicalNot
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L109-L121
+func TestLogicalNot() [3]bool {
+	return ![3]bool{true, false, true}
+	// Want:
+	// [3]bool{false, true, false}
+}

@@ -1,0 +1,12 @@
+package floor
+
+import "math"
+
+// Upstream: UnaryOps/Floor
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L284-L296
+func TestFloor() float32 {
+	x := float32([1]float32{1.6})
+	return math.Floor(x)
+	// Want:
+	// float32(1)
+}

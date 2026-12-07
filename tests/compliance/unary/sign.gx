@@ -1,0 +1,11 @@
+package sign
+
+import "math"
+
+// Upstream: UnaryOps/Sign
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L96-L108
+func TestSign() [3]int32 {
+	return math.Sign([3]int32{-1, 0, 2})
+	// Want:
+	// [3]int32{-1, 0, 1}
+}

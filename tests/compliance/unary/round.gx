@@ -1,0 +1,12 @@
+package round
+
+import "math"
+
+// Upstream: UnaryOps/Round
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L297-L309
+func TestRound() float32 {
+	x := float32([1]float32{1.6})
+	return math.Round(x)
+	// Want:
+	// float32(2)
+}

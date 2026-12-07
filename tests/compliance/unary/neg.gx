@@ -1,0 +1,26 @@
+package neg
+
+// Upstream: UnaryOps/Neg
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L27-L82
+func TestNegFloat32() float32 {
+	x := float32([1]float32{7})
+	return -x
+	// Want:
+	// float32(-7)
+}
+
+// Upstream: UnaryOps/Neg
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L27-L82
+func TestNegInt32() [2]int32 {
+	return -[2]int32{-1, 2}
+	// Want:
+	// [2]int32{1, -2}
+}
+
+// Upstream: UnaryOps/Neg
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L27-L82
+func TestNegBFloat16() [3]bfloat16 {
+	return -[3]bfloat16{-7, 13, 0}
+	// Want:
+	// [3]bfloat16{7, -13, -0}
+}
