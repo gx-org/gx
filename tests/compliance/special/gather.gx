@@ -1,0 +1,63 @@
+package gather
+
+import (
+	"num"
+	"shape"
+)
+
+// Upstream: SpecialOps/Gather
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1714-L1746
+func TestGather() [3][3][2][1]float32 {
+	operand := ([4][3][2][2]float32)(num.Iota[[]int{4 * 3 * 2 * 2}, float32](0))
+	startIndices := [3][3][2]int32{
+		{{0, 1}, {0, 1}, {0, 1}},
+		{{0, 0}, {0, 0}, {1, 1}},
+		{{0, 0}, {1, 1}, {0, 0}},
+	}
+	return shape.GatherSlices[1, []int{1, 3}, []int{0, 2}, []int{0, 2, 3}, []int{1, 3, 1, 1}, false](operand, startIndices)
+	// Want:
+	// [3][3][2][1]float32{
+	// 	{
+	// 		{
+	// 			{0},
+	// 			{15},
+	// 		},
+	// 		{
+	// 			{4},
+	// 			{19},
+	// 		},
+	// 		{
+	// 			{8},
+	// 			{23},
+	// 		},
+	// 	},
+	// 	{
+	// 		{
+	// 			{1},
+	// 			{1},
+	// 		},
+	// 		{
+	// 			{5},
+	// 			{5},
+	// 		},
+	// 		{
+	// 			{9},
+	// 			{9},
+	// 		},
+	// 	},
+	// 	{
+	// 		{
+	// 			{2},
+	// 			{2},
+	// 		},
+	// 		{
+	// 			{6},
+	// 			{6},
+	// 		},
+	// 		{
+	// 			{10},
+	// 			{10},
+	// 		},
+	// 	},
+	// }
+}
