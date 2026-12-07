@@ -1,0 +1,12 @@
+package div
+
+// Upstream: BinaryOps/Div
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L258-L270
+func TestDivInt32() [2][2]int32 {
+	return [2][2]int32{{-6, 9}, {12, 15}} / [2][2]int32{{2, 3}, {4, 5}}
+	// Want:
+	// [2][2]int32{
+	// 	{-3, 3},
+	// 	{3, 3},
+	// }
+}
