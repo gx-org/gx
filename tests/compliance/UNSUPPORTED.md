@@ -21,6 +21,11 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
   (`dotgeneral.go:379-421`)
 - `DotGeneral/DTypes/*` (52 combinations involving `Float16`,
   `dotgeneral.go:446-499`: `Float16_*_*`, `*_Float16_*`, and `*_*_Float16`)
+- `ConvGeneral/*/Float16` (12 leaves, `convgeneral.go:78-377`:
+  `1D_with_padding`, `1D_with_stride_2`, `1D_with_input_dilation`,
+  `1D_with_kernel_dilation`, `1D_with_feature_groups`, `1D_with_batch_groups`,
+  `2D`, `3D`, `2D_convolution_with_transposed_output`, `1D_ChannelsLast`,
+  `2D_ChannelsLast`, `2D_ChannelsLast_VJP_wrt_Kernel`)
 - *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes, and `SpecialOps/CumMax/1D_Float16` and `SpecialOps/CumSum/1D_Float16` under XLA PJRT CPU.)*
 
 ### `int8`, `uint8`, `int16`, and `uint16`
@@ -131,6 +136,17 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 - `DotGeneral/DTypes/Float64_BFloat16_{InvalidDType,Float32,Float64,BFloat16}`
   (`dotgeneral.go:446-499`; same `BFloat16,BFloat16` limitation)
 
+### XLA PJRT GPU
+
+- `ConvGeneral/1D_with_padding/{Int32,Uint64}`,
+  `ConvGeneral/1D_with_stride_2/{Int32,Uint64}`,
+  `ConvGeneral/1D_with_input_dilation/{Int32,Uint64}`,
+  `ConvGeneral/1D_with_kernel_dilation/{Int32,Uint64}`,
+  `ConvGeneral/1D_with_feature_groups/{Int32,Uint64}`, and
+  `ConvGeneral/1D_with_batch_groups/{Int32,Uint64}` (`convgeneral.go:78-226`;
+  XLA GPU cuDNN rejects non-`s8` integer convolutions; `Uint64` also fails on
+  XLA PJRT TPU)
+
 ### XLA PJRT TPU
 
 - `DotGeneral/bfloat16/DotProduct-with-f32-acc` (`dotgeneral.go:162-177`;
@@ -141,6 +157,14 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
   (`dotgeneral.go:446-499`; same `ALG_DOT_F32_F32_F32` TPU compilation error)
 - `DotGeneral/DTypes/Float64_Float32_{InvalidDType,Float32,Float64,BFloat16}`
   (`dotgeneral.go:446-499`; same `ALG_DOT_F32_F32_F32` TPU compilation error)
+- `ConvGeneral/1D_with_padding/Uint64`,
+  `ConvGeneral/1D_with_stride_2/Uint64`,
+  `ConvGeneral/1D_with_input_dilation/Uint64`,
+  `ConvGeneral/1D_with_kernel_dilation/Uint64`,
+  `ConvGeneral/1D_with_feature_groups/Uint64`, and
+  `ConvGeneral/1D_with_batch_groups/Uint64` (`convgeneral.go:78-226`; XLA TPU
+  does not implement 64-bit element-type rewriting for `u64` `convolution` HLO;
+  also fails on XLA PJRT GPU)
 
 ## Not applicable to GX
 

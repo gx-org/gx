@@ -1,0 +1,412 @@
+package conv1d
+
+import (
+	"dtype"
+	"math"
+	"num"
+)
+
+func conv1DWithPadding[T dtype.Nums]() [2][4][3]T {
+	input := num.IotaFull[[]int{2, 3, 5}, T]()
+	kernel := num.IotaFull[[]int{3, 4, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{2},
+		[][]int{{0, 1}},
+		[]int{1},
+		[]int{1},
+		1,
+		1,
+	](input, kernel)
+}
+
+func conv1DWithStride2[T dtype.Nums]() [1][3][3]T {
+	input := num.IotaFull[[]int{1, 2, 6}, T]()
+	kernel := num.IotaFull[[]int{2, 3, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{2},
+		[][]int{{0, 0}},
+		[]int{1},
+		[]int{1},
+		1,
+		1,
+	](input, kernel)
+}
+
+func conv1DWithInputDilation[T dtype.Nums]() [1][3][6]T {
+	input := num.IotaFull[[]int{1, 2, 4}, T]()
+	kernel := num.IotaFull[[]int{2, 3, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{1},
+		[][]int{{0, 0}},
+		[]int{2},
+		[]int{1},
+		1,
+		1,
+	](input, kernel)
+}
+
+func conv1DWithKernelDilation[T dtype.Nums]() [1][3][4]T {
+	input := num.IotaFull[[]int{1, 2, 6}, T]()
+	kernel := num.IotaFull[[]int{2, 3, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{1},
+		[][]int{{0, 0}},
+		[]int{1},
+		[]int{2},
+		1,
+		1,
+	](input, kernel)
+}
+
+func conv1DWithFeatureGroups[T dtype.Nums]() [1][4][4]T {
+	input := num.IotaFull[[]int{1, 6, 5}, T]()
+	kernel := num.IotaFull[[]int{3, 4, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{1},
+		[][]int{{0, 0}},
+		[]int{1},
+		[]int{1},
+		2,
+		1,
+	](input, kernel)
+}
+
+func conv1DWithBatchGroups[T dtype.Nums]() [2][4][4]T {
+	input := num.IotaFull[[]int{4, 2, 5}, T]()
+	kernel := num.IotaFull[[]int{2, 4, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{0, 1, 2},
+		[]int{1},
+		[][]int{{0, 0}},
+		[]int{1},
+		[]int{1},
+		1,
+		2,
+	](input, kernel)
+}
+
+// Upstream: ConvGeneral/1D_with_padding/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L78-L108
+func Test1DWithPaddingFloat32() [2][4][3]float32 {
+	return conv1DWithPadding[float32]()
+	// Want:
+	// [2][4][3]float32{
+	// 	{
+	// 		{442, 544, 296},
+	// 		{508, 634, 350},
+	// 		{574, 724, 404},
+	// 		{640, 814, 458},
+	// 	},
+	// 	{
+	// 		{1207, 1309, 656},
+	// 		{1453, 1579, 800},
+	// 		{1699, 1849, 944},
+	// 		{1945, 2119, 1088},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_padding/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L78-L108
+func Test1DWithPaddingFloat64() [2][4][3]float64 {
+	return conv1DWithPadding[float64]()
+	// Want:
+	// [2][4][3]float64{
+	// 	{
+	// 		{442, 544, 296},
+	// 		{508, 634, 350},
+	// 		{574, 724, 404},
+	// 		{640, 814, 458},
+	// 	},
+	// 	{
+	// 		{1207, 1309, 656},
+	// 		{1453, 1579, 800},
+	// 		{1699, 1849, 944},
+	// 		{1945, 2119, 1088},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_padding/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L78-L108
+func Test1DWithPaddingBFloat16() bool {
+	got := [2][4][3]float64(conv1DWithPadding[bfloat16]())
+	want := [2][4][3]float64{
+		{
+			{442, 544, 296},
+			{508, 634, 350},
+			{574, 724, 404},
+			{640, 814, 458},
+		},
+		{
+			{1207, 1309, 656},
+			{1453, 1579, 800},
+			{1699, 1849, 944},
+			{1945, 2119, 1088},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
+
+// Upstream: ConvGeneral/1D_with_stride_2/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L109-L131
+func Test1DWithStride2Float32() [1][3][3]float32 {
+	return conv1DWithStride2[float32]()
+	// Want:
+	// [1][3][3]float32{
+	// 	{
+	// 		{86, 114, 142},
+	// 		{114, 158, 202},
+	// 		{142, 202, 262},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_stride_2/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L109-L131
+func Test1DWithStride2Float64() [1][3][3]float64 {
+	return conv1DWithStride2[float64]()
+	// Want:
+	// [1][3][3]float64{
+	// 	{
+	// 		{86, 114, 142},
+	// 		{114, 158, 202},
+	// 		{142, 202, 262},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_stride_2/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L109-L131
+func Test1DWithStride2BFloat16() bool {
+	got := [1][3][3]float64(conv1DWithStride2[bfloat16]())
+	want := [1][3][3]float64{
+		{
+			{86, 114, 142},
+			{114, 158, 202},
+			{142, 202, 262},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
+
+// Upstream: ConvGeneral/1D_with_input_dilation/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L132-L154
+func Test1DWithInputDilationFloat32() [1][3][6]float32 {
+	return conv1DWithInputDilation[float32]()
+	// Want:
+	// [1][3][6]float32{
+	// 	{
+	// 		{24, 36, 30, 44, 36, 52},
+	// 		{32, 48, 42, 60, 52, 72},
+	// 		{40, 60, 54, 76, 68, 92},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_input_dilation/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L132-L154
+func Test1DWithInputDilationFloat64() [1][3][6]float64 {
+	return conv1DWithInputDilation[float64]()
+	// Want:
+	// [1][3][6]float64{
+	// 	{
+	// 		{24, 36, 30, 44, 36, 52},
+	// 		{32, 48, 42, 60, 52, 72},
+	// 		{40, 60, 54, 76, 68, 92},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_input_dilation/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L132-L154
+func Test1DWithInputDilationBFloat16() bool {
+	got := [1][3][6]float64(conv1DWithInputDilation[bfloat16]())
+	want := [1][3][6]float64{
+		{
+			{24, 36, 30, 44, 36, 52},
+			{32, 48, 42, 60, 52, 72},
+			{40, 60, 54, 76, 68, 92},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
+
+// Upstream: ConvGeneral/1D_with_kernel_dilation/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L155-L177
+func Test1DWithKernelDilationFloat32() [1][3][4]float32 {
+	return conv1DWithKernelDilation[float32]()
+	// Want:
+	// [1][3][4]float32{
+	// 	{
+	// 		{94, 108, 122, 136},
+	// 		{126, 148, 170, 192},
+	// 		{158, 188, 218, 248},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_kernel_dilation/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L155-L177
+func Test1DWithKernelDilationFloat64() [1][3][4]float64 {
+	return conv1DWithKernelDilation[float64]()
+	// Want:
+	// [1][3][4]float64{
+	// 	{
+	// 		{94, 108, 122, 136},
+	// 		{126, 148, 170, 192},
+	// 		{158, 188, 218, 248},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_kernel_dilation/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L155-L177
+func Test1DWithKernelDilationBFloat16() bool {
+	got := [1][3][4]float64(conv1DWithKernelDilation[bfloat16]())
+	want := [1][3][4]float64{
+		{
+			{94, 108, 122, 136},
+			{126, 148, 170, 192},
+			{158, 188, 218, 248},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
+
+// Upstream: ConvGeneral/1D_with_feature_groups/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L178-L200
+func Test1DWithFeatureGroupsFloat32() [1][4][4]float32 {
+	return conv1DWithFeatureGroups[float32]()
+	// Want:
+	// [1][4][4]float32{
+	// 	{
+	// 		{442, 493, 544, 595},
+	// 		{508, 571, 634, 697},
+	// 		{1699, 1774, 1849, 1924},
+	// 		{1945, 2032, 2119, 2206},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_feature_groups/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L178-L200
+func Test1DWithFeatureGroupsFloat64() [1][4][4]float64 {
+	return conv1DWithFeatureGroups[float64]()
+	// Want:
+	// [1][4][4]float64{
+	// 	{
+	// 		{442, 493, 544, 595},
+	// 		{508, 571, 634, 697},
+	// 		{1699, 1774, 1849, 1924},
+	// 		{1945, 2032, 2119, 2206},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_feature_groups/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L178-L200
+func Test1DWithFeatureGroupsBFloat16() bool {
+	got := [1][4][4]float64(conv1DWithFeatureGroups[bfloat16]())
+	want := [1][4][4]float64{
+		{
+			{442, 493, 544, 595},
+			{508, 571, 634, 697},
+			{1699, 1774, 1849, 1924},
+			{1945, 2032, 2119, 2206},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
+
+// Upstream: ConvGeneral/1D_with_batch_groups/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L201-L226
+func Test1DWithBatchGroupsFloat32() [2][4][4]float32 {
+	return conv1DWithBatchGroups[float32]()
+	// Want:
+	// [2][4][4]float32{
+	// 	{
+	// 		{95, 113, 131, 149},
+	// 		{119, 145, 171, 197},
+	// 		{823, 857, 891, 925},
+	// 		{1007, 1049, 1091, 1133},
+	// 	},
+	// 	{
+	// 		{275, 293, 311, 329},
+	// 		{379, 405, 431, 457},
+	// 		{1163, 1197, 1231, 1265},
+	// 		{1427, 1469, 1511, 1553},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_batch_groups/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L201-L226
+func Test1DWithBatchGroupsFloat64() [2][4][4]float64 {
+	return conv1DWithBatchGroups[float64]()
+	// Want:
+	// [2][4][4]float64{
+	// 	{
+	// 		{95, 113, 131, 149},
+	// 		{119, 145, 171, 197},
+	// 		{823, 857, 891, 925},
+	// 		{1007, 1049, 1091, 1133},
+	// 	},
+	// 	{
+	// 		{275, 293, 311, 329},
+	// 		{379, 405, 431, 457},
+	// 		{1163, 1197, 1231, 1265},
+	// 		{1427, 1469, 1511, 1553},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_with_batch_groups/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L201-L226
+func Test1DWithBatchGroupsBFloat16() bool {
+	got := [2][4][4]float64(conv1DWithBatchGroups[bfloat16]())
+	want := [2][4][4]float64{
+		{
+			{95, 113, 131, 149},
+			{119, 145, 171, 197},
+			{823, 857, 891, 925},
+			{1007, 1049, 1091, 1133},
+		},
+		{
+			{275, 293, 311, 329},
+			{379, 405, 431, 457},
+			{1163, 1197, 1231, 1265},
+			{1427, 1469, 1511, 1553},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
