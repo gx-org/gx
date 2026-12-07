@@ -1,0 +1,43 @@
+package add
+
+// Upstream: BinaryOps/Add
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L17-L66
+func TestAddBFloat16Scalar() bfloat16 {
+	x := bfloat16([1]bfloat16{7})
+	y := bfloat16([1]bfloat16{11})
+	return x + y
+	// Want:
+	// bfloat16(18)
+}
+
+// Upstream: BinaryOps/Add
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L17-L66
+// Deviation: upstream passes rhs as [1]int32{1}; GX does not support implicit
+// size-1 broadcasting, so rhs is passed as scalar int32(1).
+func TestAddBroadcastScalar() [2]int32 {
+	return [2]int32{-1, 2} + int32(1)
+	// Want:
+	// [2]int32{0, 3}
+}
+
+// Upstream: BinaryOps/Add
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L17-L66
+func TestAdd2DScalar() [2][1]int32 {
+	return [2][1]int32{{-1}, {2}} + int32(-1)
+	// Want:
+	// [2][1]int32{
+	// 	{-2},
+	// 	{1},
+	// }
+}
+
+// Upstream: BinaryOps/Add
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L17-L66
+func TestAddUint64() [2][2]uint64 {
+	return [2][2]uint64{{1, 2}, {3, 4}} + [2][2]uint64{{4, 3}, {2, 1}}
+	// Want:
+	// [2][2]uint64{
+	// 	{5, 5},
+	// 	{5, 5},
+	// }
+}

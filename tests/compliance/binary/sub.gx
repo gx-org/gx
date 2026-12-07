@@ -1,0 +1,11 @@
+package sub
+
+// Upstream: BinaryOps/Sub
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/binary.go#L242-L256
+func TestSubBFloat16Scalar() bfloat16 {
+	x := bfloat16([1]bfloat16{7})
+	y := bfloat16([1]bfloat16{11})
+	return x - y
+	// Want:
+	// bfloat16(-4)
+}
