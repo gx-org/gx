@@ -1,0 +1,12 @@
+package rsqrt
+
+import "math"
+
+// Upstream: UnaryOps/Rsqrt
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L310-L322
+func TestRsqrt() float32 {
+	x := float32([1]float32{4.0})
+	return math.Rsqrt(x)
+	// Want:
+	// float32(0.5)
+}

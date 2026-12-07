@@ -1,0 +1,12 @@
+package log
+
+import "math"
+
+// Upstream: UnaryOps/Log
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L245-L257
+func TestLog() float32 {
+	x := float32([1]float32{2.718281828459045})
+	return math.Log(x)
+	// Want:
+	// float32(1)
+}

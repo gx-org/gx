@@ -1,0 +1,30 @@
+package expm1
+
+import "math"
+
+// Upstream: UnaryOps/Expm1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L196-L244
+func TestExpm1Float32() bool {
+	x := float32([1]float32{1.0})
+	return math.Abs(math.Expm1(x)-float32(1.71828)) < 1e-4
+	// Want:
+	// bool(true)
+}
+
+// Upstream: UnaryOps/Expm1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L196-L244
+func TestExpm1Float64() float64 {
+	x := float64([1]float64{1.0})
+	return math.Expm1(x)
+	// Want:
+	// float64(1.7182818285)
+}
+
+// Upstream: UnaryOps/Expm1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/unary.go#L196-L244
+func TestExpm1BFloat16() bool {
+	x := bfloat16([1]bfloat16{1.0})
+	return math.Abs(float32(math.Expm1(x))-float32(1.71828)) < 2e-2
+	// Want:
+	// bool(true)
+}
