@@ -33,3 +33,11 @@ func testIsNaNWithInt() [2]bool {
 func testIsNaNWithMismatchedShape() [1]bool {
 	return math.IsNaN([2]float32{1, 2}) // ERROR cannot use [2]bool as [1]bool value in return statement
 }
+
+func testBitCountWithFloat() [2]float32 {
+	return math.BitCount([2]float32{1, 2}) // ERROR float32 does not satisfy dtype.Ints
+}
+
+func testClzWithFloat() [2]float32 {
+	return math.Clz([2]float32{1, 2}) // ERROR float32 does not satisfy dtype.Ints
+}

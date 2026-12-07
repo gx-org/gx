@@ -51,8 +51,14 @@ const (
 // Abs returns the absolute value of x.
 func Abs[T dtype.Nums, S []int]([S...]T) [S...]T
 
+// BitCount returns the number of bits set to one in each element of x.
+func BitCount[T dtype.Ints, S []int](x [S...]T) [S...]T
+
 // Ceil returns the ceiling of x.
 func Ceil[T dtype.Nums, S []int]([S...]T) [S...]T
+
+// Clz returns the number of leading zero bits in each element of x.
+func Clz[T dtype.Ints, S []int](x [S...]T) [S...]T
 
 // Cos returns the cosine of x.
 func Cos[T dtype.Nums, S []int]([S...]T) [S...]T
