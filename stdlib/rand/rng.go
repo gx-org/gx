@@ -25,15 +25,22 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func evalPhilox(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element, dtyp dtypes.DType) ([]ir.Element, error) {
-	philox, err := elements.ToNamedType(recv)
+func evalRNGBitGenerator(
+	env *engine.Env,
+	call *ir.FuncCallExpr,
+	recv ir.Element,
+	genArgs, args []ir.Element,
+	algorithm compute.RNGAlgorithm,
+	dtype dtypes.DType,
+) ([]ir.Element, error) {
+	source, err := elements.ToNamedType(recv)
 	if err != nil {
 		return nil, err
 	}
 	mat := builtin.Materialiser(env)
-	philoxStruct := ir.Underlying(philox.Type()).(*ir.StructType)
-	stateArray := philoxStruct.Fields.FindField("state")
-	field, err := philox.Select(env, &ir.SelectorExpr{
+	sourceStruct := ir.Underlying(source.Type()).(*ir.StructType)
+	stateArray := sourceStruct.Fields.FindField("state")
+	field, err := source.Select(env, &ir.SelectorExpr{
 		X:    call,
 		Stor: stateArray.Storage(),
 	})
@@ -50,13 +57,13 @@ func evalPhilox(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 		return nil, err
 	}
 	bckGraph := eng.Graph()
-	targetShape := shapes.Shape{DType: dtyp, Dimensions: dimensions}
-	newState, values, err := bckGraph.RNGBitGenerator(stateNode, targetShape, compute.RNGPhilox)
+	targetShape := shapes.Shape{DType: dtype, Dimensions: dimensions}
+	newState, values, err := bckGraph.RNGBitGenerator(stateNode, targetShape, algorithm)
 	if err != nil {
 		return nil, err
 	}
 
-	philoxStateElement, err := materialise.ElementFromNode(env.ExprEval(), mat, newState, stateArray.Storage().Type())
+	stateElement, err := materialise.ElementFromNode(env.ExprEval(), mat, newState, stateArray.Storage().Type())
 	if err != nil {
 		return nil, err
 	}
@@ -65,22 +72,20 @@ func evalPhilox(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 		return nil, err
 	}
 	strt, err := elements.NewStruct(
-		philoxStruct,
-		map[string]ir.Element{"state": philoxStateElement[0]},
+		sourceStruct,
+		map[string]ir.Element{"state": stateElement[0]},
 	)
 	if err != nil {
 		return nil, err
 	}
 	return []ir.Element{
-		elements.NewNamedType(philox.TypeMethods(), strt),
+		elements.NewNamedType(source.TypeMethods(), strt),
 		valuesElement[0],
 	}, nil
 }
 
-func evalPhiloxUint32(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return evalPhilox(env, call, recv, genArgs, args, dtypes.Uint32)
-}
-
-func evalPhiloxUint64(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return evalPhilox(env, call, recv, genArgs, args, dtypes.Uint64)
+func buildRNGBitGenerator(name string, algorithm compute.RNGAlgorithm, dtype dtypes.DType) builtin.Builder {
+	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+		return evalRNGBitGenerator(env, call, recv, genArgs, args, algorithm, dtype)
+	})
 }

@@ -36,8 +36,8 @@ import (
 	_ "github.com/gx-org/gx/examples/linearregression/linearregression"
 
 	gxdep0 "github.com/gx-org/gx/stdlib/bindings/go/num_go_gx"
-	gxdep2 "github.com/gx-org/gx/stdlib/bindings/go/rand_go_gx"
-	gxdep1 "github.com/gx-org/gx/stdlib/bindings/go/shape_go_gx"
+	gxdep1 "github.com/gx-org/gx/stdlib/bindings/go/rand_go_gx"
+	gxdep2 "github.com/gx-org/gx/stdlib/bindings/go/shape_go_gx"
 )
 
 // Force some package dependencies.
@@ -78,8 +78,8 @@ type PackageHandle struct {
 
 	// Package dependencies
 	gxdep0 *gxdep0.PackageHandle
-	gxdep2 *gxdep2.PackageHandle
 	gxdep1 *gxdep1.PackageHandle
+	gxdep2 *gxdep2.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -124,13 +124,13 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	handle.gxdep2, err = gxdep2.Build(
+	handle.gxdep1, err = gxdep1.Build(
 		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
-	handle.gxdep1, err = gxdep1.Build(
+	handle.gxdep2, err = gxdep2.Build(
 		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
@@ -489,7 +489,7 @@ type Target struct {
 	handle handleTarget
 	value  *elements.NamedType
 
-	rnd     *gxdep2.Rand
+	rnd     *gxdep1.Rand
 	weights types.Array[float32]
 	bias    types.Atom[float32]
 }
@@ -527,8 +527,8 @@ func (t *Types) MarshalTarget(val hostio.Value) (s *Target, err error) {
 			return
 		}
 	}
-	var field0 *gxdep2.Rand
-	field0, err = t.handle.gxdep2.Types.MarshalRand(fields[0])
+	var field0 *gxdep1.Rand
+	field0, err = t.handle.gxdep1.Types.MarshalRand(fields[0])
 	if err != nil {
 		return
 	}
@@ -585,7 +585,7 @@ func (h *handleTarget) NewFromField(field *ir.Field) (types.Bridge, error) {
 	name := field.Name.Name
 	switch name {
 	case "rnd":
-		return h.pkg.handle.gxdep2.Types.NewRand().Bridge(), nil
+		return h.pkg.handle.gxdep1.Types.NewRand().Bridge(), nil
 	case "weights":
 		return nil, errors.Errorf("cannot create a new instance for field weights: type types.Array[float32] not supported")
 	case "bias":
@@ -608,9 +608,9 @@ func (h *handleTarget) SetField(field *ir.Field, val types.Bridge) error {
 
 	case "rnd":
 		bridger := val.Bridger()
-		fieldValue, ok := bridger.(*gxdep2.Rand)
+		fieldValue, ok := bridger.(*gxdep1.Rand)
 		if !ok {
-			return errors.Errorf("cannot set field rnd: cannot cast %T to *gxdep2.Rand", bridger)
+			return errors.Errorf("cannot set field rnd: cannot cast %T to *gxdep1.Rand", bridger)
 		}
 		h.owner.rnd = fieldValue
 		structVal.SetField("rnd", val.GXValue())
