@@ -609,6 +609,7 @@ type S struct {
 	}
 
 	topConst := newConst(1)
+	topSliceConst := newConst(4)
 	fieldConst := newConst(2)
 	sliceConst := newConst(3)
 	dynNode := &fakeNode{typ: ir.Int32Type()}
@@ -626,17 +627,17 @@ type S struct {
 		t.Fatal(err)
 	}
 	namedS := elements.NewNamedType(sType, sVal)
-	topSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{topConst})
+	topSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{topSliceConst})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	vals, err := ops.Values([]ir.Element{topSlice, namedS})
+	vals, err := ops.Values([]ir.Element{topConst, topSlice, namedS})
 	if err != nil {
 		t.Fatalf("Values() unexpected error: %v", err)
 	}
-	if len(vals) != 2 {
-		t.Fatalf("len(Values()) = %d, want 2", len(vals))
+	if len(vals) != 3 {
+		t.Fatalf("len(Values()) = %d, want 3", len(vals))
 	}
 	if _, isConst := vals[0].(engine.ConstantElement); isConst {
 		t.Errorf("vals[0] is still ConstantElement (%T), want unwrapped node", vals[0])
@@ -644,9 +645,23 @@ type S struct {
 	if _, ok := vals[0].(*fakeNode); !ok {
 		t.Errorf("vals[0] = %T, want *fakeNode", vals[0])
 	}
-	gotNamed, ok := vals[1].(*elements.NamedType)
+	gotSlice, ok := vals[1].(*elements.Slice)
 	if !ok {
-		t.Fatalf("vals[1] = %T, want *elements.NamedType", vals[1])
+		t.Fatalf("vals[1] = %T, want *elements.Slice", vals[1])
+	}
+	gotSliceEls := gotSlice.Elements()
+	if len(gotSliceEls) != 1 {
+		t.Fatalf("len(vals[1]) = %d, want 1", len(gotSliceEls))
+	}
+	if _, isConst := gotSliceEls[0].(engine.ConstantElement); isConst {
+		t.Errorf("vals[1][0] is still ConstantElement (%T), want unwrapped node", gotSliceEls[0])
+	}
+	if _, ok := gotSliceEls[0].(*fakeNode); !ok {
+		t.Errorf("vals[1][0] = %T, want *fakeNode", gotSliceEls[0])
+	}
+	gotNamed, ok := vals[2].(*elements.NamedType)
+	if !ok {
+		t.Fatalf("vals[2] = %T, want *elements.NamedType", vals[2])
 	}
 	gotStruct := gotNamed.Underlying().(*elements.Struct)
 	if _, ok := gotStruct.FieldValue("C").(*fakeNode); !ok {
@@ -661,6 +676,21 @@ type S struct {
 	}
 	if _, ok := gotItems[0].(*fakeNode); !ok {
 		t.Errorf("Items[0] = %T, want unwrapped *fakeNode", gotItems[0])
+	}
+}
+
+type nonHostValue struct{}
+
+func (nonHostValue) Type() ir.Type { return ir.IntType() }
+
+func TestValuesRejectsNonHostValue(t *testing.T) {
+	_, ops := newRegistry(&fakeBackend{}, builder.New(), &fakeFunction{}, nil)
+	badSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{nonHostValue{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ops.Values([]ir.Element{badSlice}); err == nil {
+		t.Errorf("Values(badSlice) = %v, want error", got)
 	}
 }
 

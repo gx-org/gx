@@ -594,30 +594,17 @@ func (ao *Ops) ElementFromArgValue(ev ir.Evaluator, field *ir.Field, _ int, val 
 }
 
 // Values returns the GX values computed by the backend for elements.
-// Slice elements are flattened.
 func (ao *Ops) Values(els []ir.Element) ([]hostio.Value, error) {
 	vals := make([]hostio.Value, len(els))
 	for i, el := range els {
 		var err error
-		if vals[i], err = cast.To[hostio.Value](el); err != nil {
-			return nil, err
-		}
-	}
-	vals, err := elements.Flatten(vals)
-	if err != nil {
-		return nil, err
-	}
-	for i, val := range vals {
-		el, err := elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+		vals[i], err = elements.Transform(func(leaf ir.Element) (hostio.Value, error) {
 			if _, ok := leaf.(engine.ConstantElement); ok {
 				return togo.CpValueT[hostio.Value](leaf)
 			}
 			return cast.To[hostio.Value](leaf)
-		}, val)
+		}, el)
 		if err != nil {
-			return nil, err
-		}
-		if vals[i], err = cast.To[hostio.Value](el); err != nil {
 			return nil, err
 		}
 	}

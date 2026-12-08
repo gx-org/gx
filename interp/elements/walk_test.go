@@ -13,6 +13,13 @@ import (
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
+type testValue interface {
+	ir.Element
+	fmt.Stringer
+}
+
+var _ testValue = testInt(0)
+
 type customNode struct {
 	typ  ir.Type
 	text string

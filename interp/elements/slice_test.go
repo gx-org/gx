@@ -1,8 +1,6 @@
 package elements_test
 
 import (
-	"fmt"
-	"slices"
 	"strconv"
 	"testing"
 
@@ -10,19 +8,9 @@ import (
 	"github.com/gx-org/gx/interp/elements"
 )
 
-// testValue is a sub-interface of ir.Element implemented by testInt,
-// *elements.Slice, and *elements.String, but not by elements.Unknown().
-type testValue interface {
-	ir.Element
-	fmt.Stringer
-}
-
 type testInt int32
 
-var (
-	_ testValue        = testInt(0)
-	_ ir.StringSourcer = testInt(0)
-)
+var _ ir.StringSourcer = testInt(0)
 
 func (testInt) Type() ir.Type                  { return ir.Int32Type() }
 func (v testInt) SourceString(*ir.File) string { return strconv.Itoa(int(v)) }
@@ -35,50 +23,6 @@ func mustSlice(t *testing.T, els ...ir.Element) *elements.Slice {
 		t.Fatal(err)
 	}
 	return val
-}
-
-func TestFlatten(t *testing.T) {
-	v1, v2, v3 := testInt(1), testInt(2), testInt(3)
-	s1, err := elements.NewString("gx", ir.StringType())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	tests := []struct {
-		name string
-		in   []testValue
-		want []testValue
-	}{
-		{name: "empty input", in: nil, want: nil},
-		{name: "non-slice values", in: []testValue{v1, v2, s1}, want: []testValue{v1, v2, s1}},
-		{name: "empty slices", in: []testValue{mustSlice(t), mustSlice(t, mustSlice(t))}, want: nil},
-		{name: "empty slice mixed with values", in: []testValue{v1, mustSlice(t), v2}, want: []testValue{v1, v2}},
-		{name: "flat slice", in: []testValue{mustSlice(t, v1, v2)}, want: []testValue{v1, v2}},
-		{name: "nested slices", in: []testValue{v1, mustSlice(t, v2, mustSlice(t, v3, mustSlice(t)), s1)}, want: []testValue{v1, v2, v3, s1}},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			got, err := elements.Flatten(test.in)
-			if err != nil {
-				t.Fatalf("elements.Flatten(%v) returned an error: %v", test.in, err)
-			}
-			if !slices.Equal(got, test.want) {
-				t.Errorf("elements.Flatten(%v) = %v, want %v", test.in, got, test.want)
-			}
-		})
-	}
-}
-
-func TestFlattenNotAValue(t *testing.T) {
-	notAValue := elements.Unknown()
-	slice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{notAValue})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := elements.Flatten([]testValue{slice}); err == nil {
-		t.Errorf("elements.Flatten(%v) = %v, want an error", slice, got)
-	}
 }
 
 func TestSliceValue(t *testing.T) {
