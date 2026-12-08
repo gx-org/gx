@@ -43,6 +43,7 @@ func TestBuilder(t *testing.T) {
 			testpkgs.TestUnknown,
 			testpkgs.TestFieldPaths,
 			testpkgs.TestPkg1,
+			testpkgs.TestSamePkgBuiltin,
 			base.New(),
 			stdlib.Importer(),
 		},

@@ -61,6 +61,7 @@ var Importers = []importers.Importer{
 	testpkgs.TestUnknown,
 	testpkgs.TestFieldPaths,
 	testpkgs.TestPkg1,
+	testpkgs.TestSamePkgBuiltin,
 	base.New(),
 	stdlib.Importer(),
 	embedpkg.New(),

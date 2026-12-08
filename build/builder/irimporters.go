@@ -73,8 +73,11 @@ func (f *importedFunc) buildAnnotations(*fileResolveScope, *irFunc) bool {
 }
 
 func (f *importedFunc) buildSignature(fScope *fileResolveScope) (ir.Func, fnResolveScope, bool) {
-	fnscope, ok := newFuncScope(fScope, f.fn.FType)
-	return f.fn, fnscope, ok
+	fn := *f.fn
+	// Preserve nil Src so Go-defined builtins stay distinct from files with GX ASTs.
+	fn.FFile = &ir.File{Package: fScope.irBuilder().Pkg()}
+	fnscope, ok := newFuncScope(fScope, fn.FType)
+	return &fn, fnscope, ok
 }
 
 func (f *importedFunc) buildBody(fnResolveScope, *irFunc) bool {

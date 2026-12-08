@@ -1,0 +1,9 @@
+package testsamepkgbuiltin
+
+func Outer[S []int](x [S...]float32) [sameShape(S)...]float32 {
+	return Inner(x)
+}
+
+func Concrete(x [2]float32) [2]float32 {
+	return Outer(x)
+}

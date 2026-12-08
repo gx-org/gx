@@ -3322,7 +3322,7 @@ func (s *Ident) specialiseNonGeneric(spec Specialiser) (Expr, bool) {
 		return s, true
 	}
 	from, x := spec.From()
-	if from == storFile {
+	if from == storFile || (from != nil && from.Package == storFile.Package) {
 		return s, true
 	}
 	return &SelectorExpr{
