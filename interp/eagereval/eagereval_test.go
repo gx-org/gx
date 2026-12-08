@@ -61,6 +61,40 @@ func (n *fakeNode) Reshape(_ *engine.Env, _ ir.Expr, _ []engine.NumericalElement
 	return &fakeNode{typ: typ}, nil
 }
 
+func (n *fakeNode) SliceAt(_ *engine.Env, _ *ir.IndexExpr, index engine.NumericalElement, _ ir.Type) (ir.Element, error) {
+	return nil, fmt.Errorf("cannot index %T with %T: not supported", n, index)
+}
+
+func (n *fakeNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _, _ engine.NumericalElement, _ ir.Type) (ir.Element, error) {
+	return nil, fmt.Errorf("not implemented for %T", n)
+}
+
+func (n *fakeNode) SliceArray(_ ir.Expr, index engine.NumericalElement, _ ir.Type) (engine.NumericalElement, error) {
+	return nil, fmt.Errorf("cannot slice %T with %T: not supported", n, index)
+}
+
+type fakeSlicerNode struct {
+	*fakeNode
+	sliceAtCalls    int
+	sliceArrayCalls int
+	sliceCalls      int
+}
+
+func (n *fakeSlicerNode) SliceAt(_ *engine.Env, _ *ir.IndexExpr, _ engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	n.sliceAtCalls++
+	return &fakeNode{typ: typ}, nil
+}
+
+func (n *fakeSlicerNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _, _ engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	n.sliceCalls++
+	return &fakeNode{typ: typ}, nil
+}
+
+func (n *fakeSlicerNode) SliceArray(_ ir.Expr, _ engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	n.sliceArrayCalls++
+	return &fakeNode{typ: typ}, nil
+}
+
 type fakeBuilder struct {
 	notimplemented.Builder
 }
@@ -103,6 +137,7 @@ func (f *fakeFunction) Concatenate(axis int, operands ...compute.Value) (compute
 type fakeBackend struct {
 	toElementCalls     int
 	leafToElementCalls int
+	wrapSlicer         bool
 }
 
 func (b *fakeBackend) ToElement(val compute.Value, tp ir.Type) (NumericalNode, error) {
@@ -114,7 +149,11 @@ func (b *fakeBackend) ToElement(val compute.Value, tp ir.Type) (NumericalNode, e
 	if !node.fromConstant {
 		b.leafToElementCalls++
 	}
-	return &fakeNode{typ: tp}, nil
+	res := &fakeNode{typ: tp}
+	if b.wrapSlicer {
+		return &fakeSlicerNode{fakeNode: res}, nil
+	}
+	return res, nil
 }
 
 func TestConstantCanonical(t *testing.T) {
@@ -855,4 +894,184 @@ func CastConstArray() [2]float32 { return [2]float32([2]int32{1, 2}) }
 			t.Errorf("%s = %T (type %s), want *fakeNode(%s)", tc.fn, outs[0], outs[0].Type().ReferString(nil), tc.wantType)
 		}
 	}
+}
+
+func TestConstantLengthAxesCopyAndString(t *testing.T) {
+	const src = `package testpkg
+
+func Len1D() int {
+	a := [3]int32{10, 20, 30}
+	return len(a)
+}
+
+func Len2D() int {
+	a := [2][4]float32{}
+	return len(a)
+}
+
+func LenInIf() int {
+	a := [3]int32{10, 20, 30}
+	if len(a) == 3 {
+		return 1
+	}
+	return 0
+}
+
+func AxLengths1D() []int {
+	a := [3]int32{10, 20, 30}
+	return axlengths(a)
+}
+
+func AxLengths2D() []int {
+	a := [2][4]float32{}
+	return axlengths(a)
+}
+
+func ScalarConst() int32 { return 5 }
+func ArrayConst() [2]int32 { return [2]int32{3, 4} }
+`
+	for _, tc := range []struct {
+		fn   string
+		want int
+	}{
+		{fn: "Len1D", want: 3},
+		{fn: "Len2D", want: 2},
+		{fn: "LenInIf", want: 1},
+	} {
+		outs, _ := evalTestFunc(t, src, tc.fn)
+		if got, err := constants.Convert(constants.CInt, outs[0]); err != nil || got != tc.want {
+			t.Errorf("%s = (%v, %v), want (%d, nil)", tc.fn, got, err, tc.want)
+		}
+	}
+
+	outs, _ := evalTestFunc(t, src, "AxLengths1D")
+	if gotAxes, err := elements.AxesFromElement(outs[0]); err != nil || !slices.Equal(gotAxes, []int{3}) {
+		t.Errorf("AxLengths1D = (%v, %v), want ([3], nil)", gotAxes, err)
+	}
+
+	outs, _ = evalTestFunc(t, src, "AxLengths2D")
+	if gotAxes, err := elements.AxesFromElement(outs[0]); err != nil || !slices.Equal(gotAxes, []int{2, 4}) {
+		t.Errorf("AxLengths2D = (%v, %v), want ([2 4], nil)", gotAxes, err)
+	}
+
+	scalarOuts, _ := evalTestFunc(t, src, "ScalarConst")
+	scalarCst := scalarOuts[0].(*constant)
+	if gotLen, err := scalarCst.Length(nil); err != nil || gotLen != 1 {
+		t.Errorf("scalar.Length() = (%d, %v), want (1, nil)", gotLen, err)
+	}
+	if gotAxesSlice, err := scalarCst.Axes(nil); err != nil || gotAxesSlice.Len() != 0 {
+		t.Errorf("scalar.Axes() = (%v, %v), want (empty, nil)", gotAxesSlice, err)
+	}
+	if gotCopy := engine.Copy(scalarCst); gotCopy != scalarCst {
+		t.Errorf("engine.Copy(scalar) = %p, want %p", gotCopy, scalarCst)
+	}
+	if got, want := scalarCst.String(), "int32(5)"; got != want {
+		t.Errorf("scalar.String() = %q, want %q", got, want)
+	}
+
+	arrOuts, _ := evalTestFunc(t, src, "ArrayConst")
+	arrCst := arrOuts[0].(*constant)
+	if gotCopy := engine.Copy(arrCst); gotCopy != arrCst {
+		t.Errorf("engine.Copy(array) = %p, want %p", gotCopy, arrCst)
+	}
+	if got, want := arrCst.String(), "[2]int32{3, 4}"; got != want {
+		t.Errorf("array.String() = %q, want %q", got, want)
+	}
+}
+
+func TestConstantSlicingDelegation(t *testing.T) {
+	const src = `package testpkg
+
+func ArrayConst() [3]int32 { return [3]int32{10, 20, 30} }
+
+func IndexConst() int32 {
+	a := [3]int32{10, 20, 30}
+	return a[1]
+}
+
+func RangeIndexConst() int32 {
+	a := [3]int32{2, 3, 5}
+	total := int32(0)
+	for i := range a {
+		total += a[i]
+	}
+	return total
+}
+
+func RangeValueConst() int32 {
+	a := [3]int32{2, 3, 5}
+	total := int32(0)
+	for _, v := range a {
+		total += v
+	}
+	return total
+}
+`
+	evalWithBackend := func(t *testing.T, bck *fakeBackend, funcName string) ([]ir.Element, error) {
+		t.Helper()
+		bld := builder.New()
+		pkg := bld.NewIncrementalPackage("testpkg")
+		if err := pkg.Build(src); err != nil {
+			t.Fatalf("pkg.Build failed: %v", err)
+		}
+		fDecl := pkg.IR().FindFunc(funcName).(*ir.FuncDecl)
+		reg, ops := newRegistry(bck, bld, &fakeFunction{}, fDecl.FType)
+		itp, err := interp.New(reg, nil)
+		if err != nil {
+			t.Fatalf("interp.New failed: %v", err)
+		}
+		return itp.EvalFunc(ops, fDecl, nil, nil)
+	}
+
+	t.Run("delegates_to_wrapped_slicer", func(t *testing.T) {
+		slicerBck := &fakeBackend{wrapSlicer: true}
+		for _, fn := range []string{"IndexConst", "RangeIndexConst", "RangeValueConst"} {
+			outs, err := evalWithBackend(t, slicerBck, fn)
+			if err != nil {
+				t.Fatalf("%s failed: %v", fn, err)
+			}
+			if got, ok := outs[0].(*fakeNode); !ok || got.Type() != ir.Int32Type() {
+				t.Errorf("%s = %T (type %v), want *fakeNode(int32)", fn, outs[0], outs[0].Type())
+			}
+		}
+
+		outs, err := evalWithBackend(t, slicerBck, "ArrayConst")
+		if err != nil {
+			t.Fatalf("ArrayConst failed: %v", err)
+		}
+		cst := outs[0].(*constant)
+		wrapped := cst.Node().(*fakeSlicerNode)
+		idx := &fakeNode{typ: ir.Int32Type()}
+		if _, err := cst.SliceAt(nil, nil, idx, ir.Int32Type()); err != nil {
+			t.Fatalf("SliceAt failed: %v", err)
+		}
+		if _, err := cst.SliceArray(nil, idx, ir.Int32Type()); err != nil {
+			t.Fatalf("SliceArray failed: %v", err)
+		}
+		if _, err := cst.Slice(nil, nil, nil, nil, cst.Type()); err != nil {
+			t.Fatalf("Slice failed: %v", err)
+		}
+		if wrapped.sliceAtCalls != 1 || wrapped.sliceArrayCalls != 1 || wrapped.sliceCalls != 1 {
+			t.Errorf("delegation calls = (SliceAt:%d, SliceArray:%d, Slice:%d), want (1, 1, 1)",
+				wrapped.sliceAtCalls, wrapped.sliceArrayCalls, wrapped.sliceCalls)
+		}
+	})
+
+	t.Run("propagates_wrapped_node_errors", func(t *testing.T) {
+		if _, err := evalWithBackend(t, &fakeBackend{}, "IndexConst"); err == nil || !strings.Contains(err.Error(), "not supported") {
+			t.Errorf("IndexConst error = %v, want not supported", err)
+		}
+		outs, err := evalWithBackend(t, &fakeBackend{}, "ArrayConst")
+		if err != nil {
+			t.Fatalf("ArrayConst failed: %v", err)
+		}
+		cst := outs[0].(*constant)
+		idx := &fakeNode{typ: ir.Int32Type()}
+		if _, err := cst.SliceArray(nil, idx, ir.Int32Type()); err == nil || !strings.Contains(err.Error(), "not supported") {
+			t.Errorf("SliceArray error = %v, want not supported", err)
+		}
+		if _, err := cst.Slice(nil, nil, nil, nil, cst.Type()); err == nil || !strings.Contains(err.Error(), "not implemented") {
+			t.Errorf("Slice error = %v, want not implemented", err)
+		}
+	})
 }

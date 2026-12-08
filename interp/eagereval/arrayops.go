@@ -32,21 +32,18 @@ import (
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
-	"github.com/gx-org/gx/internal/interp/csteager"
-	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp"
 	"github.com/gx-org/gx/interp/materialise"
-	"github.com/gx-org/gx/src/gx/ast"
 )
 
 type (
 	// NumericalNode is a numerical element holding a reference to a backend value.
 	NumericalNode interface {
-		engine.NumericalElement
+		elements.Node
 		materialise.Node
 		hostio.Value
 	}
@@ -265,73 +262,32 @@ func (ao *Ops) ElementsFromNodes(ev ir.Evaluator, nodes []compute.Value, types [
 }
 
 type constant struct {
-	NumericalNode
-	ao   *Ops
-	cst  engine.Constant
-	ctyp ir.Type
+	*elements.ConstantNode[NumericalNode]
 }
 
 var (
 	_ cmp.Canonical                   = (*constant)(nil)
 	_ engine.ConstantElement          = (*constant)(nil)
+	_ engine.Element                  = (*constant)(nil)
+	_ elements.ArraySlicer            = (*constant)(nil)
+	_ engine.Slicer                   = (*constant)(nil)
+	_ engine.Copier                   = (*constant)(nil)
+	_ engine.WithAxes                 = (*constant)(nil)
+	_ ir.WithLength                   = (*constant)(nil)
 	_ engine.EvalShaper               = (*constant)(nil)
 	_ togo.CompileValue               = (*constant)(nil)
+	_ materialise.Node                = (*constant)(nil)
 	_ materialise.ElementMaterialiser = (*constant)(nil)
+	_ hostio.Value                    = (*constant)(nil)
 )
 
-func (c *constant) Type() ir.Type {
-	return c.ctyp
-}
-
-func (c *constant) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (engine.NumericalElement, error) {
-	res, err := csteager.Unary(env, expr, typ, c.cst)
-	if err != nil {
-		return nil, err
-	}
-	if res == nil {
-		return c.NumericalNode.UnaryOp(env, expr, typ)
-	}
-	return c.ao.ElementFromHostValue(env.ExprEval(), res)
-}
-
-func (c *constant) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
-	res, err := csteager.Binary(env, expr, typ, c.cst, y)
-	if err != nil {
-		return nil, err
-	}
-	if res == nil {
-		return c.NumericalNode.BinaryOp(env, expr, y, typ)
-	}
-	return c.ao.ElementFromHostValue(env.ExprEval(), res)
-}
-
-func (c *constant) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.NumericalElement, error) {
-	res, err := csteager.Cast(env, expr, target, c.cst)
-	if err != nil {
-		return nil, err
-	}
-	if res == nil {
-		return c.NumericalNode.Cast(env, expr, target)
-	}
-	return c.ao.ElementFromHostValue(env.ExprEval(), res)
-}
-
-func (c *constant) EvalShape() (shapes.Shape, error) {
-	dims, err := c.cst.AxisLengths()
-	if err != nil {
-		return shapes.Invalid(), err
-	}
-	cArray := ir.ToArrayType(c.ctyp)
-	return shapes.Make(cArray.DataType().Kind().DType(), dims...), nil
+func (c *constant) Copy() engine.Copier {
+	return c
 }
 
 // GoValue of the underlying element.
 func (c *constant) GoValue() (any, error) {
-	return c.NumericalNode, nil
-}
-
-func (c *constant) Constant() engine.Constant {
-	return c.cst
+	return c.Node(), nil
 }
 
 // Materialise returns the element with all its values from the graph.
@@ -339,39 +295,13 @@ func (c *constant) Materialise(materialise.Materialiser) (materialise.Node, erro
 	return c, nil
 }
 
-func (c *constant) AlgExpr(eva ir.Evaluator) (cmp.Expr, error) {
-	return cmp.ToAlgExpr(eva, c.cst)
-}
-
-func (c *constant) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
-	return c.cst.Expr(ev, src)
-}
-
-func (c *constant) SourceString(from *ir.File) string {
-	return c.cst.SourceString(from)
-}
-
 // ElementFromHostValue returns transforms an atomic literal element into an element specific to the ArrayOps implementation.
 func (ao *Ops) ElementFromHostValue(ev ir.Evaluator, cst engine.Constant) (engine.ConstantElement, error) {
-	ctyp, err := concrete.Concrete(ev, cst.Type())
+	base, err := elements.NewConstantNode(ev, ao, cst, ao.bck.ToElement)
 	if err != nil {
 		return nil, err
 	}
-	cArray := ir.ToArrayType(ctyp)
-	if cArray == nil {
-		return nil, fmterr.Internalf("cannot get array type from %s", ctyp.ReferString(ev.File()))
-	}
-	// The constant is built given the kind of its data type,
-	// which is different from the kind of the type for arrays.
-	val, err := cst.BuildNode(ao.graph, cArray.DataType().Kind())
-	if err != nil {
-		return nil, err
-	}
-	el, err := ao.bck.ToElement(val, ctyp)
-	if err != nil {
-		return nil, err
-	}
-	return &constant{NumericalNode: el, ao: ao, cst: cst, ctyp: ctyp}, nil
+	return &constant{ConstantNode: base}, nil
 }
 
 // DefineGlobalConst defines a global constant for the interpreter.
@@ -382,21 +312,6 @@ func (ao *Ops) DefineGlobalConst(_ ir.Storage, el ir.Element) (ir.Element, error
 // EvalCond evaluates a condition, typically for an if statement.
 func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
 	return constants.Convert(constants.CBool, el)
-}
-
-func (ao *Ops) axesFromShape(ctx ir.Evaluator, axlens []int) (*elements.Slice, error) {
-	axes := make([]ir.Element, len(axlens))
-	for i, axisSize := range axlens {
-		iEl, err := numbers.NewConstant(ir.IntType(), axisSize)
-		if err != nil {
-			return nil, err
-		}
-		axes[i], err = ao.ElementFromHostValue(ctx, iEl)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return elements.NewSlice(ir.IntSliceType(), axes)
 }
 
 type inputFactory struct {
