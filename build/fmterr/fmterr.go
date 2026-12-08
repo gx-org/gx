@@ -34,6 +34,6 @@ func PrefixWith(s string, o ...any) func(err error) error {
 func PosPrefixWith(fset *token.FileSet, node ast.Node, prefix func() string) func(err error) error {
 	pos := At(fset, node)
 	return func(err error) error {
-		return pos.Errorf("%s%v", prefix(), err)
+		return pos.Errorf("%s%w", prefix(), err)
 	}
 }

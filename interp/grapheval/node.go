@@ -160,7 +160,7 @@ func (n *BackendNode) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.Nu
 		return nil, fmterr.InternalAt(env.File().FileSet(), expr.Src, "binary operator %s for %T not implemented", expr.Src.Op, n)
 	}
 	if err != nil {
-		return nil, fmterr.Errorf(env.File().FileSet(), expr.Src, "cannot create binary operation for %v%s%v: %v", n, expr.Src.Op, y, err)
+		return nil, fmterr.Errorf(env.File().FileSet(), expr.Src, "cannot create binary operation for %v%s%v: %w", n, expr.Src.Op, y, err)
 	}
 	return NewBackendNode(n.ao, typ, binaryNode)
 }

@@ -471,7 +471,7 @@ func evalCastToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.Numer
 		}
 		x, err = x.Cast(fitp.env, expr, castType)
 		if err != nil {
-			return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast expression %q to %s: %v", expr.SourceString(fitp.File()), targetDType, err)
+			return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast expression %q to %s: %w", expr.SourceString(fitp.File()), targetDType, err)
 		}
 	}
 	axes, err := evalArrayAxes(fitp, expr, targetType)
