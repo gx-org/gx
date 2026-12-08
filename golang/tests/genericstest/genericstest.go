@@ -32,6 +32,23 @@ func TestNewUseS(t *testing.T) {
 	generics.Types.NewUseS()
 }
 
+// TestNewUseGenTag checks that UseGenTag and ConcreteFloat are exported.
+func TestNewUseGenTag(t *testing.T) {
+	generics.Types.NewUseGenTag()
+	generics.Types.NewConcreteFloat()
+}
+
+// TestTakeConcreteArray checks calling a function taking a non-atomic array of a concrete named type.
+func TestTakeConcreteArray(t *testing.T) {
+	got, err := generics.Funcs.TakeConcreteArray(types.ArrayFloat32([]float32{3.5, 7}))
+	if err != nil {
+		t.Fatalf("%+v", err)
+	}
+	if val, want := gxtesting.FetchAtom(t, got), float32(3.5); val != want {
+		t.Errorf("got %v but want %v", val, want)
+	}
+}
+
 // TestVecF32 checks calling a function with a generic axis length.
 func TestVecF32(t *testing.T) {
 	vec, err := generics.Funcs.ZeroVecF32.Spec(3)()

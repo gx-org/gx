@@ -20,13 +20,15 @@ import (
 	"testing"
 
 	"github.com/gx-org/gx/build/builder"
+	"github.com/gx-org/gx/golang/binder/bindings"
 	"github.com/gx-org/gx/golang/binder/gobindings"
 	gxtesting "github.com/gx-org/gx/tests/testing"
 )
 
 var tests = []struct {
-	path  string
-	wants []string
+	path    string
+	wants   []string
+	unwants []string
 }{
 	{
 		path: "github.com/gx-org/gx/tests/bindings/basic",
@@ -101,11 +103,22 @@ var tests = []struct {
 			// Wrappers pass their generic arguments to GenericFuncs.
 			"handle.GFuncs.ZeroVecF32(gen0)",
 			"handle.GFuncs.CstArrayF32(gen0)",
+			"type UseGenTag struct",
+			"type StVec struct",
+			"type ConcreteFloat struct",
+			"TakeConcreteArray",
+			"NewStVec",
+			"AddStVecs",
+		},
+		unwants: []string{
+			"type S struct",
+			"type GenTag struct",
+			"TakeGenArray",
 		},
 	},
 }
 
-func run(t *testing.T, bld *builder.Builder, path string, wants []string) {
+func run(t *testing.T, bld *builder.Builder, path string, wants, unwants []string) {
 	pkg, err := bld.Build(path)
 	if err != nil {
 		t.Errorf("cannot get package %s builder:\n%+v", path, err)
@@ -124,6 +137,11 @@ func run(t *testing.T, bld *builder.Builder, path string, wants []string) {
 			t.Errorf("%q cannot be found in generated bindings:\n%s", want, got)
 		}
 	}
+	for _, unwant := range unwants {
+		if strings.Contains(got, unwant) {
+			t.Errorf("%q unexpectedly found in generated bindings:\n%s", unwant, got)
+		}
+	}
 }
 
 func TestGoBindings(t *testing.T) {
@@ -131,7 +149,47 @@ func TestGoBindings(t *testing.T) {
 	for _, test := range tests {
 		_, name := filepath.Split(test.path)
 		t.Run(name, func(t *testing.T) {
-			run(t, builder, test.path, test.wants)
+			run(t, builder, test.path, test.wants, test.unwants)
 		})
+	}
+}
+
+func TestCanBeOnDevice(t *testing.T) {
+	bld := gxtesting.NewBuilderStaticSource()
+	pkg, err := bld.Build("github.com/gx-org/gx/tests/bindings/generics")
+	if err != nil {
+		t.Fatalf("cannot build generics package: %+v", err)
+	}
+	wantFnErr := map[string]bool{"TakeGenArray": true, "TakeConcreteArray": false}
+	checkedFns := 0
+	for _, fn := range pkg.IR().Decls.Funcs {
+		if expect, ok := wantFnErr[fn.Name()]; ok {
+			checkedFns++
+			if err := bindings.CanBeOnDevice(fn.FuncType().Params.Fields()[0].Type()); (err != nil) != expect {
+				t.Errorf("CanBeOnDevice(%s param) = %v, wantErr=%v", fn.Name(), err, expect)
+			}
+		}
+	}
+	if checkedFns != len(wantFnErr) {
+		t.Fatalf("checked %d functions, want %d", checkedFns, len(wantFnErr))
+	}
+	wantTypeErr := map[string]bool{
+		"S":             true,
+		"GenTag":        true,
+		"UseGenTag":     false,
+		"StVec":         false,
+		"ConcreteFloat": false,
+	}
+	checkedTypes := 0
+	for _, tp := range pkg.IR().Decls.Types {
+		if expect, ok := wantTypeErr[tp.Name()]; ok {
+			checkedTypes++
+			if err := bindings.CanBeOnDevice(tp); (err != nil) != expect {
+				t.Errorf("CanBeOnDevice(%s) = %v, wantErr=%v", tp.Name(), err, expect)
+			}
+		}
+	}
+	if checkedTypes != len(wantTypeErr) {
+		t.Fatalf("checked %d types, want %d", checkedTypes, len(wantTypeErr))
 	}
 }

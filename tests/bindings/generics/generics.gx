@@ -12,6 +12,16 @@ type UseS struct {
 	s S[float32]
 }
 
+type GenTag[T any] struct {
+	a float32
+}
+
+type UseGenTag struct {
+	g GenTag[float32]
+}
+
+type ConcreteFloat float32
+
 // StVec is a generic structure storing a vector of float32 given its size.
 type StVec[Size int] struct {
 	Val [Size]float32
@@ -20,6 +30,16 @@ type StVec[Size int] struct {
 // Floats returns an array of generic floats.
 func Floats[T dtype.Floats]() [2]T {
 	return [2]T{2, 3}
+}
+
+// TakeGenArray takes an array of generic floats.
+func TakeGenArray[T dtype.Floats](x [2]T) float32 {
+	return 0
+}
+
+// TakeConcreteArray takes an array of a concrete named float32 type.
+func TakeConcreteArray(x [2]ConcreteFloat) float32 {
+	return float32(x[0])
 }
 
 // ZeroVecF32 returns an vector of float32 given a size.
