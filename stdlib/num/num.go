@@ -65,7 +65,21 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("ReduceWindowProduct", evalReduceWindow(compute.ReduceOpProduct)),
 		builtin.ImplementBuiltin("ReduceWindowMax", evalReduceWindow(compute.ReduceOpMax)),
 		builtin.ImplementBuiltin("ReduceWindowMin", evalReduceWindow(compute.ReduceOpMin)),
+		builtin.ImplementBuiltin("Identity", evalIdentity),
 	},
+}
+
+func evalIdentity(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	mat := builtin.Materialiser(env)
+	x, err := materialise.Element(mat, args[0])
+	if err != nil {
+		return nil, err
+	}
+	op, err := env.Engine().Graph().Identity(x)
+	if err != nil {
+		return nil, err
+	}
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
 }
 
 func evalDotGeneral(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {

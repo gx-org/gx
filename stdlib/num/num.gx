@@ -245,3 +245,6 @@ func ReduceWindowMax[Window, Strides, BaseDilations, WindowDilations []int, Padd
 // Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
 // to Window; empty Paddings defaults to {0, 0} per axis.
 func ReduceWindowMin[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// Identity returns an array or scalar with the same value as x.
+func Identity[T dtype.Nums, S []int](x [S...]T) [S...]T
