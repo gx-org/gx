@@ -98,7 +98,12 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
+{{ range $fn := .GenericFuncs }}
+{{with .Doc}}{{range .List -}}
+	{{.Text}}
+{{end}}{{end -}}
+	{{$fn.Name}} generic{{$fn.Name}}
+{{end}}
 	// Functions and methods cache
 {{ range $fn := .FunctionsAndMethods -}}
 	cache{{$fn.RecvTypeName}}{{$fn.Name}} core.Func
@@ -117,6 +122,9 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle.Funcs = &Funcs{handle: handle}
 	handle.Types = &Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
+{{- range $fn := .GenericFuncs}}
+	handle.Funcs.{{$fn.Name}} = generic{{$fn.Name}}{handle: handle}
+{{- end}}
 
 	// Build dependencies.
 {{ range $dep := .Dependencies -}}
@@ -300,8 +308,15 @@ func (gf *GenericFuncs) {{.Name}}({{.GenericParameters}}) (func ({{.Parameters}}
 	}, nil
 }
 
-func (f *Funcs) {{.Name}}({{.GenericParameters}}) func ({{.Parameters}}) ({{.Results}}, err error) {
-	fn, err := f.handle.GFuncs.{{.Name}}({{.GenericArguments}})
+// generic{{.Name}} specialises the generic function {{.Name}}.
+type generic{{.Name}} struct {
+	handle *PackageHandle
+}
+
+// Spec returns {{.Name}} compiled for the given values of its generic parameters.
+// A compilation error is returned when the returned function is called.
+func (g generic{{.Name}}) Spec({{.GenericParameters}}) func ({{.Parameters}}) ({{.Results}}, err error) {
+	fn, err := g.handle.GFuncs.{{.Name}}({{.GenericArguments}})
 	if err != nil {
 		return func ({{.Parameters}}) ({{.Results}}, ferr error) {
 			ferr = err

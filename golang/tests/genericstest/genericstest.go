@@ -34,7 +34,7 @@ func TestNewUseS(t *testing.T) {
 
 // TestVecF32 checks calling a function with a generic axis length.
 func TestVecF32(t *testing.T) {
-	vec, err := generics.Funcs.ZeroVecF32(3)()
+	vec, err := generics.Funcs.ZeroVecF32.Spec(3)()
 	if err != nil {
 		t.Fatalf("%+v", err)
 	}
@@ -48,7 +48,7 @@ func TestVecF32(t *testing.T) {
 
 // TestArrayF32 checks calling a function with a generic shape.
 func TestArrayF32(t *testing.T) {
-	array, err := generics.Funcs.ZeroArrayF32([]int{2, 3})()
+	array, err := generics.Funcs.ZeroArrayF32.Spec([]int{2, 3})()
 	if err != nil {
 		t.Fatalf("%+v", err)
 	}
@@ -63,7 +63,7 @@ func TestArrayF32(t *testing.T) {
 // TestCstVecF32 checks calling a function with a generic axis length and a parameter.
 // The function is compiled once and then called with different values.
 func TestCstVecF32(t *testing.T) {
-	cstVecF32 := generics.Funcs.CstVecF32(3)
+	cstVecF32 := generics.Funcs.CstVecF32.Spec(3)
 	for _, c := range []float32{2, -1} {
 		vec, err := cstVecF32(types.Float32(c))
 		if err != nil {
@@ -81,7 +81,7 @@ func TestCstVecF32(t *testing.T) {
 // TestCstArrayF32 checks calling a function with a generic shape and a parameter.
 // The function is compiled once and then called with different values.
 func TestCstArrayF32(t *testing.T) {
-	cstArrayF32 := generics.Funcs.CstArrayF32([]int{2, 3})
+	cstArrayF32 := generics.Funcs.CstArrayF32.Spec([]int{2, 3})
 	for _, c := range []float32{2, -1} {
 		array, err := cstArrayF32(types.Float32(c))
 		if err != nil {
@@ -100,7 +100,7 @@ func TestCstArrayF32(t *testing.T) {
 // whose axis length is a generic parameter.
 // The function is compiled once and then called with different values.
 func TestAddVecF32(t *testing.T) {
-	addVecF32 := generics.Funcs.AddVecF32(3)
+	addVecF32 := generics.Funcs.AddVecF32.Spec(3)
 	for _, c := range []float32{2, -1} {
 		vec, err := addVecF32(
 			types.ArrayFloat32([]float32{1, 2, 3}),
@@ -120,7 +120,7 @@ func TestAddVecF32(t *testing.T) {
 // whose shape is a generic parameter.
 // The function is compiled once and then called with different values.
 func TestAddArrayF32(t *testing.T) {
-	addArrayF32 := generics.Funcs.AddArrayF32([]int{2, 3})
+	addArrayF32 := generics.Funcs.AddArrayF32.Spec([]int{2, 3})
 	for _, c := range []float32{2, -1} {
 		array, err := addArrayF32(
 			types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3),
