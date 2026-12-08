@@ -93,22 +93,26 @@ func isVarArgsIndex(expr ir.Expr) bool {
 	return false
 }
 
-func evalAxisExpr(fr ir.Evaluator, axis ir.AxisLengths, x ir.Expr) ([]ir.AxisLengths, error) {
+// evalAxisExpr returns nil when the axis does not change.
+func evalAxisExpr(fr ir.Evaluator, x ir.Expr) ([]ir.AxisLengths, error) {
 	if isConcreteIntLiteral(x) || isVarArgsIndex(x) {
-		return []ir.AxisLengths{axis}, nil
+		return nil, nil
 	}
 	el, err := fr.EvalExpr(x)
 	if err != nil {
 		if undef.Is(err) {
-			return []ir.AxisLengths{axis}, nil
+			return nil, nil
 		}
-		return []ir.AxisLengths{axis}, err
+		return nil, err
 	}
 	if !canConvertToExpr(el) {
-		return []ir.AxisLengths{axis}, nil
+		return nil, nil
 	}
 	xs, err := ir.ToExpr(fr, nil, el)
-	var axlens []ir.AxisLengths
+	if err != nil {
+		return nil, err
+	}
+	axlens := make([]ir.AxisLengths, 0, len(xs))
 	for _, x := range xs {
 		sliceLit, isSliceLit := x.(*ir.SliceLitExpr)
 		if !isSliceLit {
@@ -119,29 +123,48 @@ func evalAxisExpr(fr ir.Evaluator, axis ir.AxisLengths, x ir.Expr) ([]ir.AxisLen
 			axlens = append(axlens, &ir.AxisExpr{X: elt})
 		}
 	}
-	return axlens, err
+	return axlens, nil
 }
 
+// concreteAxisLength returns nil when axis does not change.
 func concreteAxisLength(fr ir.Evaluator, axis ir.AxisLengths) ([]ir.AxisLengths, error) {
 	switch axisT := axis.(type) {
 	case *ir.AxisExpr:
-		return evalAxisExpr(fr, axis, axisT.X)
+		return evalAxisExpr(fr, axisT.X)
 	case *ir.AxisInfer:
 		if axisT.X == nil {
-			return []ir.AxisLengths{axisT}, nil
+			return nil, nil
 		}
-		return concreteAxisLength(fr, axisT.X)
+		crAxis, err := concreteAxisLength(fr, axisT.X)
+		if err != nil {
+			return nil, err
+		}
+		if crAxis == nil {
+			return []ir.AxisLengths{axisT.X}, nil
+		}
+		return crAxis, nil
 	default:
-		return []ir.AxisLengths{axis}, fmterr.Internalf("cannot convert axis %s:%T to a concrete axis", axisT.SourceString(fr.File()), axisT)
+		return nil, fmterr.Internalf("cannot convert axis %s:%T to a concrete axis", axisT.SourceString(fr.File()), axisT)
 	}
 }
 
+// concreteAxisLengths returns nil when no axis changed.
 func concreteAxisLengths(fr ir.Evaluator, axes []ir.AxisLengths) ([]ir.AxisLengths, error) {
 	var crs []ir.AxisLengths
-	for _, ax := range axes {
+	for i, ax := range axes {
 		crAxis, err := concreteAxisLength(fr, ax)
 		if err != nil {
-			return axes, err
+			return nil, err
+		}
+		if crAxis == nil {
+			if crs != nil {
+				crs = append(crs, ax)
+			}
+			continue
+		}
+		if crs == nil {
+			crs = make([]ir.AxisLengths, 0, len(axes))
+			crs = append(crs, axes[:i]...)
 		}
 		crs = append(crs, crAxis...)
 	}
@@ -152,7 +175,10 @@ func concreteRank(fr ir.Evaluator, rnk ir.ArrayRank) (ir.ArrayRank, error) {
 	switch rnkT := rnk.(type) {
 	case *ir.Rank:
 		axes, err := concreteAxisLengths(fr, rnkT.Ax)
-		return &ir.Rank{Src: rnkT.Src, Ax: axes}, err
+		if err != nil || axes == nil {
+			return rnk, err
+		}
+		return &ir.Rank{Src: rnkT.Src, Ax: axes}, nil
 	case *ir.RankInfer:
 		if rnkT.Rank() == nil {
 			return rnkT, nil
@@ -262,14 +288,22 @@ func concreteNamedType(fr ir.Evaluator, ntp *ir.NamedType, done concretized) (ir
 	return &res, nil
 }
 
-// concreteStructType returns a copy of a structure type where the type of each
-// field is concrete.
-func concreteStructType(fr ir.Evaluator, st *ir.StructType, done concretized) (*ir.StructType, error) {
-	fields := &ir.FieldList{Src: st.Fields.Src}
-	for _, group := range st.Fields.List {
+func concreteFieldList(fr ir.Evaluator, list *ir.FieldList, done concretized) (*ir.FieldList, error) {
+	if list == nil {
+		return nil, nil
+	}
+	var cGroups []*ir.FieldGroup
+	for i, group := range list.List {
 		groupType, err := concreteType(fr, group.Type.Val(), done)
 		if err != nil {
 			return nil, err
+		}
+		if groupType == group.Type.Val() {
+			continue
+		}
+		if cGroups == nil {
+			cGroups = make([]*ir.FieldGroup, len(list.List))
+			copy(cGroups, list.List)
 		}
 		cGroup := &ir.FieldGroup{
 			Src:  group.Src,
@@ -282,7 +316,23 @@ func concreteStructType(fr ir.Evaluator, st *ir.StructType, done concretized) (*
 			cField.Group = cGroup
 			cGroup.Fields = append(cGroup.Fields, &cField)
 		}
-		fields.List = append(fields.List, cGroup)
+		cGroups[i] = cGroup
+	}
+	if cGroups == nil {
+		return list, nil
+	}
+	cList := *list
+	cList.List = cGroups
+	return &cList, nil
+}
+
+func concreteStructType(fr ir.Evaluator, st *ir.StructType, done concretized) (*ir.StructType, error) {
+	fields, err := concreteFieldList(fr, st.Fields, done)
+	if err != nil {
+		return nil, err
+	}
+	if fields == st.Fields {
+		return st, nil
 	}
 	cStruct := *st
 	cStruct.Fields = fields
@@ -357,6 +407,9 @@ func concreteArrayType(fr ir.Evaluator, tp ir.ArrayType, done concretized) (ir.A
 	if err != nil {
 		return tp, err
 	}
+	if dtype == tp.DataType() && rank == tp.Rank() {
+		return tp, nil
+	}
 	return ir.NewArrayType(tp.ArrayType(), dtype, rank), nil
 }
 
@@ -382,6 +435,9 @@ func concreteType(fr ir.Evaluator, tp ir.Type, done concretized) (_ ir.Type, err
 			return tp, err
 		}
 		if _, isParam := dtype.(*ir.GenericTypeParam); isParam {
+			if dtype == arrayType.DataType() {
+				return tp, nil
+			}
 			return ir.NewArrayType(arrayType.ArrayType(), dtype, arrayType.Rank()), nil
 		}
 		return dtype, nil
