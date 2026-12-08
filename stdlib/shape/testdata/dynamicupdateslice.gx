@@ -1,0 +1,62 @@
+package dynamicupdateslice
+
+import (
+	"dtype"
+	"shape"
+)
+
+func TestDynamicUpdateSlice1DAndNegativeClamp() ([5]float32, [5]int32) {
+	updated := shape.DynamicUpdateSlice([5]float32{1, 2, 3, 4, 5}, [2]float32{10, 20}, int32(2))
+	negativeStart := int32([1]int32{-3})
+	clamped := shape.DynamicUpdateSlice([5]int32{1, 2, 3, 4, 5}, [2]int32{90, 91}, negativeStart)
+	return updated, clamped
+	// Want:
+	// 0: [5]float32{1, 2, 10, 20, 5}
+	// 1: [5]int32{90, 91, 3, 4, 5}
+}
+
+func TestDynamicUpdateSlice2DClamped() [3][4]int64 {
+	operand := [3][4]int64{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}}
+	update := [2][2]int64{{99, 98}, {97, 96}}
+	return shape.DynamicUpdateSlice(operand, update, int(5), int(-1))
+	// Want:
+	// [3][4]int64{
+	// 	{1, 2, 3, 4},
+	// 	{99, 98, 7, 8},
+	// 	{97, 96, 11, 12},
+	// }
+}
+
+func TestDynamicUpdateSlice3D() [2][2][2]int32 {
+	operand := [2][2][2]int32{{{1, 2}, {3, 4}}, {{5, 6}, {7, 8}}}
+	update := [1][2][1]int32{{{10}, {20}}}
+	return shape.DynamicUpdateSlice(operand, update, int32(1), int32(0), int32(1))
+	// Want:
+	// [2][2][2]int32{
+	// 	{
+	// 		{1, 2},
+	// 		{3, 4},
+	// 	},
+	// 	{
+	// 		{5, 10},
+	// 		{7, 20},
+	// 	},
+	// }
+}
+
+func updateAt[OperandShape, UpdateShape []int, T dtype.Nums](operand [OperandShape...]T, update [UpdateShape...]T, start int32) [OperandShape...]T {
+	return shape.DynamicUpdateSlice(operand, update, start)
+}
+
+func updateSymbolic[N int](operand [N]float32, update [2]float32, start int32) [N]float32 {
+	return shape.DynamicUpdateSlice(operand, update, start)
+}
+
+func TestDynamicUpdateSliceGeneric() ([4]float32, [4]float32) {
+	genericUpdated := updateAt([4]float32{1, 2, 3, 4}, [2]float32{7, 8}, int32(1))
+	symbolicUpdated := updateSymbolic([4]float32{0, 1, 2, 3}, [2]float32{9, 8}, int32(1))
+	return genericUpdated, symbolicUpdated
+	// Want:
+	// 0: [4]float32{1, 7, 8, 4}
+	// 1: [4]float32{0, 9, 8, 3}
+}

@@ -108,3 +108,11 @@ func PadShape(shape []int, config [][]int) []int
 // Pad pads x with fill using per-axis {start, end, interior} rows for the leading axes.
 // Missing trailing rows default to zero padding, and negative start or end crops elements.
 func Pad[Config [][]int, Shape []int, DType dtype.Nums](x [Shape...]DType, fill DType) [PadShape(Shape, Config)...]DType
+
+// checkDynamicUpdateSliceShape validates DynamicUpdateSlice shapes and returns the operand shape.
+//
+// gx:compeval
+func checkDynamicUpdateSliceShape(operandShape, updateShape []int) []int
+
+// DynamicUpdateSlice updates x with update at the clamped position given by starts.
+func DynamicUpdateSlice[OperandShape, UpdateShape []int, T dtype.Nums, I dtype.Ints](x [OperandShape...]T, update [UpdateShape...]T, starts ...I) [checkDynamicUpdateSliceShape(OperandShape, UpdateShape)...]T

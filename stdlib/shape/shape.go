@@ -52,6 +52,8 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("ReduceAxes", reduceAxes),
 		builtin.ImplementBuiltin("ReverseAxes", reverseAxes),
 		builtin.ImplementBuiltin("SplitAxis", splitAxis),
+		builtin.ImplementBuiltin("checkDynamicUpdateSliceShape", checkDynamicUpdateSliceShape),
+		builtin.ImplementBuiltin("DynamicUpdateSlice", evalDynamicUpdateSlice),
 	},
 }
 
