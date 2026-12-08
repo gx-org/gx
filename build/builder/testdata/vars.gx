@@ -1,0 +1,78 @@
+package vars
+
+type (
+	point struct {
+		x float32
+		y [2]int32
+	}
+	myfloat float32
+	box[T any] struct {
+		val T
+	}
+)
+
+func TestNoInitFloat32() float32 {
+	var x float32
+	return x + 2
+	// Want:
+	// float32(2)
+}
+
+func TestNoInitBlank() float32 {
+	var _ float32
+	_ = float32(3)
+	return 2
+	// Want:
+	// float32(2)
+}
+
+func TestReassignAndOpAssign() float32 {
+	var x float32
+	x = 3
+	x += 2
+	return x
+	// Want:
+	// float32(5)
+}
+
+func zeroGeneric[T any]() T {
+	var x T
+	return x
+}
+
+func zeroMatrix[M, N int]() [M][N]float32 {
+	var x [M][N]float32
+	return x
+}
+
+func TestNoInitTypes() (int, int32, float64, bfloat16, [2]float32, point, myfloat, box[point], [2][2]float32) {
+	var i int
+	var i32 int32
+	var f64 float64
+	var bf bfloat16
+	var af [2]float32
+	var p point
+	var mf myfloat
+	return i, i32, f64, bf, af, p, mf, zeroGeneric[box[point]](), zeroMatrix[2, 2]()
+	// Want:
+	// 0: int(0)
+	// 1: int32(0)
+	// 2: float64(0)
+	// 3: bfloat16(0)
+	// 4: [2]float32{0, 0}
+	// 5: point{
+	// 	x: float32(0),
+	// 	y: [2]int32{0, 0},
+	// }
+	// 6: myfloat(0)
+	// 7: box[point]{
+	// 	val: point{
+	// 		x: float32(0),
+	// 		y: [2]int32{0, 0},
+	// 	},
+	// }
+	// 8: [2][2]float32{
+	// 	{0, 0},
+	// 	{0, 0},
+	// }
+}

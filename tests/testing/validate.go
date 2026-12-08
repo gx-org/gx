@@ -236,6 +236,10 @@ func (v *validator) validate(node ir.IR) {
 		for _, stmt := range nodeT.List {
 			v.validate(stmt)
 		}
+	case *ir.DeclStmt:
+		for _, decl := range nodeT.Decls {
+			v.validate(decl)
+		}
 	case *ir.ExprStmt:
 		v.validate(nodeT.X)
 	case *ir.BuiltinType:

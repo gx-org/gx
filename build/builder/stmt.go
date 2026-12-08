@@ -20,6 +20,7 @@ import (
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
+	"github.com/gx-org/gx/internal/interp/compeval/srcstore"
 	"github.com/gx-org/gx/internal/interp/compeval/surrogates/storepath"
 	"github.com/gx-org/gx/internal/interp/compeval/surrogates"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -170,6 +171,26 @@ func (n *declStmt) source() ast.Node {
 	return n.src
 }
 
+func defineVarExpr(scope localScope, varExpr *ir.VarExpr) bool {
+	path := storepath.NewVar(varExpr)
+	value, err := surrogates.New(path, varExpr.Type())
+	ok := true
+	if err != nil {
+		ok = scope.Err().AppendAt(varExpr.Node(), err)
+	}
+	var el ir.Element = value
+	if el == nil {
+		el = surrogates.NewInvalid()
+	}
+	if _, hasStore := el.(ir.WithStore); !hasStore {
+		el, err = srcstore.Link(varExpr, el)
+		if err != nil {
+			ok = scope.Err().AppendAt(varExpr.Node(), err)
+		}
+	}
+	return scope.update(varExpr, el) && ok
+}
+
 // buildStmt builds the IR for a declaration statement.
 func (n *declStmt) buildStmt(scope stmtResolveScope) (ir.Stmt, bool, bool) {
 	decls := make([]*ir.VarSpec, 0, len(n.decls))
@@ -183,12 +204,7 @@ func (n *declStmt) buildStmt(scope stmtResolveScope) (ir.Stmt, bool, bool) {
 		}
 
 		for _, varExpr := range varSpec.Exprs {
-			path := storepath.NewVar(varExpr)
-			value, err := surrogates.New(path, varExpr.Type())
-			if err != nil {
-				declsOk = scope.Err().AppendAt(varExpr.Node(), err)
-			}
-			declsOk = scope.update(varExpr, value) && declsOk
+			declsOk = defineVarExpr(scope, varExpr) && declsOk
 		}
 
 		decls = append(decls, varSpec)

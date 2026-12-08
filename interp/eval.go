@@ -57,12 +57,32 @@ func evalBlockStmt(ctx *Interpreter, body *ir.BlockStmt) ([]ir.Element, bool, er
 	return outs, stop, nil
 }
 
+func evalDeclStmt(fitp *Interpreter, stmt *ir.DeclStmt) error {
+	frame := fitp.Context().CurrentFrame()
+	for _, spec := range stmt.Decls {
+		for _, vr := range spec.Exprs {
+			cType, err := concretizeType(fitp, vr, vr.Type())
+			if err != nil {
+				return err
+			}
+			val, err := evalZero(fitp, vr, cType)
+			if err != nil {
+				return err
+			}
+			frame.Define(vr.VName, val)
+		}
+	}
+	return nil
+}
+
 func evalStmt(fitp *Interpreter, node ir.Stmt) ([]ir.Element, bool, error) {
 	switch nodeT := node.(type) {
 	case *ir.AssignCallStmt:
 		return nil, false, evalAssignCallStmt(fitp, nodeT)
 	case *ir.AssignExprStmt:
 		return nil, false, evalAssignExprStmt(fitp, nodeT)
+	case *ir.DeclStmt:
+		return nil, false, evalDeclStmt(fitp, nodeT)
 	case *ir.UnrollStmt:
 		return evalUnrollStmt(fitp, nodeT)
 	case *ir.RangeStmt:
@@ -533,7 +553,7 @@ func evalCompositeLiteral(fitp *Interpreter, expr *ir.StructLitExpr) (ir.Element
 		return nil, err
 	}
 	if _, ok := expr.Typ.(*ir.GenericTypeParam); ok {
-		return evalTypeParamZero(fitp, expr, cType)
+		return evalZero(fitp, expr, cType)
 	}
 	if structType, ok := ir.Underlying(cType).(*ir.StructType); ok {
 		return evalCompositeStructLiteral(fitp, expr, cType, structType)
@@ -541,12 +561,9 @@ func evalCompositeLiteral(fitp *Interpreter, expr *ir.StructLitExpr) (ir.Element
 	return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "composite literal of type %s:%T not supported", cType.ReferString(fitp.File()), cType)
 }
 
-// evalTypeParamZero evaluates the zero value of a generic type parameter.
-// If the type parameter has a value in the current frame (for example, in the
-// body of a generic function called with type arguments), the zero value of
-// the concrete type is returned. Otherwise, a zero element is returned until
-// the concrete type is known.
-func evalTypeParamZero(fitp *Interpreter, expr *ir.StructLitExpr, cType ir.Type) (ir.Element, error) {
+// evalZero evaluates the zero value of a concretized type (returning a zero
+// element when cType is an unbound generic type parameter).
+func evalZero(fitp *Interpreter, node ir.Node, cType ir.Type) (ir.Element, error) {
 	if _, isParam := cType.(*ir.GenericTypeParam); isParam {
 		return elements.NewZero(cType)
 	}
@@ -556,7 +573,7 @@ func evalTypeParamZero(fitp *Interpreter, expr *ir.StructLitExpr, cType ir.Type)
 	}
 	zero := zeroer.Zero()
 	if zero == nil {
-		return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "type %s has no zero value", cType.ReferString(fitp.File()))
+		return nil, fmterr.Errorf(fitp.File().FileSet(), node.Node(), "type %s has no zero value", cType.ReferString(fitp.File()))
 	}
 	return evalExpr(fitp, zero)
 }
@@ -987,6 +1004,11 @@ func set(fitp *Interpreter, tok token.Token, dest ir.Storage, value ir.Element) 
 		return ctx.CurrentFrame().Assign(destT.NameDef().Name, value)
 	case *ir.AssignCallResult:
 		return ctx.CurrentFrame().Assign(destT.NameDef().Name, value)
+	case *ir.VarExpr:
+		if !ir.ValidIdent(destT.VName) {
+			return nil
+		}
+		return ctx.CurrentFrame().Assign(destT.VName.Name, value)
 	case *ir.IndexStorage:
 		receiver, err := evalExpr(fitp, destT.Index.X)
 		if err != nil {
