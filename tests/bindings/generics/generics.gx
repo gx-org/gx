@@ -12,6 +12,11 @@ type UseS struct {
 	s S[float32]
 }
 
+// StVec is a generic structure storing a vector of float32 given its size.
+type StVec[Size int] struct {
+	Val [Size]float32
+}
+
 // Floats returns an array of generic floats.
 func Floats[T dtype.Floats]() [2]T {
 	return [2]T{2, 3}
@@ -45,4 +50,14 @@ func AddVecF32[Size int](x, y [Size]float32) [Size]float32 {
 // AddArrayF32 adds two arrays of float32 given their shape.
 func AddArrayF32[Size []int](x, y [Size...]float32) [Size...]float32 {
 	return x + y
+}
+
+// NewStVec returns a vector structure given its size.
+func NewStVec[Size int](val [Size]float32) StVec[Size] {
+	return StVec[Size]{Val: val}
+}
+
+// AddStVecs adds two vector structures given their size.
+func AddStVecs[Size int](x, y StVec[Size]) StVec[Size] {
+	return StVec[Size]{Val: x.Val + y.Val}
 }

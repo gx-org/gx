@@ -450,14 +450,14 @@ func hasDynamicAxis(ev ir.Evaluator, typ ir.Type) (bool, error) {
 		if x == nil {
 			continue
 		}
-		if castExpr, ok := x.(*ir.NumberCastExpr); ok {
-			x = castExpr.X
-		}
-		if number, ok := x.(*ir.NumberInt); ok {
-			if number.Val.IsInt64() && number.Val.Int64() == shapes.DynamicDim {
+		if dim, ok := ir.IntLiteral(x); ok {
+			if dim == shapes.DynamicDim {
 				return true, nil
 			}
 			continue
+		}
+		if castExpr, ok := x.(*ir.NumberCastExpr); ok {
+			x = castExpr.X
 		}
 		if unpack, ok := x.(*ir.UnpackExpr); ok {
 			x = unpack.X

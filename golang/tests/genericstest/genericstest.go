@@ -139,6 +139,32 @@ func TestAddArrayF32(t *testing.T) {
 	}
 }
 
+// TestAddStVecs checks calling a function with structure parameters
+// whose field axis length is a generic parameter.
+// The function is compiled once and then called with different values.
+func TestAddStVecs(t *testing.T) {
+	newStVec := generics.Funcs.NewStVec.Spec(3)
+	x, err := newStVec(types.ArrayFloat32([]float32{1, 2, 3}))
+	if err != nil {
+		t.Fatalf("NewStVec(3)([1 2 3]) failed: %+v", err)
+	}
+	addStVecs := generics.Funcs.AddStVecs.Spec(3)
+	for _, c := range []float32{2, -1} {
+		y, err := newStVec(types.ArrayFloat32([]float32{c, c, c}))
+		if err != nil {
+			t.Fatalf("NewStVec(3)([%v %v %v]) failed: %+v", c, c, c, err)
+		}
+		vec, err := addStVecs(x, y)
+		if err != nil {
+			t.Errorf("AddStVecs(3)({[1 2 3]}, {[%v %v %v]}) failed: %+v", c, c, c, err)
+			continue
+		}
+		if got, want := gxtesting.FetchArray(t, vec.Val), []float32{1 + c, 2 + c, 3 + c}; !cmp.Equal(got, want) {
+			t.Errorf("AddStVecs(%v): got %v but want %v", c, got, want)
+		}
+	}
+}
+
 func setupTest(dev *api.Device) error {
 	var err error
 	generics, err = generics_go_gx.BuildHandleFor(dev)

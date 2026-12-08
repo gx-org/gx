@@ -21,15 +21,14 @@ package proxies
 
 import (
 	"github.com/pkg/errors"
-	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/api/options"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/concrete"
-	"github.com/gx-org/gx/internal/interp/compeval/cpevops"
-	"github.com/gx-org/gx/internal/tracer/processor"
-	"github.com/gx-org/gx/interp/elements"
+	"github.com/gx-org/gx/internal/interp/compeval/surrogates/storepath"
+	"github.com/gx-org/gx/internal/interp/compeval/surrogates"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/grapheval"
 	"github.com/gx-org/gx/interp"
@@ -82,52 +81,15 @@ func Build(dev *api.Device, fn *ir.FuncDecl, genArgs []hostio.Value, options []o
 	return proxies, nil
 }
 
-// proxyFor returns a proxy with the concrete type and shape of a parameter.
-// Only parameters with an array type are supported.
+// proxyFor returns a surrogate with the concrete type of a parameter.
 func proxyFor(ev *interp.Interpreter, param *ir.Field) (hostio.Value, error) {
 	typ, err := concrete.Concrete(ev, param.Type())
 	if err != nil {
 		return nil, err
 	}
-	arrayType, ok := typ.(ir.ArrayType)
-	if !ok {
-		return nil, errors.Errorf("type %s not supported", typ.ReferString(ev.File()))
-	}
-	axes, err := cpevops.AxesFromType(ev, arrayType)
+	surrogate, err := surrogates.New(storepath.NewRoot(param, param.Storage()), typ)
 	if err != nil {
 		return nil, err
 	}
-	dims, err := elements.AxesFromElement(axes)
-	if err != nil {
-		return nil, errors.Errorf("cannot evaluate the shape of %s: %v", typ.ReferString(ev.File()), err)
-	}
-	return &array{
-		param: param,
-		typ:   arrayType,
-		shape: shapes.Shape{DType: arrayType.DataType().Kind().DType(), Dimensions: dims},
-	}, nil
-}
-
-// array is a proxy for a parameter with an array type.
-type array struct {
-	param *ir.Field
-	typ   ir.ArrayType
-	shape shapes.Shape
-}
-
-var _ processor.Shaper = (*array)(nil)
-
-// Type returns the concrete type of the parameter.
-func (a *array) Type() ir.Type {
-	return a.typ
-}
-
-// Shape returns the concrete shape of the parameter.
-func (a *array) Shape() shapes.Shape {
-	return a.shape
-}
-
-// SourceString returns the name of the parameter.
-func (a *array) SourceString(*ir.File) string {
-	return a.param.Name.String()
+	return cast.To[hostio.Value](surrogate)
 }

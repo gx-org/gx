@@ -81,18 +81,10 @@ func fieldName(field *ir.Field) string {
 	return field.Name.Name
 }
 
-func staticInt(x ir.Expr) *ir.NumberInt {
-	if cast, ok := x.(*ir.NumberCastExpr); ok {
-		x = cast.X
-	}
-	n, _ := x.(*ir.NumberInt)
-	return n
-}
-
 func matchStaticExpr(want, got ir.Expr) bool {
-	if w := staticInt(want); w != nil {
-		g := staticInt(got)
-		return g == nil || w.Val.Cmp(g.Val) == 0
+	if w, ok := ir.IntLiteral(want); ok {
+		g, ok := ir.IntLiteral(got)
+		return !ok || w == g
 	}
 	wSlice, ok := want.(*ir.SliceLitExpr)
 	if !ok {

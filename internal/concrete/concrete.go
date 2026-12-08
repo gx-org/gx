@@ -33,14 +33,11 @@ type TypeElement interface {
 }
 
 func isConcreteIntLiteral(expr ir.Expr) bool {
-	switch exprT := expr.(type) {
-	case *ir.NumberInt:
-		return true
-	case *ir.NumberCastExpr:
-		_, isInt := exprT.X.(*ir.NumberInt)
-		return isInt && irkind.IsConcrete(exprT.Typ.Kind())
+	if _, ok := ir.IntLiteral(expr); !ok {
+		return false
 	}
-	return false
+	cast, isCast := expr.(*ir.NumberCastExpr)
+	return !isCast || irkind.IsConcrete(cast.Typ.Kind())
 }
 
 func canConvertToExpr(element ir.Element) bool {
