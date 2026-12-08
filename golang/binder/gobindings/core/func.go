@@ -35,7 +35,8 @@ import (
 type Func interface {
 	Device() *api.Device
 	Build(recv hostio.Value, args []hostio.Value) (grapheval.CompiledFunc, error)
-	BuildGen(recv hostio.Value, genArgs []hostio.Value) (grapheval.CompiledFunc, error)
+	BuildGen(genArg hostio.Value) (Func, error)
+	Compile() (grapheval.CompiledFunc, error)
 	Run(receiver hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error)
 	Func() *ir.FuncDecl
 	Tracer() trace.Callback
@@ -68,6 +69,9 @@ type funcCache struct {
 	runner   grapheval.CompiledFunc
 	err      error
 	initOnce sync.Once
+
+	// genArgs are the values of the generic parameters set so far by BuildGen.
+	genArgs []hostio.Value
 }
 
 // newFuncCache returns a runner cache given a function.
@@ -101,19 +105,35 @@ func (c *funcCache) Build(recv hostio.Value, args []hostio.Value) (grapheval.Com
 	return c.runner, c.err
 }
 
-// BuildGen compiles a generic function given the values of its generic parameters.
+// BuildGen returns a new function cache with the value of the next generic parameter set.
+// The receiver is not modified so that it can be specialised with other values.
+func (c *funcCache) BuildGen(genArg hostio.Value) (Func, error) {
+	numGen := c.fn.FuncType().GenParams.Fields.Len()
+	if len(c.genArgs) >= numGen {
+		return nil, errors.Errorf("%s has %d generic parameters: all their values have already been set", c.fn.Name(), numGen)
+	}
+	return &funcCache{
+		coreFunc: c.coreFunc,
+		genArgs:  append(slices.Clone(c.genArgs), genArg),
+	}, nil
+}
+
+// Compile compiles a generic function given the values of its generic parameters set by BuildGen.
 // The compiled function is then run given the values of the parameters only.
-func (c *funcCache) BuildGen(recv hostio.Value, genArgs []hostio.Value) (grapheval.CompiledFunc, error) {
+func (c *funcCache) Compile() (grapheval.CompiledFunc, error) {
+	if numGen := c.fn.FuncType().GenParams.Fields.Len(); len(c.genArgs) != numGen {
+		return nil, errors.Errorf("cannot compile %s: %d generic parameter values have been set but want %d", c.fn.Name(), len(c.genArgs), numGen)
+	}
 	dev := c.pkg.devSetup.Device()
-	callArgs, err := proxies.Build(dev, c.fn, genArgs, c.pkg.devSetup.opts)
+	callArgs, err := proxies.Build(dev, c.fn, c.genArgs, c.pkg.devSetup.opts)
 	if err != nil {
 		return nil, err
 	}
-	runner, err := c.buildRunner(recv, slices.Concat(genArgs, callArgs))
+	runner, err := c.buildRunner(nil, slices.Concat(c.genArgs, callArgs))
 	if err != nil {
 		return nil, err
 	}
-	return &genRunner{runner: runner, genArgs: genArgs}, nil
+	return &genRunner{runner: runner, genArgs: c.genArgs}, nil
 }
 
 // genRunner runs a function compiled for given values of its generic parameters.
@@ -144,8 +164,13 @@ func (c *funcNoCache) Build(recv hostio.Value, args []hostio.Value) (grapheval.C
 	return nil, errors.Errorf("cannot build a function for backend %T: does not support graph compilation", c.coreFunc.Device().Backend())
 }
 
-func (c *funcNoCache) BuildGen(recv hostio.Value, genArgs []hostio.Value) (grapheval.CompiledFunc, error) {
-	return c.Build(recv, genArgs)
+func (c *funcNoCache) BuildGen(genArg hostio.Value) (Func, error) {
+	_, err := c.Build(nil, nil)
+	return nil, err
+}
+
+func (c *funcNoCache) Compile() (grapheval.CompiledFunc, error) {
+	return c.Build(nil, nil)
 }
 
 func (c *funcNoCache) Run(recv hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error) {

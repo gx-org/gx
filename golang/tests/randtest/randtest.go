@@ -145,6 +145,6 @@ func setupTest(dev *api.Device) error {
 	if err != nil {
 		return err
 	}
-	randGX = randHandleGX.Funcs
+	randGX = &randHandleGX.Funcs
 	return nil
 }

@@ -60,8 +60,8 @@ func Zeros[N int]() [N]float32 {
 	}
 	// Eager backends cannot compile graphs, so a generic function cannot be built
 	// ahead of time for the values of its generic parameters.
-	_, err = fn.BuildGen(nil, core.GXValues(types.Int(3)))
+	_, err = fn.BuildGen(types.Int(3).Bridge().GXValue())
 	if want := "does not support graph compilation"; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("BuildGen(nil, [N=3]) returned error %v, want an error containing %q", err, want)
+		t.Errorf("BuildGen(N=3) returned error %v, want an error containing %q", err, want)
 	}
 }

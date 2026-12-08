@@ -47,6 +47,11 @@ func ZeroVecF32[Size int]() [Size]float32 {
 	return [Size]float32{}
 }
 
+// ZeroArray2DF32 returns an array of float32 given a shape.
+func ZeroArray2DF32[Rows, Cols int]() [Rows][Cols]float32 {
+	return [Rows][Cols]float32{}
+}
+
 // ZeroArrayF32 returns an array of float32 given a shape.
 func ZeroArrayF32[Size []int]() [Size...]float32 {
 	return [Size...]float32{}

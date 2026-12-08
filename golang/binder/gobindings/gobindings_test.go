@@ -100,9 +100,9 @@ var tests = []struct {
 		path: "github.com/gx-org/gx/tests/bindings/generics",
 		wants: []string{
 			"PackageHandle",
-			// Wrappers pass their generic arguments to GenericFuncs.
-			"handle.GFuncs.ZeroVecF32(gen0)",
-			"handle.GFuncs.CstArrayF32(gen0)",
+			// Wrappers pass their arguments to GenericFuncs.
+			"type genericZeroVecF32GParam0 struct",
+			"type genericCstArrayF32GParam0 struct",
 			"type UseGenTag struct",
 			"type StVec struct",
 			"type ConcreteFloat struct",

@@ -62,7 +62,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package {{.Package.Path}}
@@ -74,8 +74,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -87,6 +87,11 @@ type PackageHandle struct {
 // GenericFuncs builds generic functions.
 type GenericFuncs struct {
 	handle *PackageHandle
+
+{{ range $fn := .GenericFuncs }}
+	{{$fn.Name}} {{(index $fn.GenericParameters 0).StructName}}
+{{end}}
+
 }
 
 // Types creates new instances of types used in the package.
@@ -98,12 +103,6 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-{{ range $fn := .GenericFuncs }}
-{{with .Doc}}{{range .List -}}
-	{{.Text}}
-{{end}}{{end -}}
-	{{$fn.Name}} generic{{$fn.Name}}
-{{end}}
 	// Functions and methods cache
 {{ range $fn := .FunctionsAndMethods -}}
 	cache{{$fn.RecvTypeName}}{{$fn.Name}} core.Func
@@ -119,11 +118,11 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 {{- range $fn := .GenericFuncs}}
-	handle.Funcs.{{$fn.Name}} = generic{{$fn.Name}}{handle: handle}
+	handle.GFuncs.{{$fn.Name}} = {{(index $fn.GenericParameters 0).StructName}}{handle: handle}
 {{- end}}
 
 	// Build dependencies.
@@ -139,6 +138,12 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	// Initialise function and method caches.
 {{ range $fn := .FunctionsAndMethods -}}
 	handle.Funcs.cache{{$fn.RecvTypeName}}{{$fn.Name}}, err = handle.NewFunc("{{$fn.RecvTypeName}}", "{{$fn.Name}}")
+	if err != nil {
+		return nil, err
+	}
+{{end}}
+{{ range $fn := .GenericFuncs -}}
+	handle.GFuncs.{{$fn.Name}}.cache, err = handle.NewFunc("", "{{$fn.Name}}")
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +191,7 @@ func (t *Types) New{{.Named.Name}}() *{{.Named.Name}} {
 	s := &{{.Named.Name}}{}
 	typ := t.handle.IR().Decls.TypeByName("{{.Named.Name}}")
 	s.handle = handle{{.Named.Name}}{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -269,31 +274,36 @@ func (recv *{{.RecvTypeName}}) {{.Name}}({{.Parameters}}) ({{.Results}}, err err
 
 {{ range $fn := .GenericFuncs -}}
 
-{{with .Doc}}{{range .List -}}
-{{.Text}}
-{{end}}{{end -}}
-func (gf *GenericFuncs) {{.Name}}({{.GenericParameters}}) (func ({{.Parameters}}) ({{.Results}}, err error), error) {
-	handle := gf.handle
-	// Each instance has its own cache to compile the function for its generic values.
-	cache, cacheErr := handle.NewFunc("", "{{.Name}}")
-	if cacheErr != nil {
-		return nil, cacheErr
-	}
-	var genArgs []hostio.Value = core.GXValues(
-{{- range .GenericBackendArguments}}
-		{{.Value}}, // {{.Name}} {{.Type}}
+{{ range $gparam := .GenericParameters -}}
+
+// {{.StructName}} specialises the generic parameter {{.GXName}} of {{$fn.Name}}.
+type {{.StructName}} struct {
+	handle *PackageHandle
+	cache  core.Func
+{{- if ne .Pos 0}}
+	prev *{{.Previous.StructName}}
 {{- end}}
-	)
-	var rn grapheval.CompiledFunc
-	rn, buildErr := cache.BuildGen(nil, genArgs)
+}
+
+{{if .IsLast -}}
+// Spec sets the value of the generic parameter {{.GXName}}
+// and returns {{$fn.Name}} compiled for the values of its generic parameters.
+func (gf *{{.StructName}}) Spec({{.ArgName}} {{.GoType}}) (func ({{$fn.Parameters}}) ({{$fn.Results}}, err error), error) {
+	handle := gf.handle
+	cache, buildErr := gf.cache.BuildGen({{.GXValue}})
 	if buildErr != nil {
 		return nil, buildErr
 	}
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
 	// The error result of the returned function is named err because
 	// the code processing the outputs below assigns its errors to err.
-	return func({{.Parameters}}) ({{.Results}}, err error) {
+	return func({{$fn.Parameters}}) ({{$fn.Results}}, err error) {
 		callArgs := core.GXValues(
-{{- range .ParameterBackendArguments}}
+{{- range $fn.ParameterBackendArguments}}
 			{{.Value}}, // {{.Name}} {{.Type}}
 {{- end}}
 		)
@@ -303,27 +313,33 @@ func (gf *GenericFuncs) {{.Name}}({{.GenericParameters}}) (func ({{.Parameters}}
 			return
 		}
 
-		{{.DefinePackageVariable}}{{.ProcessDeviceOutput}}
-		return {{.Returns}}, nil
+		{{$fn.DefinePackageVariable}}{{$fn.ProcessDeviceOutput}}
+		return {{$fn.Returns}}, nil
 	}, nil
 }
-
-// generic{{.Name}} specialises the generic function {{.Name}}.
-type generic{{.Name}} struct {
-	handle *PackageHandle
-}
-
-// Spec returns {{.Name}} compiled for the given values of its generic parameters.
-// A compilation error is returned when the returned function is called.
-func (g generic{{.Name}}) Spec({{.GenericParameters}}) func ({{.Parameters}}) ({{.Results}}, err error) {
-	fn, err := g.handle.GFuncs.{{.Name}}({{.GenericArguments}})
-	if err != nil {
-		return func ({{.Parameters}}) ({{.Results}}, ferr error) {
-			ferr = err
-			return
-		}
+{{- else -}}
+// Spec sets the value of the generic parameter {{.GXName}}
+// and returns the specialisation of the next generic parameter.
+func (gf *{{.StructName}}) Spec({{.ArgName}} {{.GoType}}) (*{{.Next.StructName}}, error) {
+	cache, buildErr := gf.cache.BuildGen({{.GXValue}})
+	if buildErr != nil {
+		return nil, buildErr
 	}
-	return fn
+	return &{{.Next.StructName}}{
+		handle: gf.handle,
+		cache:  cache,
+	}, nil
+}
+{{- end}}
+
+{{end -}}
+
+{{with .Doc}}{{range .List -}}
+	{{.Text}}
+{{end}}{{end -}}
+func (g Funcs) {{.Name}}({{.Parameters}}) ({{.Results}}, err error) {
+	err = errors.Errorf("generic parameter inference not supported. Use PackageHandle.GFuncs instead.")
+	return
 }
 
 {{end -}}

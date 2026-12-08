@@ -210,26 +210,77 @@ func (f function) BackendArguments() ([]backendArgument, error) {
 	return append(args, f.ParameterBackendArguments()...), nil
 }
 
-// GenericParameters returns the Go parameters for the non-type generic parameters of the function.
-func (f function) GenericParameters() (string, error) {
-	fields := f.FuncType().GenParams.Fields.Fields()
-	params := make([]string, len(fields))
-	for i, field := range fields {
-		typeS, err := f.nameGoType(field.Type())
-		if err != nil {
-			return "", err
-		}
-		params[i] = genArgN(i) + " " + typeS
-	}
-	return strings.Join(params, ", "), nil
+type genericParameter struct {
+	Func  *function
+	Pos   int
+	field *ir.Field
 }
 
-// GenericArguments returns the names of the Go parameters for the non-type generic parameters of the function.
-func (f function) GenericArguments() string {
+func (gp genericParameter) GoType() (string, error) {
+	return gp.Func.nameGoType(gp.field.Type())
+}
+
+// GXName returns the name of the generic parameter in GX.
+func (gp genericParameter) GXName() string {
+	return gp.field.Name.Name
+}
+
+// ArgName returns the name of the Go parameter storing the value of the generic parameter.
+func (gp genericParameter) ArgName() string {
+	return genArgN(gp.Pos)
+}
+
+// StructName returns the name of the Go structure specialising the generic parameter.
+func (gp genericParameter) StructName() string {
+	return fmt.Sprintf("generic%sGParam%d", gp.Func.Name(), gp.Pos)
+}
+
+// GXValue returns the Go expression converting the value of the generic parameter into a GX value.
+func (gp genericParameter) GXValue() (string, error) {
+	hostValue, err := gp.Func.genericHostValue(gp.ArgName(), gp.field.Type())
+	if err != nil {
+		return "", err
+	}
+	return hostValue + ".Bridge().GXValue()", nil
+}
+
+// IsLast returns true if the generic parameter is the last generic parameter of the function.
+func (gp genericParameter) IsLast() bool {
+	return gp.Pos == gp.Func.FuncType().GenParams.Fields.Len()-1
+}
+
+// Previous returns the generic parameter before this generic parameter.
+func (gp genericParameter) Previous() (genericParameter, error) {
+	if gp.Pos == 0 {
+		return genericParameter{}, fmt.Errorf("generic parameter %s is the first generic parameter of %s", gp.GXName(), gp.Func.Name())
+	}
+	return gp.Func.GenericParameters()[gp.Pos-1], nil
+}
+
+// Next returns the generic parameter following this generic parameter.
+func (gp genericParameter) Next() (genericParameter, error) {
+	if gp.IsLast() {
+		return genericParameter{}, fmt.Errorf("generic parameter %s is the last generic parameter of %s", gp.GXName(), gp.Func.Name())
+	}
+	return gp.Func.GenericParameters()[gp.Pos+1], nil
+}
+
+// GenericParameters returns the Go parameters for the non-type generic parameters of the function.
+func (f function) GenericParameters() []genericParameter {
 	fields := f.FuncType().GenParams.Fields.Fields()
+	gparams := make([]genericParameter, len(fields))
+	for i, field := range fields {
+		gparams[i] = genericParameter{Func: &f, Pos: i, field: field}
+	}
+	return gparams
+}
+
+// Arguments returns the names of the Go parameters for the non-type generic parameters of the function.
+func (f function) Arguments() string {
+	fields := f.FuncType().Params.Fields()
 	args := make([]string, len(fields))
 	for i := range fields {
-		args[i] = genArgN(i)
+		args[i] = argN(i)
 	}
 	return strings.Join(args, ", ")
 }

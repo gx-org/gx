@@ -51,7 +51,11 @@ func TestTakeConcreteArray(t *testing.T) {
 
 // TestVecF32 checks calling a function with a generic axis length.
 func TestVecF32(t *testing.T) {
-	vec, err := generics.Funcs.ZeroVecF32.Spec(3)()
+	zeroVecF32, err := generics.GFuncs.ZeroVecF32.Spec(3)
+	if err != nil {
+		t.Fatalf("ZeroVecF32.Spec(3) failed: %+v", err)
+	}
+	vec, err := zeroVecF32()
 	if err != nil {
 		t.Fatalf("%+v", err)
 	}
@@ -63,9 +67,38 @@ func TestVecF32(t *testing.T) {
 	}
 }
 
+// TestArray2DF32 checks calling a function with two generic axis lengths.
+// The specialisation of the first generic parameter is reused for different values of the second one.
+func TestArray2DF32(t *testing.T) {
+	zeroArray2DF32Rows, err := generics.GFuncs.ZeroArray2DF32.Spec(2)
+	if err != nil {
+		t.Fatalf("ZeroArray2DF32.Spec(2) failed: %+v", err)
+	}
+	for _, cols := range []int{3, 4} {
+		zeroArray2DF32, err := zeroArray2DF32Rows.Spec(cols)
+		if err != nil {
+			t.Fatalf("ZeroArray2DF32.Spec(2).Spec(%d) failed: %+v", cols, err)
+		}
+		array, err := zeroArray2DF32()
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if got, want := array.Shape().Dimensions, []int{2, cols}; !cmp.Equal(got, want) {
+			t.Errorf("ZeroArray2DF32(2, %d): got shape %v but want %v", cols, got, want)
+		}
+		if got, want := gxtesting.FetchArray(t, array), make([]float32, 2*cols); !cmp.Equal(got, want) {
+			t.Errorf("ZeroArray2DF32(2, %d): got %v but want %v", cols, got, want)
+		}
+	}
+}
+
 // TestArrayF32 checks calling a function with a generic shape.
 func TestArrayF32(t *testing.T) {
-	array, err := generics.Funcs.ZeroArrayF32.Spec([]int{2, 3})()
+	zeroArrayF32, err := generics.GFuncs.ZeroArrayF32.Spec([]int{2, 3})
+	if err != nil {
+		t.Fatalf("ZeroArrayF32.Spec([2 3]) failed: %+v", err)
+	}
+	array, err := zeroArrayF32()
 	if err != nil {
 		t.Fatalf("%+v", err)
 	}
@@ -80,7 +113,10 @@ func TestArrayF32(t *testing.T) {
 // TestCstVecF32 checks calling a function with a generic axis length and a parameter.
 // The function is compiled once and then called with different values.
 func TestCstVecF32(t *testing.T) {
-	cstVecF32 := generics.Funcs.CstVecF32.Spec(3)
+	cstVecF32, err := generics.GFuncs.CstVecF32.Spec(3)
+	if err != nil {
+		t.Fatalf("CstVecF32.Spec(3) failed: %+v", err)
+	}
 	for _, c := range []float32{2, -1} {
 		vec, err := cstVecF32(types.Float32(c))
 		if err != nil {
@@ -98,7 +134,10 @@ func TestCstVecF32(t *testing.T) {
 // TestCstArrayF32 checks calling a function with a generic shape and a parameter.
 // The function is compiled once and then called with different values.
 func TestCstArrayF32(t *testing.T) {
-	cstArrayF32 := generics.Funcs.CstArrayF32.Spec([]int{2, 3})
+	cstArrayF32, err := generics.GFuncs.CstArrayF32.Spec([]int{2, 3})
+	if err != nil {
+		t.Fatalf("CstArrayF32.Spec([2 3]) failed: %+v", err)
+	}
 	for _, c := range []float32{2, -1} {
 		array, err := cstArrayF32(types.Float32(c))
 		if err != nil {
@@ -117,7 +156,10 @@ func TestCstArrayF32(t *testing.T) {
 // whose axis length is a generic parameter.
 // The function is compiled once and then called with different values.
 func TestAddVecF32(t *testing.T) {
-	addVecF32 := generics.Funcs.AddVecF32.Spec(3)
+	addVecF32, err := generics.GFuncs.AddVecF32.Spec(3)
+	if err != nil {
+		t.Fatalf("AddVecF32.Spec(3) failed: %+v", err)
+	}
 	for _, c := range []float32{2, -1} {
 		vec, err := addVecF32(
 			types.ArrayFloat32([]float32{1, 2, 3}),
@@ -137,7 +179,10 @@ func TestAddVecF32(t *testing.T) {
 // whose shape is a generic parameter.
 // The function is compiled once and then called with different values.
 func TestAddArrayF32(t *testing.T) {
-	addArrayF32 := generics.Funcs.AddArrayF32.Spec([]int{2, 3})
+	addArrayF32, err := generics.GFuncs.AddArrayF32.Spec([]int{2, 3})
+	if err != nil {
+		t.Fatalf("AddArrayF32.Spec([2 3]) failed: %+v", err)
+	}
 	for _, c := range []float32{2, -1} {
 		array, err := addArrayF32(
 			types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3),
@@ -156,16 +201,22 @@ func TestAddArrayF32(t *testing.T) {
 	}
 }
 
-// TestAddStVecs checks calling a function with structure parameters
+// TestAddStVecsSpec checks calling a function with structure parameters
 // whose field axis length is a generic parameter.
 // The function is compiled once and then called with different values.
-func TestAddStVecs(t *testing.T) {
-	newStVec := generics.Funcs.NewStVec.Spec(3)
+func TestAddStVecsSpec(t *testing.T) {
+	newStVec, err := generics.GFuncs.NewStVec.Spec(3)
+	if err != nil {
+		t.Fatalf("NewStVec.Spec(3) failed: %+v", err)
+	}
 	x, err := newStVec(types.ArrayFloat32([]float32{1, 2, 3}))
 	if err != nil {
 		t.Fatalf("NewStVec(3)([1 2 3]) failed: %+v", err)
 	}
-	addStVecs := generics.Funcs.AddStVecs.Spec(3)
+	addStVecs, err := generics.GFuncs.AddStVecs.Spec(3)
+	if err != nil {
+		t.Fatalf("AddStVecs.Spec(3) failed: %+v", err)
+	}
 	for _, c := range []float32{2, -1} {
 		y, err := newStVec(types.ArrayFloat32([]float32{c, c, c}))
 		if err != nil {
