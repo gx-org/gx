@@ -136,7 +136,21 @@ func ReduceLogicalOr[Axis []int, Shape []int](x [Shape...]bool) [shape.ReduceAxe
 // ReduceLogicalXor computes the logical XOR along the specified axes.
 func ReduceLogicalXor[Axis []int, Shape []int](x [Shape...]bool) [shape.ReduceAxes(Shape, Axis...)...]bool
 
+// Vector-Jacobian Product (VJP) closure for reverse-mode automatic differentiation.
+func vjpSum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) (
+	[shape.ReduceAxes(Shape, Axis...)...]DType,
+	func(res [shape.ReduceAxes(Shape, Axis...)...]DType) [Shape...]DType,
+) {
+	fwd := Sum[Axis](x)
+	vjp := func(res [shape.ReduceAxes(Shape, Axis...)...]DType) [Shape...]DType {
+		resKeepAxes := [shape.AxesSetOnes(Shape, Axis...)...]DType(res)
+		return shape.Broadcast[Shape](resKeepAxes)
+	}
+	return fwd, vjp
+}
+
 // Sum along axes.
+// gx:@grad.SetVJP(vjpSum)
 func Sum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
 // Iota generates an array given a shape where elements starts from 0 and are incremented by 1 along a given axis index.
