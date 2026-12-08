@@ -150,6 +150,11 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
   `ConvGeneral/2D_convolution_with_transposed_output/{Int32,Uint64}`
   (`convgeneral.go:227-305`; XLA GPU cuDNN rejects non-`s8` integer
   convolutions; `Uint64` also fails on XLA PJRT TPU)
+- `ConvGeneral/1D_ChannelsLast/{Int32,Uint64}`,
+  `ConvGeneral/2D_ChannelsLast/{Int32,Uint64}`, and
+  `ConvGeneral/2D_ChannelsLast_VJP_wrt_Kernel/{Int32,Uint64}`
+  (`convgeneral.go:306-377`; XLA GPU cuDNN rejects non-`s8` integer
+  convolutions; `Uint64` also fails on XLA PJRT TPU)
 
 ### XLA PJRT TPU
 
@@ -172,6 +177,11 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
 - `ConvGeneral/2D/Uint64`, `ConvGeneral/3D/Uint64`, and
   `ConvGeneral/2D_convolution_with_transposed_output/Uint64`
   (`convgeneral.go:227-305`; XLA TPU does not implement 64-bit element-type
+  rewriting for `u64` `convolution` HLO; also fails on XLA PJRT GPU)
+- `ConvGeneral/1D_ChannelsLast/Uint64`,
+  `ConvGeneral/2D_ChannelsLast/Uint64`, and
+  `ConvGeneral/2D_ChannelsLast_VJP_wrt_Kernel/Uint64`
+  (`convgeneral.go:306-377`; XLA TPU does not implement 64-bit element-type
   rewriting for `u64` `convolution` HLO; also fails on XLA PJRT GPU)
 
 ## Not applicable to GX

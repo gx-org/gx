@@ -1,0 +1,247 @@
+package layouts
+
+import (
+	"dtype"
+	"math"
+	"num"
+)
+
+func conv1DChannelsLast[T dtype.Nums]() [1][3][2]T {
+	input := num.IotaFull[[]int{1, 4, 2}, T]()
+	kernel := num.IotaFull[[]int{2, 2, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 2, 1},
+		[]int{1, 2, 0},
+		[]int{0, 2, 1},
+		[]int{1},
+		[][]int{{0, 0}},
+		[]int{1},
+		[]int{1},
+		1,
+		1,
+	](input, kernel)
+}
+
+func conv2DChannelsLast[T dtype.Nums]() [1][2][2][2]T {
+	input := num.IotaFull[[]int{1, 3, 3, 2}, T]()
+	kernel := num.IotaFull[[]int{2, 2, 2, 2}, T]()
+	return num.ConvGeneral[
+		[]int{0, 3, 1, 2},
+		[]int{2, 3, 0, 1},
+		[]int{0, 3, 1, 2},
+		[]int{1, 1},
+		[][]int{{0, 0}, {0, 0}},
+		[]int{1, 1},
+		[]int{1, 1},
+		1,
+		1,
+	](input, kernel)
+}
+
+func conv2DChannelsLastVJPWrtKernel[T dtype.Nums]() [2][2][2][2]T {
+	input := num.IotaFull[[]int{1, 3, 3, 2}, T]()
+	kernel := num.IotaFull[[]int{1, 2, 2, 2}, T]()
+	return num.ConvGeneral[
+		[]int{3, 0, 1, 2},
+		[]int{0, 3, 1, 2},
+		[]int{2, 3, 0, 1},
+		[]int{1, 1},
+		[][]int{{0, 0}, {0, 0}},
+		[]int{1, 1},
+		[]int{1, 1},
+		1,
+		1,
+	](input, kernel)
+}
+
+// Upstream: ConvGeneral/1D_ChannelsLast/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L306-L328
+func Test1DChannelsLastFloat32() [1][3][2]float32 {
+	return conv1DChannelsLast[float32]()
+	// Want:
+	// [1][3][2]float32{
+	// 	{
+	// 		{28, 34},
+	// 		{52, 66},
+	// 		{76, 98},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_ChannelsLast/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L306-L328
+func Test1DChannelsLastFloat64() [1][3][2]float64 {
+	return conv1DChannelsLast[float64]()
+	// Want:
+	// [1][3][2]float64{
+	// 	{
+	// 		{28, 34},
+	// 		{52, 66},
+	// 		{76, 98},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/1D_ChannelsLast/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L306-L328
+func Test1DChannelsLastBFloat16() bool {
+	got := [1][3][2]float64(conv1DChannelsLast[bfloat16]())
+	want := [1][3][2]float64{
+		{
+			{28, 34},
+			{52, 66},
+			{76, 98},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
+
+// Upstream: ConvGeneral/2D_ChannelsLast/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L329-L351
+func Test2DChannelsLastFloat32() [1][2][2][2]float32 {
+	return conv2DChannelsLast[float32]()
+	// Want:
+	// [1][2][2][2]float32{
+	// 	{
+	// 		{
+	// 			{368, 404},
+	// 			{480, 532},
+	// 		},
+	// 		{
+	// 			{704, 788},
+	// 			{816, 916},
+	// 		},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/2D_ChannelsLast/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L329-L351
+func Test2DChannelsLastFloat64() [1][2][2][2]float64 {
+	return conv2DChannelsLast[float64]()
+	// Want:
+	// [1][2][2][2]float64{
+	// 	{
+	// 		{
+	// 			{368, 404},
+	// 			{480, 532},
+	// 		},
+	// 		{
+	// 			{704, 788},
+	// 			{816, 916},
+	// 		},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/2D_ChannelsLast/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L329-L351
+func Test2DChannelsLastBFloat16() bool {
+	got := [1][2][2][2]float64(conv2DChannelsLast[bfloat16]())
+	want := [1][2][2][2]float64{
+		{
+			{
+				{368, 404},
+				{480, 532},
+			},
+			{
+				{704, 788},
+				{816, 916},
+			},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2, 3}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
+
+// Upstream: ConvGeneral/2D_ChannelsLast_VJP_wrt_Kernel/Float32
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L352-L377
+func Test2DChannelsLastVJPWrtKernelFloat32() [2][2][2][2]float32 {
+	return conv2DChannelsLastVJPWrtKernel[float32]()
+	// Want:
+	// [2][2][2][2]float32{
+	// 	{
+	// 		{
+	// 			{76, 92},
+	// 			{88, 108},
+	// 		},
+	// 		{
+	// 			{100, 124},
+	// 			{112, 140},
+	// 		},
+	// 	},
+	// 	{
+	// 		{
+	// 			{148, 188},
+	// 			{160, 204},
+	// 		},
+	// 		{
+	// 			{172, 220},
+	// 			{184, 236},
+	// 		},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/2D_ChannelsLast_VJP_wrt_Kernel/Float64
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L352-L377
+func Test2DChannelsLastVJPWrtKernelFloat64() [2][2][2][2]float64 {
+	return conv2DChannelsLastVJPWrtKernel[float64]()
+	// Want:
+	// [2][2][2][2]float64{
+	// 	{
+	// 		{
+	// 			{76, 92},
+	// 			{88, 108},
+	// 		},
+	// 		{
+	// 			{100, 124},
+	// 			{112, 140},
+	// 		},
+	// 	},
+	// 	{
+	// 		{
+	// 			{148, 188},
+	// 			{160, 204},
+	// 		},
+	// 		{
+	// 			{172, 220},
+	// 			{184, 236},
+	// 		},
+	// 	},
+	// }
+}
+
+// Upstream: ConvGeneral/2D_ChannelsLast_VJP_wrt_Kernel/BFloat16
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/convgeneral.go#L352-L377
+func Test2DChannelsLastVJPWrtKernelBFloat16() bool {
+	got := [2][2][2][2]float64(conv2DChannelsLastVJPWrtKernel[bfloat16]())
+	want := [2][2][2][2]float64{
+		{
+			{
+				{76, 92},
+				{88, 108},
+			},
+			{
+				{100, 124},
+				{112, 140},
+			},
+		},
+		{
+			{
+				{148, 188},
+				{160, 204},
+			},
+			{
+				{172, 220},
+				{184, 236},
+			},
+		},
+	}
+	return num.ReduceMax[[]int{0, 1, 2, 3}](math.Abs(got-want)) < 100
+	// Want:
+	// bool(true)
+}
