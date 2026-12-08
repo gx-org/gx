@@ -1,0 +1,103 @@
+package sources
+
+import (
+	"num"
+	"rand"
+)
+
+func sampleThreeFry[N int](src rand.ThreeFry) (rand.ThreeFry, [N]uint32) {
+	return src.Uint32[[]int{N}]()
+}
+
+func TestThreeFryUint32() (rand.ThreeFry, [4]uint32, [2]uint32) {
+	src := rand.NewThreeFry([2]uint64{0x0123456789abcdef, 0})
+	src, a := src.Uint32[[]int{4}]()
+	src, b := sampleThreeFry[2](src)
+	return src, a, b
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 3},
+	// }
+	// 1: [4]uint32{2862930057, 1798685940, 1973758215, 3554510355}
+	// 2: [2]uint32{902882801, 2396094436}
+}
+
+func TestThreeFryUint32_2D() (rand.ThreeFry, bool) {
+	seed := [2]uint64{0x0123456789abcdef, 0}
+	src1 := rand.NewThreeFry(seed)
+	src1, a := src1.Uint32[[]int{2, 2}]()
+	_, b := src1.Uint32[[]int{2, 2}]()
+	src2 := rand.NewThreeFry(seed)
+	_, c := src2.Uint32[[]int{2, 2}]()
+	sameInit := num.ReduceLogicalAnd[[]int{0, 1}](a == c)
+	advanced := num.ReduceLogicalOr[[]int{0, 1}](a != b)
+	return src1, sameInit && advanced
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 2},
+	// }
+	// 1: bool(true)
+}
+
+func TestThreeFryUint64() (rand.ThreeFry, [2]uint64, [1]uint64) {
+	src := rand.NewThreeFry([2]uint64{0x0123456789abcdef, 1})
+	src, a := src.Uint64[[]int{2}]()
+	src, b := src.Uint64[[]int{1}]()
+	return src, a, b
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 4},
+	// }
+	// 1: [2]uint64{15266505729992108295, 10291147241650447857}
+	// 2: [1]uint64{181511655089183192}
+}
+
+func TestThreeFryScalar() (rand.ThreeFry, uint32) {
+	src := rand.NewThreeFry([2]uint64{42, 0})
+	return src.Uint32[[]int{}]()
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{42, 1},
+	// }
+	// 1: uint32(3732534457)
+}
+
+func TestDefaultUint32() bool {
+	seed := [3]uint64{0x0123456789abcdef, 0, 0}
+	src1 := rand.NewDefault(seed)
+	src1, a := src1.Uint32[[]int{2, 2}]()
+	_, b := src1.Uint32[[]int{2, 2}]()
+	src2 := rand.NewDefault(seed)
+	_, c := src2.Uint32[[]int{2, 2}]()
+	sameInit := num.ReduceLogicalAnd[[]int{0, 1}](a == c)
+	advanced := num.ReduceLogicalOr[[]int{0, 1}](a != b)
+	return sameInit && advanced
+	// Want:
+	// bool(true)
+}
+
+func TestDefaultUint64() bool {
+	seed := [3]uint64{0x0123456789abcdef, 1, 0}
+	src1 := rand.NewDefault(seed)
+	src1, a := src1.Uint64[[]int{3}]()
+	_, b := src1.Uint64[[]int{3}]()
+	src2 := rand.NewDefault(seed)
+	_, c := src2.Uint64[[]int{3}]()
+	sameInit := num.ReduceLogicalAnd[[]int{0}](a == c)
+	advanced := num.ReduceLogicalOr[[]int{0}](a != b)
+	return sameInit && advanced
+	// Want:
+	// bool(true)
+}
+
+func TestDefaultScalar() bool {
+	seed := [3]uint64{42, 0, 0}
+	src1 := rand.NewDefault(seed)
+	src1, a := src1.Uint32[[]int{}]()
+	_, b := src1.Uint32[[]int{}]()
+	src2 := rand.NewDefault(seed)
+	_, c := src2.Uint32[[]int{}]()
+	return (a == c) && (a != b)
+	// Want:
+	// bool(true)
+}

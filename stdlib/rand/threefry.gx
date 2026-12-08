@@ -1,0 +1,18 @@
+package rand
+
+// ThreeFry generator (ThreeFry-2x32-20) introduced in the paper:
+// Parallel Random Numbers: As Easy as 1, 2, 3.
+type ThreeFry struct {
+	state [2]uint64
+}
+
+// NewThreeFry returns a new ThreeFry source seeded with the given values.
+func NewThreeFry(seed [2]uint64) ThreeFry {
+	return ThreeFry{state: seed}
+}
+
+// Uint32 generates random uint32 bits.
+func (ThreeFry) Uint32[shape []int]() (ThreeFry, [shape...]uint32)
+
+// Uint64 generates random uint64 bits.
+func (ThreeFry) Uint64[shape []int]() (ThreeFry, [shape...]uint64)

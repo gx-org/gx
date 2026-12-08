@@ -37,11 +37,17 @@ var Package = builtin.PackageBuilder{
 			_, value := numbers.NewFloatIR(math.Nextafter(1, 0), ir.Float64Type())
 			return "maxFloat64BelowOne", value, value.Type(), nil
 		}),
+		builtin.ParseSource("default.gx"),
 		builtin.ParseSource("philox.gx"),
 		builtin.ParseSource("rand.gx"),
+		builtin.ParseSource("threefry.gx"),
 		builtin.ImplementBuiltin("newBootstrapGenerator", evalNewBootstrapGenerator),
 		builtin.ImplementBuiltin("bootstrapGenerator.next", evalBootstrapGeneratorNext),
+		buildRNGBitGenerator("Default.Uint32", compute.RNGDefault, dtypes.Uint32),
+		buildRNGBitGenerator("Default.Uint64", compute.RNGDefault, dtypes.Uint64),
 		buildRNGBitGenerator("Philox.Uint32", compute.RNGPhilox, dtypes.Uint32),
 		buildRNGBitGenerator("Philox.Uint64", compute.RNGPhilox, dtypes.Uint64),
+		buildRNGBitGenerator("ThreeFry.Uint32", compute.RNGThreeFry, dtypes.Uint32),
+		buildRNGBitGenerator("ThreeFry.Uint64", compute.RNGThreeFry, dtypes.Uint64),
 	},
 }
