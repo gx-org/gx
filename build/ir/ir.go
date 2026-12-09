@@ -3407,8 +3407,11 @@ func (s *Ident) defineShape(uni Unifier, targets []AxisLengths, genericAxis *Gen
 // UnifyWith an expression with a generic non parameter.
 func (s *Ident) UnifyWith(uni Unifier, targets []AxisLengths) ([]AxisLengths, bool) {
 	genericAxis, isGenericAxis := s.Stor.(*GenericNonTypeParam)
-	if !isGenericAxis {
-		return targets, true
+	if !isGenericAxis || !uni.HasParam(genericAxis) {
+		if s.Type().Kind() != irkind.Slice {
+			return consumeAxis(targets), true
+		}
+		return nil, true
 	}
 	if genericAxis.Type().Kind() != irkind.Slice {
 		return s.defineSingleAxis(uni, targets, genericAxis)

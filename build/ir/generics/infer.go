@@ -53,6 +53,11 @@ func (uni *unifier) paramPos(genParam ir.GenericParam) (int, bool) {
 	return pos, true
 }
 
+func (uni *unifier) HasParam(genParam ir.GenericParam) bool {
+	_, ok := uni.paramPos(genParam)
+	return ok
+}
+
 func (uni *unifier) specialiseRemainingNumbers() bool {
 	for i, v := range uni.defined {
 		if v == nil {

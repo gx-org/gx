@@ -1,0 +1,9 @@
+package infer_err01
+
+func f[A, B int](x [A]float32, y [B]float32) [B]float32 {
+	return y
+}
+
+func g[C int](x float32) [3]float32 {
+	return f[C](x, [3]float32{}) // ERROR cannot use type float32 as [C]float32 in argument to f
+}

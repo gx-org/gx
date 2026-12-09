@@ -65,7 +65,10 @@ func (u *UnpackExpr) Type() Type {
 
 // UnifyWith recursively unifies a type parameters with types.
 func (u *UnpackExpr) UnifyWith(uni Unifier, targets []AxisLengths) ([]AxisLengths, bool) {
-	return unifyExpr(uni, targets, u.X)
+	if xUni, canUnify := u.X.(ExprWithUnify); canUnify {
+		return xUni.UnifyWith(uni, targets)
+	}
+	return nil, true
 }
 
 // Specialise the expression.

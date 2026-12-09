@@ -248,5 +248,36 @@ func F[N int](x [N]float32) Layer[[]int{1}[N]]
 				},
 			},
 		},
+		testgenerics.Infer{
+			Src: "func F[C int](x [2][C]float32) [2][C]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{
+					Args: []string{"[2][3]float32{}"},
+					Want: "func[3](x [2][3]float32) [2][3]float32",
+				},
+				testgenerics.Call{
+					Args: []string{"[2]float32{}"},
+					Err:  "no axis left to define generic parameter C",
+				},
+			},
+		},
+		testgenerics.Infer{
+			Src: "func F[A, B int](x [A][2][B]float32) [A][2][B]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{
+					Args: []string{"[4][2][3]float32{}"},
+					Want: "func[4][3](x [4][2][3]float32) [4][2][3]float32",
+				},
+			},
+		},
+		testgenerics.Infer{
+			Src: "func F[S []int](x [2][S...]float32) [2][S...]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{
+					Args: []string{"[2][3][4]float32{}"},
+					Want: "func[[]int{3, 4}](x [2][3][4]float32) [2][3][4]float32",
+				},
+			},
+		},
 	)
 }
