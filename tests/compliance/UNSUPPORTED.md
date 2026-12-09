@@ -64,6 +64,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `DynamicOps/BroadcastZeroDimensions/StaticZero`
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Empty`
 - `SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Empty`
+- `SpecialOps/Slice/{EmptySlice,EmptySliceMultipleDimensions}` (`special.go:2137-2161`)
 
 ### Dynamic and data-dependent shapes
 
@@ -86,6 +87,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `SpecialOps/DynamicPad/*` (`EdgePadding`, `InteriorPadding`, `NegativePadding`, `NegativeAndInteriorPadding`, `InteriorAndNegative2D`, `CropAllElements`, `PartialAxesConfigWithNegative`)
 - `SpecialOps/Reduce/DynamicShapeReduction`
 - `SpecialOps/Concatenate/DynamicNonConcatAxis`
+- `SpecialOps/Slice/DynamicShapeFullAxis` (`special.go:2163-2215`)
 
 ### Implicit size-1 broadcasting (GX only broadcasts scalars)
 

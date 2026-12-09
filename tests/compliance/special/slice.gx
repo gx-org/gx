@@ -1,0 +1,45 @@
+package slice
+
+import "shape"
+
+// Upstream: SpecialOps/Slice/Simple1D
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2098-L2109
+func TestSliceSimple1D() [3]int64 {
+	x := [5]int64{0, 1, 2, 3, 4}
+	return shape.Slice[[]int{1}, []int{4}, []int{1}](x)
+	// Want:
+	// [3]int64{1, 2, 3}
+}
+
+// Upstream: SpecialOps/Slice/2DWithStride
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2111-L2122
+func TestSlice2DWithStride() [2][2]int32 {
+	x := [3][3]int32{
+		{0, 1, 2},
+		{3, 4, 5},
+		{6, 7, 8},
+	}
+	return shape.Slice[[]int{0, 0}, []int{3, 3}, []int{2, 2}](x)
+	// Want:
+	// [2][2]int32{
+	// 	{0, 2},
+	// 	{6, 8},
+	// }
+}
+
+// Upstream: SpecialOps/Slice/2DWithStart
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2124-L2135
+func TestSlice2DWithStart() [3][2]int32 {
+	x := [3][3]int32{
+		{0, 1, 2},
+		{3, 4, 5},
+		{6, 7, 8},
+	}
+	return shape.Slice[[]int{0, 1}, []int{3, 3}, []int{1, 1}](x)
+	// Want:
+	// [3][2]int32{
+	// 	{1, 2},
+	// 	{4, 5},
+	// 	{7, 8},
+	// }
+}
