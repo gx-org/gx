@@ -44,3 +44,7 @@ func TestValueSliceElements(t *testing.T) {
 func TestInvalidHandlePanic(t *testing.T) {
 	gocgx.TestInvalidHandlePanic(t)
 }
+
+func TestValueShapeAfterFinalize(t *testing.T) {
+	gocgx.TestValueShapeAfterFinalize(t)
+}

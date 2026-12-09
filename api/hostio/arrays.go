@@ -48,7 +48,8 @@ type Array interface {
 	// Type returns the GX type of the array.
 	Type() ir.Type
 
-	// Shape of the array.
+	// Shape of the array, or shapes.Invalid() if the shape cannot be queried
+	// (for example, after a device array or its backend has been finalized).
 	Shape() shapes.Shape
 
 	// ToDevice transfers the array to a device.
@@ -144,11 +145,12 @@ func (a *DeviceArray) Type() ir.Type {
 	return a.typ
 }
 
-// Shape of the array.
+// Shape of the array, or shapes.Invalid() if the buffer shape cannot be queried
+// (for example, after the buffer or backend has been finalized).
 func (a *DeviceArray) Shape() shapes.Shape {
 	sh, err := a.handle.Shape()
 	if err != nil {
-		panic(err)
+		return shapes.Invalid()
 	}
 	return sh
 }

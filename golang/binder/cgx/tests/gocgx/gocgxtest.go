@@ -29,6 +29,7 @@ import (
 
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/shapes"
+	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/cgx/handle"
@@ -557,5 +558,57 @@ func TestInvalidHandlePanic(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestValueShapeAfterFinalize tests that cgx_value_shape returns a zero shape
+// handle without panicking after the device value or backend has been finalized.
+// The test is not in a _test.go file because Go does not support CGo in test files.
+func TestValueShapeAfterFinalize(t *testing.T) {
+	defer cgxtesting.CheckHandleCount(t, handle.Count())
+	rtm, dev, finalize, err := Setup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finalize()
+
+	arr1, err := Send(dev, C.CGX_FLOAT32, []float32{1, 2}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(arr1))
+
+	arr2, err := Send(dev, C.CGX_FLOAT32, []float32{3, 4}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(arr2))
+
+	liveShape := C.cgx_value_shape(C.cgx_value(arr1))
+	if liveShape == Null {
+		t.Fatalf("cgx_value_shape(%v) before Finalize = 0, want non-zero handle", arr1)
+	}
+	C.cgx_release_reference(C.cgx_handle(liveShape))
+
+	valGo, err := handle.Unwrap[hostio.Value](handle.Handle(arr1))
+	if err != nil {
+		t.Fatalf("Unwrap() unexpected error: %v", err)
+	}
+	if err := elements.Finalize(valGo); err != nil {
+		t.Fatalf("elements.Finalize() unexpected error: %v", err)
+	}
+	if got := C.cgx_value_shape(C.cgx_value(arr1)); got != Null {
+		C.cgx_release_reference(C.cgx_handle(got))
+		t.Errorf("cgx_value_shape(%v) after buffer Finalize = %v, want 0", arr1, got)
+	}
+
+	rtmGo, err := handle.Unwrap[*api.Runtime](handle.Handle(rtm))
+	if err != nil {
+		t.Fatalf("Unwrap[*api.Runtime]() unexpected error: %v", err)
+	}
+	rtmGo.Backend().Finalize()
+	if got := C.cgx_value_shape(C.cgx_value(arr2)); got != Null {
+		C.cgx_release_reference(C.cgx_handle(got))
+		t.Errorf("cgx_value_shape(%v) after Backend.Finalize = %v, want 0", arr2, got)
 	}
 }

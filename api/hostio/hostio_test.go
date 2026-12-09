@@ -807,3 +807,65 @@ func TestFuncInputsToElements(t *testing.T) {
 		})
 	}
 }
+
+func TestDeviceArrayShapeAfterFinalize(t *testing.T) {
+	tests := []struct {
+		name            string
+		host            *hostio.HostArray
+		want            shapes.Shape
+		finalizeBackend bool
+	}{
+		{
+			name:            "scalar_int32_backend_finalize",
+			host:            mustHostArray(t, ir.Int32Type(), []int32{42}),
+			want:            shapes.Make(dtypes.Int32),
+			finalizeBackend: true,
+		},
+		{
+			name:            "matrix_float32_backend_finalize",
+			host:            mustHostArray(t, ir.Float32Type(), []float32{1, 2, 3, 4, 5, 6}, 2, 3),
+			want:            shapes.Make(dtypes.Float32, 2, 3),
+			finalizeBackend: true,
+		},
+		{
+			name:            "matrix_float32_buffer_finalize",
+			host:            mustHostArray(t, ir.Float32Type(), []float32{1, 2, 3, 4, 5, 6}, 2, 3),
+			want:            shapes.Make(dtypes.Float32, 2, 3),
+			finalizeBackend: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bck, err := gobackend.New("")
+			if err != nil {
+				t.Fatalf("gobackend.New(\"\") unexpected error: %v", err)
+			}
+			t.Cleanup(bck.Finalize)
+
+			devArr, err := tc.host.ToDevice(bck, 0)
+			if err != nil {
+				t.Fatalf("host.ToDevice(bck, 0) unexpected error: %v", err)
+			}
+
+			before := devArr.Shape()
+			if !before.Ok() || !before.Equal(tc.want) {
+				t.Fatalf("devArr.Shape() before Finalize = %v, want %v", before, tc.want)
+			}
+
+			if tc.finalizeBackend {
+				bck.Finalize()
+			} else if err := devArr.Finalize(); err != nil {
+				t.Fatalf("devArr.Finalize() unexpected error: %v", err)
+			}
+
+			got := devArr.Shape()
+			if got.Ok() {
+				t.Errorf("devArr.Shape().Ok() after Finalize = true (%v), want false", got)
+			}
+			if !got.Equal(shapes.Invalid()) {
+				t.Errorf("devArr.Shape() after Finalize = %v, want %v", got, shapes.Invalid())
+			}
+		})
+	}
+}

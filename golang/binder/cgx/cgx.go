@@ -862,8 +862,9 @@ func cgx_value_kind_of(cgxValue C.cgx_value) C.enum_cgx_value_kind {
 func cgx_value_shape(cgxValue C.cgx_value) C.cgx_shape {
 	value := mustUnwrap[hostio.Value]("cgx_value_shape", cgxValue)
 	if array, ok := value.(hostio.Array); ok {
-		sh := array.Shape()
-		return (C.cgx_shape)(wrap[*shapes.Shape](&sh))
+		if sh := array.Shape(); sh.Ok() {
+			return (C.cgx_shape)(wrap[*shapes.Shape](&sh))
+		}
 	}
 	return 0
 }

@@ -166,10 +166,27 @@ func (vis *inputVisitor) newArg(parent parentArgument, typ ir.Type, proxy ir.Ele
 	}
 }
 
+func arrayShape(s processor.Shaper) (shapes.Shape, error) {
+	var sh shapes.Shape
+	if devArr, ok := s.(*hostio.DeviceArray); ok {
+		var err error
+		sh, err = devArr.Buffer().Shape()
+		if err != nil {
+			return shapes.Invalid(), err
+		}
+	} else {
+		sh = s.Shape()
+	}
+	if !sh.Ok() {
+		return shapes.Invalid(), errors.Errorf("cannot get shape from %T: invalid shape", s)
+	}
+	return sh, nil
+}
+
 func shapeFromElement(el ir.Element) (shapes.Shape, error) {
 	switch elT := el.(type) {
 	case processor.Shaper:
-		return elT.Shape(), nil
+		return arrayShape(elT)
 	case engine.EvalShaper:
 		return elT.EvalShape()
 	default:
@@ -490,7 +507,11 @@ func (n *arrayArgument) ToDeviceHandle(plat compute.Backend, dev compute.DeviceN
 	if err != nil {
 		return nil, err
 	}
-	if !array.Shape().Equal(n.shape) {
+	sh, err := arrayShape(array)
+	if err != nil {
+		return nil, err
+	}
+	if !sh.Equal(n.shape) {
 		return nil, hostio.InputTypeError(n.parentArgument.Name(), n.typ, array)
 	}
 	return toDevice(plat, dev, array)
