@@ -16,10 +16,14 @@ package builder_test
 
 import (
 	"testing"
+	"testing/fstest"
 
+	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/builder/testbuild"
 	"github.com/gx-org/gx/build/ir"
 	irh "github.com/gx-org/gx/build/ir/irhelper"
+	"github.com/gx-org/gx/interp/elements"
+	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -308,4 +312,139 @@ func f() float32 {
 		},
 	)
 
+}
+
+type testFuncImpl struct {
+	name string
+	impl elements.FuncBuiltin
+}
+
+func (f *testFuncImpl) Name() string { return f.name }
+
+func (f *testFuncImpl) BuildFuncType(_ ir.TypeEval, call *ir.FuncCallExpr) (*ir.FuncType, error) {
+	return call.Callee.Func().FuncType(), nil
+}
+
+func (f *testFuncImpl) Implementation() any {
+	return f.impl
+}
+
+func findBuiltin(t *testing.T, fns []ir.PkgFunc, name string) *ir.FuncBuiltin {
+	t.Helper()
+	for _, fn := range fns {
+		if fn.Name() != name {
+			continue
+		}
+		builtin, ok := fn.(*ir.FuncBuiltin)
+		if !ok {
+			t.Fatalf("%s has type %T, want *ir.FuncBuiltin", name, fn)
+		}
+		return builtin
+	}
+	t.Fatalf("%s not found in declarations", name)
+	return nil
+}
+
+func newShapeStubImpl(name string, calls *int) *testFuncImpl {
+	return &testFuncImpl{
+		name: name,
+		impl: func(env *engine.Env, _ *ir.FuncCallExpr, _ ir.Element, _, args []ir.Element) ([]ir.Element, error) {
+			*calls++
+			if _, err := args[0].(elements.ISlice).Length(env.ExprEval()); err != nil {
+				return nil, err
+			}
+			return []ir.Element{args[0]}, nil
+		},
+	}
+}
+
+func TestIncrementalBuildFilesPreservesBuiltinImpl(t *testing.T) {
+	fsys := fstest.MapFS{
+		"compeval.gx": &fstest.MapFile{
+			Data: []byte(`
+package p
+
+type T int32
+
+//gx:compeval
+func checkShape(s []int) []int
+
+//gx:compeval
+func (T) checkMethodShape(s []int) []int
+`),
+		},
+		"use.gx": &fstest.MapFile{
+			Data: []byte(`
+package p
+
+func wrap[S []int](x [S...]float32) [checkShape(S)...]float32 {
+	return x
+}
+
+func call(x [2]float32) [2]float32 {
+	return wrap(x)
+}
+
+func callMethod() [T(0).checkMethodShape([]int{2})...]float32 {
+	return [2]float32{1, 2}
+}
+`),
+		},
+		"more.gx": &fstest.MapFile{
+			Data: []byte(`
+package p
+
+func callMore(x [3]float32) [3]float32 {
+	return wrap(x)
+}
+`),
+		},
+	}
+
+	bld := builder.New()
+	pkg, err := bld.NewPackage("", "p")
+	if err != nil {
+		t.Fatalf("NewPackage failed: %v", err)
+	}
+	if err := pkg.BuildFiles(fsys, []string{"compeval.gx"}); err != nil {
+		t.Fatalf("BuildFiles(compeval.gx) failed: %v", err)
+	}
+
+	var fnCalls, methodCalls int
+	fnImpl := newShapeStubImpl("checkShape", &fnCalls)
+	methodImpl := newShapeStubImpl("checkMethodShape", &methodCalls)
+
+	findBuiltin(t, pkg.IR().Decls.Funcs, "checkShape").Impl = fnImpl
+	typT := pkg.IR().Decls.TypeByName("T")
+	if typT == nil {
+		t.Fatal("type T not found in package declarations")
+	}
+	findBuiltin(t, typT.Meths, "checkMethodShape").Impl = methodImpl
+
+	if err := pkg.BuildFiles(fsys, []string{"use.gx"}); err != nil {
+		t.Fatalf("BuildFiles(use.gx) failed: %v", err)
+	}
+	if fnCalls == 0 {
+		t.Fatal("checkShape implementation was not invoked during BuildFiles(use.gx)")
+	}
+	if methodCalls == 0 {
+		t.Fatal("checkMethodShape implementation was not invoked during BuildFiles(use.gx)")
+	}
+	if rebuilt := findBuiltin(t, pkg.IR().Decls.Funcs, "checkShape"); rebuilt.Impl != fnImpl {
+		t.Fatalf("after BuildFiles(use.gx): checkShape.Impl = %v, want %v", rebuilt.Impl, fnImpl)
+	}
+	if rebuilt := findBuiltin(t, pkg.IR().Decls.TypeByName("T").Meths, "checkMethodShape"); rebuilt.Impl != methodImpl {
+		t.Fatalf("after BuildFiles(use.gx): checkMethodShape.Impl = %v, want %v", rebuilt.Impl, methodImpl)
+	}
+
+	fnCallsBeforeMore := fnCalls
+	if err := pkg.BuildFiles(fsys, []string{"more.gx"}); err != nil {
+		t.Fatalf("BuildFiles(more.gx) failed: %v", err)
+	}
+	if fnCalls == fnCallsBeforeMore {
+		t.Fatal("checkShape implementation was not invoked during BuildFiles(more.gx)")
+	}
+	if rebuilt := findBuiltin(t, pkg.IR().Decls.Funcs, "checkShape"); rebuilt.Impl != fnImpl {
+		t.Fatalf("after BuildFiles(more.gx): checkShape.Impl = %v, want %v", rebuilt.Impl, fnImpl)
+	}
 }
