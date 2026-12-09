@@ -1,0 +1,99 @@
+package scatter_errs
+
+import "shape"
+
+func testIndexVectorAxisNegative() [3][4]float32 {
+	return shape.ScatterSum[-1, []int{1}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR indexVectorAxis=-1 must be in range [0, indices.Rank()=2]
+}
+
+func testIndexVectorAxisTooLarge() [3][4]float32 {
+	return shape.ScatterSum[3, []int{1}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR indexVectorAxis=3 must be in range [0, indices.Rank()=2]
+}
+
+func testUpdateWindowAxesOutOfRange() [3][4]float32 {
+	return shape.ScatterSum[1, []int{2}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR updateWindowAxes axis 2 out of range [0, 2) for updates of rank 2
+}
+
+func testUpdateWindowAxesDuplicate() [3][4]float32 {
+	return shape.ScatterSum[1, []int{0, 0}, []int{}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR updateWindowAxes axis 0 specified more than once
+}
+
+func testUpdateWindowAxesUnsorted() [3][4][5]float32 {
+	return shape.ScatterSum[1, []int{2, 1}, []int{0}, []int{0}, false, false]([3][4][5]float32{}, [2][1]int32{}, [2][4][5]float32{}) // ERROR updateWindowAxes must be sorted in ascending order
+}
+
+func testInsertedWindowAxesOutOfRange() [3][4]float32 {
+	return shape.ScatterMax[1, []int{1}, []int{2}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR insertedWindowAxes axis 2 out of range [0, 2) for operand of rank 2
+}
+
+func testInsertedWindowAxesDuplicate() [3][4]float32 {
+	return shape.ScatterMax[1, []int{}, []int{0, 0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2]float32{}) // ERROR insertedWindowAxes axis 0 specified more than once
+}
+
+func testInsertedWindowAxesUnsorted() [3][4][5]float32 {
+	return shape.ScatterMax[1, []int{1}, []int{1, 0}, []int{0, 1}, false, false]([3][4][5]float32{}, [2][2]int32{}, [2][5]float32{}) // ERROR insertedWindowAxes must be sorted in ascending order
+}
+
+func testScatterAxesOutOfRange() [3][4]float32 {
+	return shape.ScatterMin[1, []int{1}, []int{0}, []int{2}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR scatterAxesToOperandAxes[0] = 2 out of range [0, 2) for operand of rank 2
+}
+
+func testScatterAxesDuplicate() [3][4]float32 {
+	return shape.ScatterMin[1, []int{}, []int{0, 1}, []int{0, 0}, false, false]([3][4]float32{}, [2][2]int32{}, [2]float32{}) // ERROR scatterAxesToOperandAxes axis 0 specified more than once
+}
+
+func testScatterAxesLengthMismatch() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][2]int32{}, [2][4]float32{}) // ERROR scatterAxesToOperandAxes length (1) must match the size of indices's indexVectorAxis dimension (2)
+}
+
+func testUpdatesRankMismatch() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4][1]float32{}) // ERROR numBatchAxes (1) + len(updateWindowAxes) (1) must match updates.Rank() (3)
+}
+
+func testBatchDimMismatch() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [3][4]float32{}) // ERROR ScatterOp batch dimension mismatch
+}
+
+func testOperandRankMismatch() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR operand.Rank() (2) must match len(updateWindowAxes)(1)+len(insertedWindowAxes)(0)
+}
+
+func testUpdateWindowExceedsOperand() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][5]float32{}) // ERROR updates.Dimensions[axis=1](5) > operand.Dimensions[axis=1](4)
+}
+
+func testUpdatesDTypeMismatch() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false](
+		[3][4]float32{},
+		[2][1]int32{},
+		[2][4]int32{}, // ERROR type int32 does not match type float32 for T
+	)
+}
+
+func testIndicesNonInt() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false](
+		[3][4]float32{},
+		[2][1]float32{}, // ERROR float32 does not satisfy dtype.Ints
+		[2][4]float32{},
+	)
+}
+
+func testBoolFlagWrongType() [3][4]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, 1, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR cannot use a number as bool
+}
+
+func testReturnShapeMismatch() [3][5]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false]([3][4]float32{}, [2][1]int32{}, [2][4]float32{}) // ERROR cannot use [3][4]float32 as [3][5]float32 value in return statement
+}
+
+func testNegativeOperandDim(x [-1][2]float32, idx [1][1]int32, upd [1][2]float32) [-1][2]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false](x, idx, upd) // ERROR Scatter operand axis 0 has invalid size -1
+}
+
+func testNegativeIndicesDim(x [2][2]float32, idx [-1][1]int32, upd [1][2]float32) [2][2]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false](x, idx, upd) // ERROR Scatter indices axis 0 has invalid size -1
+}
+
+func testNegativeUpdatesDim(x [2][2]float32, idx [1][1]int32, upd [-1][2]float32) [2][2]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false](x, idx, upd) // ERROR Scatter updates axis 0 has invalid size -1
+}

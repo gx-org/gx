@@ -20,6 +20,7 @@ import (
 	"slices"
 
 	"github.com/pkg/errors"
+	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/coreiface"
@@ -54,6 +55,10 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("SplitAxis", splitAxis),
 		builtin.ImplementBuiltin("checkDynamicUpdateSliceShape", checkDynamicUpdateSliceShape),
 		builtin.ImplementBuiltin("DynamicUpdateSlice", evalDynamicUpdateSlice),
+		builtin.ImplementBuiltin("checkScatterShape", checkScatterShape),
+		builtin.ImplementBuiltin("ScatterSum", evalScatter(func(g compute.Function) scatterFunc { return g.ScatterSum })),
+		builtin.ImplementBuiltin("ScatterMax", evalScatter(func(g compute.Function) scatterFunc { return g.ScatterMax })),
+		builtin.ImplementBuiltin("ScatterMin", evalScatter(func(g compute.Function) scatterFunc { return g.ScatterMin })),
 	},
 }
 

@@ -116,3 +116,38 @@ func checkDynamicUpdateSliceShape(operandShape, updateShape []int) []int
 
 // DynamicUpdateSlice updates x with update at the clamped position given by starts.
 func DynamicUpdateSlice[OperandShape, UpdateShape []int, T dtype.Nums, I dtype.Ints](x [OperandShape...]T, update [UpdateShape...]T, starts ...I) [checkDynamicUpdateSliceShape(OperandShape, UpdateShape)...]T
+
+// checkScatterShape validates Scatter shapes and configuration and returns the operand shape.
+//
+// gx:compeval
+func checkScatterShape(operandShape, indicesShape, updatesShape []int, indexVectorAxis int, updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes []int) []int
+
+// ScatterSum scatters values from updates into x at locations given by indices using summation.
+func ScatterSum[
+	IndexVectorAxis int,
+	UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes []int,
+	IndicesAreSorted, UniqueIndices bool,
+	OperandShape, IndicesShape, UpdatesShape []int,
+	T dtype.Nums,
+	I dtype.Ints,
+](x [OperandShape...]T, indices [IndicesShape...]I, updates [UpdatesShape...]T) [checkScatterShape(OperandShape, IndicesShape, UpdatesShape, IndexVectorAxis, UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes)...]T
+
+// ScatterMax scatters values from updates into x at locations given by indices taking the maximum.
+func ScatterMax[
+	IndexVectorAxis int,
+	UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes []int,
+	IndicesAreSorted, UniqueIndices bool,
+	OperandShape, IndicesShape, UpdatesShape []int,
+	T dtype.Nums,
+	I dtype.Ints,
+](x [OperandShape...]T, indices [IndicesShape...]I, updates [UpdatesShape...]T) [checkScatterShape(OperandShape, IndicesShape, UpdatesShape, IndexVectorAxis, UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes)...]T
+
+// ScatterMin scatters values from updates into x at locations given by indices taking the minimum.
+func ScatterMin[
+	IndexVectorAxis int,
+	UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes []int,
+	IndicesAreSorted, UniqueIndices bool,
+	OperandShape, IndicesShape, UpdatesShape []int,
+	T dtype.Nums,
+	I dtype.Ints,
+](x [OperandShape...]T, indices [IndicesShape...]I, updates [UpdatesShape...]T) [checkScatterShape(OperandShape, IndicesShape, UpdatesShape, IndexVectorAxis, UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes)...]T

@@ -1,0 +1,131 @@
+package scatter
+
+import (
+	"dtype"
+	"shape"
+)
+
+func TestScatterSumOverlappingAndUnique() ([5]float32, [3][2]int32) {
+	sum1d := shape.ScatterSum[1, []int{}, []int{0}, []int{0}, false, false](
+		[5]float32{1, 2, 3, 4, 5},
+		[3][1]int32{{3}, {1}, {1}},
+		[3]float32{10, 20, 30},
+	)
+	sum2d := shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, true, true](
+		[3][2]int32{{1, 2}, {3, 4}, {5, 6}},
+		[2][1]int64{{0}, {2}},
+		[2][2]int32{{10, 20}, {30, 40}},
+	)
+	return sum1d, sum2d
+	// Want:
+	// 0: [5]float32{1, 52, 3, 14, 5}
+	// 1: [3][2]int32{
+	// 	{11, 22},
+	// 	{3, 4},
+	// 	{35, 46},
+	// }
+}
+
+func TestScatterMax() ([3][3]float32, [3]bfloat16) {
+	max2d := shape.ScatterMax[1, []int{1}, []int{0}, []int{0}, false, false](
+		[3][3]float32{{1, 10, 3}, {4, 5, 6}, {-2, -1, 0}},
+		[3][1]int32{{0}, {2}, {0}},
+		[3][3]float32{{5, 2, 8}, {-5, 3, -1}, {2, 12, 1}},
+	)
+	maxBf16 := shape.ScatterMax[1, []int{}, []int{0}, []int{0}, true, true](
+		[3]bfloat16{1, 5, 2},
+		[2][1]uint32{{0}, {2}},
+		[2]bfloat16{4, 1},
+	)
+	return max2d, maxBf16
+	// Want:
+	// 0: [3][3]float32{
+	// 	{5, 12, 8},
+	// 	{4, 5, 6},
+	// 	{-2, 3, 0},
+	// }
+	// 1: [3]bfloat16{4, 5, 2}
+}
+
+func TestScatterMin() ([3][2]float64, [4]int64) {
+	min2d := shape.ScatterMin[1, []int{1}, []int{0}, []int{0}, false, false](
+		[3][2]float64{{10, -5}, {3, 4}, {1, 2}},
+		[3][1]int32{{1}, {0}, {1}},
+		[3][2]float64{{5, 2}, {2, -10}, {-3, 10}},
+	)
+	min1d := shape.ScatterMin[1, []int{}, []int{0}, []int{0}, false, true](
+		[4]int64{10, 20, 30, 40},
+		[2]int{2, 0},
+		[2]int64{5, 25},
+	)
+	return min2d, min1d
+	// Want:
+	// 0: [3][2]float64{
+	// 	{2, -10},
+	// 	{-3, 2},
+	// 	{1, 2},
+	// }
+	// 1: [4]int64{10, 20, 5, 40}
+}
+
+func TestScatterAxisLayoutsAndScalarIndices() ([2][3][2]int32, [3][2]float32) {
+	reordered := shape.ScatterSum[0, []int{0}, []int{0, 2}, []int{2, 0}, false, true](
+		[2][3][2]int32{},
+		[2][2]int32{{1, 0}, {0, 1}},
+		[3][2]int32{{1, 10}, {2, 20}, {3, 30}},
+	)
+	scalarIdx := int32([1]int32{1})
+	scalarRes := shape.ScatterSum[0, []int{0}, []int{0}, []int{0}, true, true](
+		[3][2]float32{{1, 2}, {3, 4}, {5, 6}},
+		scalarIdx,
+		[2]float32{10, 20},
+	)
+	return reordered, scalarRes
+	// Want:
+	// 0: [2][3][2]int32{
+	// 	{
+	// 		{0, 1},
+	// 		{0, 2},
+	// 		{0, 3},
+	// 	},
+	// 	{
+	// 		{10, 0},
+	// 		{20, 0},
+	// 		{30, 0},
+	// 	},
+	// }
+	// 1: [3][2]float32{
+	// 	{1, 2},
+	// 	{13, 24},
+	// 	{5, 6},
+	// }
+}
+
+func scatterBatch[B, N int](x [N][2]float32, idx [B][1]int32, upd [B][2]float32) [N][2]float32 {
+	return shape.ScatterSum[1, []int{1}, []int{0}, []int{0}, false, false](x, idx, upd)
+}
+
+func scatterMaxGeneric[OperandShape, IndicesShape, UpdatesShape []int, T dtype.Nums, I dtype.Ints](x [OperandShape...]T, idx [IndicesShape...]I, upd [UpdatesShape...]T) [OperandShape...]T {
+	return shape.ScatterMax[1, []int{}, []int{0}, []int{0}, false, false](x, idx, upd)
+}
+
+func TestScatterGenericAndSymbolic() ([3][2]float32, [4]int32) {
+	symbolic := scatterBatch(
+		[3][2]float32{{1, 1}, {2, 2}, {3, 3}},
+		[2][1]int32{{0}, {2}},
+		[2][2]float32{{10, 20}, {30, 40}},
+	)
+	genericMax := scatterMaxGeneric(
+		[4]int32{5, 1, 8, 2},
+		[2][1]int32{{1}, {3}},
+		[2]int32{9, 0},
+	)
+	return symbolic, genericMax
+	// Want:
+	// 0: [3][2]float32{
+	// 	{11, 21},
+	// 	{2, 2},
+	// 	{33, 43},
+	// }
+	// 1: [4]int32{5, 9, 8, 2}
+}
