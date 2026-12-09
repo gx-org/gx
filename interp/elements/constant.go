@@ -147,8 +147,32 @@ func (c *ConstantNode[N]) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (e
 	return c.eng.ElementFromHostValue(env.ExprEval(), res)
 }
 
-// Reshape reshapes the underlying backend node.
+func (c *ConstantNode[N]) isIdentityReshape(ev ir.Evaluator, axisLengths []engine.NumericalElement, typ ir.Type) bool {
+	dims, err := c.cst.AxisLengths()
+	if err != nil || len(axisLengths) != len(dims) {
+		return false
+	}
+	for i, ax := range axisLengths {
+		dim, err := IntFromElement(ax)
+		if err != nil || dim != dims[i] {
+			return false
+		}
+	}
+	tpcmp, ok := ev.(ir.TypeEval)
+	if !ok {
+		return false
+	}
+	eq, err := ir.Equal(tpcmp, c.ctyp, typ)
+	return err == nil && eq
+}
+
+// Reshape preserves constant identity when target shape and type are unchanged,
+// otherwise delegating to the underlying backend node.
 func (c *ConstantNode[N]) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	ev := env.ExprEval()
+	if c.isIdentityReshape(ev, axisLengths, typ) {
+		return c.eng.ElementFromHostValue(ev, c.cst)
+	}
 	return c.node.Reshape(env, expr, axisLengths, typ)
 }
 

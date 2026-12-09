@@ -1081,3 +1081,75 @@ func RangeValueConst() int32 {
 		}
 	})
 }
+
+func TestConstantIdentityReshape(t *testing.T) {
+	const src = `package testpkg
+
+func ScalarConst() int32 { return 5 }
+
+func ReshapeIdentity() [2]int32 {
+	a := [2]int32{10, 20}
+	return [2]int32(a)
+}
+
+func ReshapeNonIdentity() [3][2]int32 {
+	a := [2][3]int32{{1, 2, 3}, {4, 5, 6}}
+	return [3][2]int32(a)
+}
+`
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(src); err != nil {
+		t.Fatalf("pkg.Build failed: %v", err)
+	}
+	eval := func(funcName string) ([]ir.Element, *interp.Interpreter) {
+		t.Helper()
+		fDecl := pkg.IR().FindFunc(funcName).(*ir.FuncDecl)
+		reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType)
+		itp, err := interp.New(reg, nil)
+		if err != nil {
+			t.Fatalf("interp.New failed: %v", err)
+		}
+		fitp, err := itp.ForFile(pkg.IR().File(""))
+		if err != nil {
+			t.Fatalf("ForFile failed: %v", err)
+		}
+		outs, err := itp.EvalFunc(ops, fDecl, nil, nil)
+		if err != nil {
+			t.Fatalf("EvalFunc(%s) failed: %v", funcName, err)
+		}
+		return outs, fitp
+	}
+
+	outs, _ := eval("ReshapeIdentity")
+	arrCst, ok := outs[0].(*constant)
+	if !ok {
+		t.Fatalf("ReshapeIdentity returned %T, want *constant", outs[0])
+	}
+	if got, want := arrCst.String(), "[2]int32{10, 20}"; got != want {
+		t.Errorf("ReshapeIdentity.String() = %q, want %q", got, want)
+	}
+	if gotCopy := engine.Copy(arrCst); gotCopy != arrCst {
+		t.Errorf("engine.Copy(ReshapeIdentity) = %p, want %p", gotCopy, arrCst)
+	}
+
+	outs, _ = eval("ReshapeNonIdentity")
+	if got, ok := outs[0].(*fakeNode); !ok || got.Type().ReferString(nil) != "[3][2]int32" {
+		t.Errorf("ReshapeNonIdentity = %T (type %s), want *fakeNode([3][2]int32)", outs[0], outs[0].Type().ReferString(nil))
+	}
+
+	outs, fitp := eval("ScalarConst")
+	scalarCst := outs[0].(*constant)
+	reshaped, err := scalarCst.Reshape(fitp.Env(), nil, nil, ir.Int32Type())
+	if err != nil {
+		t.Fatalf("ScalarConst.Reshape(int32) failed: %v", err)
+	}
+	if got, err := constants.Convert(constants.CInt32, reshaped); err != nil || got != 5 {
+		t.Errorf("ScalarConst.Reshape(int32) = (%v, %v), want (5, nil)", got, err)
+	}
+	if diffType, err := scalarCst.Reshape(fitp.Env(), nil, nil, ir.Float32Type()); err != nil {
+		t.Fatalf("ScalarConst.Reshape(float32) failed: %v", err)
+	} else if _, ok := diffType.(*fakeNode); !ok {
+		t.Errorf("ScalarConst.Reshape(float32) = %T, want *fakeNode", diffType)
+	}
+}
