@@ -72,9 +72,12 @@ func (call Call) run(pkg *builder.IncrementalPackage, fnValRef *ir.FuncValExpr) 
 	if err != nil {
 		return err
 	}
-	fnGot, _ := generics.Infer(fetcher, fnValRef, args)
+	fnGot, ok := generics.Infer(fetcher, fnValRef, args)
 	if err := testbuild.CheckError(call.Err, fetcher.Err().Errors().ToError()); err != nil {
 		return err
+	}
+	if wantOk := call.Err == ""; ok != wantOk {
+		return errors.Errorf("generics.Infer returned ok=%v, want %v", ok, wantOk)
 	}
 	if call.Want == "" {
 		return nil

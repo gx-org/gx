@@ -260,11 +260,8 @@ func (s *FuncType) varArgs() *VarArgsType {
 func (s *FuncType) SpecialiseFType(spec Specialiser) (*FuncType, bool) {
 	res := *s
 	res.origin = s.originFType()
-	res.GenParams.Fields = cloneFields(s.GenParams.Fields, &cloner{
-		group: cloneGroup,
-		field: skipIfDefined(spec),
-	})
-	res.GenParams.Values = spec.Values()
+	var genericsOk bool
+	res.GenParams, genericsOk = s.GenParams.Specialise(spec, spec.Target() == s)
 	var ok bool
 	cl := &cloner{
 		group: specialiseGroup(spec, &ok),
@@ -274,7 +271,7 @@ func (s *FuncType) SpecialiseFType(spec Specialiser) (*FuncType, bool) {
 	res.Params = cloneFields(s.Params, cl)
 	res.Results = cloneFields(s.Results, cl)
 	res.VarArgs = res.varArgs()
-	return &res, ok
+	return &res, genericsOk && ok
 }
 
 // ArgIndexToParamField returns the field corresponding to an argument index.

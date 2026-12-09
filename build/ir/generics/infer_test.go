@@ -234,5 +234,19 @@ func F[T dtype.Ints](n OneField, s S[T], x T) T
 				},
 			},
 		},
+		testgenerics.Infer{
+			Src: `
+type Layer[Size int] struct {
+	W [Size]float32
+}
+func F[N int](x [N]float32) Layer[[]int{1}[N]]
+`,
+			Calls: []testgenerics.Call{
+				testgenerics.Call{
+					Args: []string{"[1]float32{}"},
+					Err:  "index 1 out of bounds",
+				},
+			},
+		},
 	)
 }
