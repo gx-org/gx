@@ -12,33 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package backend_test
+package tests_test
 
 import (
 	"testing"
 
-	"github.com/gx-org/gx/build/builder/testbuild"
-	"github.com/gx-org/gx/golang/backend"
-	"github.com/gx-org/gx/internal/testing/testrtm"
-	"github.com/gx-org/gx/tests/compliance/goapi"
-	"github.com/gx-org/gx/tests"
+	"github.com/gx-org/gx/golang/backend/tests"
+	shape "github.com/gx-org/gx/stdlib/shape/testdata"
 )
 
-func TestGoBackend(t *testing.T) {
-	rtm, err := backend.New(tests.NewBuilder())
-	if err != nil {
-		t.Fatal(err)
-	}
-	testbuild.RunFactory(t,
-		rtm.Builder().Loader().Importers(),
-		testrtm.Factory(
-			rtm,
-			tests.All...,
-		),
-	)
-	dev, err := rtm.Device(0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	goapi.Run(t, dev)
+func TestShape(t *testing.T) {
+	tests.Run(t, shape.Sources)
 }
