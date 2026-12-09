@@ -248,3 +248,20 @@ func ReduceWindowMin[Window, Strides, BaseDilations, WindowDilations []int, Padd
 
 // Identity returns an array or scalar with the same value as x.
 func Identity[T dtype.Nums, S []int](x [S...]T) [S...]T
+
+//gx:compeval
+func selectAndScatterShape(operandShape, sourceShape, window, strides []int, paddings [][]int) []int
+
+// SelectAndScatterMax runs sliding windows over operand, selects the maximum element in each
+// window (breaking ties by first index in row-major order), and scatters source values by addition
+// to the selected positions in the output.
+// Empty Window defaults to 1 per axis; empty Strides defaults to Window; empty Paddings defaults
+// to {0, 0} per axis.
+func SelectAndScatterMax[Window, Strides []int, Paddings [][]int, OperandShape, SourceShape []int, T dtype.Nums](operand [OperandShape...]T, source [SourceShape...]T) [selectAndScatterShape(OperandShape, SourceShape, Window, Strides, Paddings)...]T
+
+// SelectAndScatterMin runs sliding windows over operand, selects the minimum element in each
+// window (breaking ties by first index in row-major order), and scatters source values by addition
+// to the selected positions in the output.
+// Empty Window defaults to 1 per axis; empty Strides defaults to Window; empty Paddings defaults
+// to {0, 0} per axis.
+func SelectAndScatterMin[Window, Strides []int, Paddings [][]int, OperandShape, SourceShape []int, T dtype.Nums](operand [OperandShape...]T, source [SourceShape...]T) [selectAndScatterShape(OperandShape, SourceShape, Window, Strides, Paddings)...]T

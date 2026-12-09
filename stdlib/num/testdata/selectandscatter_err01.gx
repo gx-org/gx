@@ -1,0 +1,66 @@
+package selectandscatter_err01
+
+import "num"
+
+func testSelectAndScatterBadWindowRank() [5]float32 {
+	return num.SelectAndScatterMax[[]int{2, 2}, []int{}, [][]int{}]([5]float32{}, [4]float32{}) // ERROR ReduceWindowOp: len(windowDimensions)=2, but operand rank is 1
+}
+
+func testSelectAndScatterBadStridesRank() [5]float32 {
+	return num.SelectAndScatterMax[[]int{2}, []int{1, 1}, [][]int{}]([5]float32{}, [4]float32{}) // ERROR ReduceWindowOp: len(strides)=2, but operand rank is 1
+}
+
+func testSelectAndScatterBadPaddingsRank() [5]float32 {
+	return num.SelectAndScatterMax[[]int{2}, []int{1}, [][]int{{0, 0}, {0, 0}}]([5]float32{}, [4]float32{}) // ERROR ReduceWindowOp: len(paddings)=2, but operand rank is 1
+}
+
+func testSelectAndScatterBadPaddingPairLen() [5]float32 {
+	return num.SelectAndScatterMax[[]int{2}, []int{1}, [][]int{{1}}]([5]float32{}, [4]float32{}) // ERROR paddings[0] must have 2 elements [low, high], got 1
+}
+
+func testSelectAndScatterZeroWindow() [5]float32 {
+	return num.SelectAndScatterMax[[]int{0}, []int{1}, [][]int{}]([5]float32{}, [5]float32{}) // ERROR ReduceWindowOp: windowDimensions[0]=0 must be >= 1
+}
+
+func testSelectAndScatterZeroStride() [5]float32 {
+	return num.SelectAndScatterMax[[]int{2}, []int{0}, [][]int{}]([5]float32{}, [4]float32{}) // ERROR ReduceWindowOp: strides[0]=0 must be >= 1
+}
+
+func testSelectAndScatterNegativePadding() [5]float32 {
+	return num.SelectAndScatterMax[[]int{2}, []int{1}, [][]int{{-1, 0}}]([5]float32{}, [4]float32{}) // ERROR ReduceWindowOp: paddings[0]=[-1, 0] must be non-negative
+}
+
+func testSelectAndScatterWindowTooLarge() [3]float32 {
+	return num.SelectAndScatterMin[[]int{4}, []int{1}, [][]int{}]([3]float32{}, [1]float32{}) // ERROR ReduceWindowOp: effective window dimension 4 for axis 0 is larger than padded effective input dimension 3
+}
+
+func testSelectAndScatterSourceShapeMismatch() [5]float32 {
+	return num.SelectAndScatterMax[[]int{3}, []int{2}, [][]int{}]([5]float32{}, [3]float32{}) // ERROR SelectAndScatterOp: source shape (Float32)[3] dimensions do not match expected source shape (Float32)[2]
+}
+
+func testSelectAndScatterSourceRankMismatch() [2][2]float32 {
+	return num.SelectAndScatterMin[[]int{2, 2}, []int{1, 1}, [][]int{}]([2][2]float32{}, [1]float32{}) // ERROR SelectAndScatterOp: source shape (Float32)[1] dimensions do not match expected source shape (Float32)[1, 1]
+}
+
+func testSelectAndScatterDTypeMismatch() [5]float32 {
+	return num.SelectAndScatterMax[[]int{3}, []int{2}, [][]int{}]([5]float32{}, [2]int32{}) // ERROR type int32 does not match type float32 for T
+}
+
+func testSelectAndScatterBool() [3]bool {
+	return num.SelectAndScatterMin[[]int{2}, []int{1}, [][]int{}](
+		[3]bool{}, // ERROR bool does not satisfy dtype.Nums
+		[2]bool{}, // ERROR bool does not satisfy dtype.Nums
+	)
+}
+
+func testSelectAndScatterWrongReturnShape() [4]float32 {
+	return num.SelectAndScatterMax[[]int{3}, []int{2}, [][]int{}]([5]float32{}, [2]float32{}) // ERROR cannot use [5]float32 as [4]float32 value in return statement
+}
+
+func testSelectAndScatterNegativeOperandDim(operand [-1]float32, source [1]float32) [-1]float32 {
+	return num.SelectAndScatterMax[[]int{2}, []int{1}, [][]int{}](operand, source) // ERROR SelectAndScatter: operand shape [-1] contains negative dimension -1
+}
+
+func testSelectAndScatterNegativeSourceDim(operand [2]float32, source [-1]float32) [2]float32 {
+	return num.SelectAndScatterMin[[]int{2}, []int{1}, [][]int{}](operand, source) // ERROR SelectAndScatter: source shape [-1] contains negative dimension -1
+}

@@ -66,6 +66,9 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("ReduceWindowMax", evalReduceWindow(compute.ReduceOpMax)),
 		builtin.ImplementBuiltin("ReduceWindowMin", evalReduceWindow(compute.ReduceOpMin)),
 		builtin.ImplementBuiltin("Identity", evalIdentity),
+		builtin.ImplementBuiltin("selectAndScatterShape", evalSelectAndScatterShape),
+		buildSelectAndScatter("SelectAndScatterMax", func(g compute.Function) selectAndScatterFunc { return g.SelectAndScatterMax }),
+		buildSelectAndScatter("SelectAndScatterMin", func(g compute.Function) selectAndScatterFunc { return g.SelectAndScatterMin }),
 	},
 }
 
