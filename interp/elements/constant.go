@@ -163,8 +163,8 @@ func (c *ConstantNode[N]) Slice(env *engine.Env, expr *ir.SliceExpr, low, high e
 }
 
 // SliceArray returns the element on the first axis at index.
-func (c *ConstantNode[N]) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
-	return c.node.SliceArray(expr, index, typ)
+func (c *ConstantNode[N]) SliceArray(env *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	return c.node.SliceArray(env, expr, index, typ)
 }
 
 // EvalShape returns the evaluated shape of the constant.

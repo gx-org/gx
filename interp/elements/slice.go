@@ -37,7 +37,7 @@ type (
 	// ArraySlicer is a state element with an array that can be sliced.
 	ArraySlicer interface {
 		engine.NumericalElement
-		SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error)
+		SliceArray(env *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error)
 		Type() ir.Type
 	}
 

@@ -167,7 +167,7 @@ func evalRangeStmtForLoopOverArray[T gotype.ScalarNotComplex](fitp *Interpreter,
 			return nil, false, err
 		}
 		if stmt.Value != nil {
-			elementI, err := array.SliceArray(stmt.X, iElement, valueType)
+			elementI, err := array.SliceArray(fitp.env, stmt.X, iElement, valueType)
 			if err != nil {
 				return nil, false, err
 			}

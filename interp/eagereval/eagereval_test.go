@@ -69,7 +69,7 @@ func (n *fakeNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _, _ engine.NumericalEl
 	return nil, fmt.Errorf("not implemented for %T", n)
 }
 
-func (n *fakeNode) SliceArray(_ ir.Expr, index engine.NumericalElement, _ ir.Type) (engine.NumericalElement, error) {
+func (n *fakeNode) SliceArray(_ *engine.Env, _ ir.Expr, index engine.NumericalElement, _ ir.Type) (engine.NumericalElement, error) {
 	return nil, fmt.Errorf("cannot slice %T with %T: not supported", n, index)
 }
 
@@ -77,6 +77,7 @@ type fakeSlicerNode struct {
 	*fakeNode
 	sliceAtCalls    int
 	sliceArrayCalls int
+	sliceArrayEnv   *engine.Env
 	sliceCalls      int
 }
 
@@ -90,8 +91,9 @@ func (n *fakeSlicerNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _, _ engine.Numer
 	return &fakeNode{typ: typ}, nil
 }
 
-func (n *fakeSlicerNode) SliceArray(_ ir.Expr, _ engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+func (n *fakeSlicerNode) SliceArray(env *engine.Env, _ ir.Expr, _ engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	n.sliceArrayCalls++
+	n.sliceArrayEnv = env
 	return &fakeNode{typ: typ}, nil
 }
 
@@ -1042,10 +1044,11 @@ func RangeValueConst() int32 {
 		cst := outs[0].(*constant)
 		wrapped := cst.Node().(*fakeSlicerNode)
 		idx := &fakeNode{typ: ir.Int32Type()}
+		env := &engine.Env{}
 		if _, err := cst.SliceAt(nil, nil, idx, ir.Int32Type()); err != nil {
 			t.Fatalf("SliceAt failed: %v", err)
 		}
-		if _, err := cst.SliceArray(nil, idx, ir.Int32Type()); err != nil {
+		if _, err := cst.SliceArray(env, nil, idx, ir.Int32Type()); err != nil {
 			t.Fatalf("SliceArray failed: %v", err)
 		}
 		if _, err := cst.Slice(nil, nil, nil, nil, cst.Type()); err != nil {
@@ -1054,6 +1057,9 @@ func RangeValueConst() int32 {
 		if wrapped.sliceAtCalls != 1 || wrapped.sliceArrayCalls != 1 || wrapped.sliceCalls != 1 {
 			t.Errorf("delegation calls = (SliceAt:%d, SliceArray:%d, Slice:%d), want (1, 1, 1)",
 				wrapped.sliceAtCalls, wrapped.sliceArrayCalls, wrapped.sliceCalls)
+		}
+		if wrapped.sliceArrayEnv != env {
+			t.Errorf("SliceArray env = %p, want %p", wrapped.sliceArrayEnv, env)
 		}
 	})
 
@@ -1067,7 +1073,7 @@ func RangeValueConst() int32 {
 		}
 		cst := outs[0].(*constant)
 		idx := &fakeNode{typ: ir.Int32Type()}
-		if _, err := cst.SliceArray(nil, idx, ir.Int32Type()); err == nil || !strings.Contains(err.Error(), "not supported") {
+		if _, err := cst.SliceArray(nil, nil, idx, ir.Int32Type()); err == nil || !strings.Contains(err.Error(), "not supported") {
 			t.Errorf("SliceArray error = %v, want not supported", err)
 		}
 		if _, err := cst.Slice(nil, nil, nil, nil, cst.Type()); err == nil || !strings.Contains(err.Error(), "not implemented") {

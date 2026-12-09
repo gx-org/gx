@@ -221,7 +221,7 @@ func (n *BackendNode) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engin
 
 // SliceAt of the value on the first axis given an index.
 func (n *BackendNode) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
-	return n.SliceArray(expr, index, typ)
+	return n.SliceArray(env, expr, index, typ)
 }
 
 // Slice returns a node slicing the array.
@@ -290,7 +290,7 @@ func (n *BackendNode) sliceArrayFromNode(index graphNode, typ ir.Type) (engine.N
 }
 
 // SliceArray of the value on the first axis given an index.
-func (n *BackendNode) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+func (n *BackendNode) SliceArray(_ *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	switch indexT := index.(type) {
 	case engine.ConstantElement:
 		return n.sliceArrayFromConstant(indexT, typ)

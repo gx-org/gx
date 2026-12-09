@@ -533,6 +533,6 @@ func (n *arrayArgument) Slice(env *engine.Env, expr *ir.SliceExpr, low, high eng
 }
 
 // SliceArray of the value on the first axis given an index.
-func (n *arrayArgument) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
-	return n.node.SliceArray(expr, index, typ)
+func (n *arrayArgument) SliceArray(env *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	return n.node.SliceArray(env, expr, index, typ)
 }
