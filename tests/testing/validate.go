@@ -92,6 +92,12 @@ func (v *validator) validate(node ir.IR) {
 		v.validate(nodeT.Body)
 	case *ir.VarSpec:
 		v.validate(nodeT.TypeV)
+		for _, expr := range nodeT.Exprs {
+			v.validate(expr)
+		}
+	case *ir.VarExpr:
+		v.validate(nodeT.Type())
+		v.validate(nodeT.Val)
 	case *ir.LocalVarStorage:
 		v.validate(nodeT.Typ)
 	case *ir.ImportDecl:

@@ -1312,13 +1312,14 @@ type (
 		Anns  annotations.Annotations
 	}
 
-	// VarExpr is a name,expr static variable pair.
+	// VarExpr is a variable declaration name-value pair.
 	VarExpr struct {
 		Decl  *VarSpec
 		VName *ast.Ident
+		Val   Expr
 	}
 
-	// VarSpec declares a static variable and, optionally, a default value.
+	// VarSpec declares a variable and, optionally, an initial value.
 	VarSpec struct {
 		FFile *File
 		Src   *ast.ValueSpec
@@ -2012,9 +2013,12 @@ func (vr *VarExpr) NameDef() *ast.Ident {
 	return vr.VName
 }
 
-// Visit considers the variable identifier.
+// Visit considers the variable identifier and any initializer expression.
 func (vr *VarExpr) Visit(f Finder) {
 	considerPtr(f, vr, vr.VName)
+	if vr.Val != nil {
+		vr.Val.Visit(f)
+	}
 }
 
 // ----------------------------------------------------------------------------

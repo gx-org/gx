@@ -60,7 +60,16 @@ func evalBlockStmt(ctx *Interpreter, body *ir.BlockStmt) ([]ir.Element, bool, er
 func evalDeclStmt(fitp *Interpreter, stmt *ir.DeclStmt) error {
 	frame := fitp.Context().CurrentFrame()
 	for _, spec := range stmt.Decls {
-		for _, vr := range spec.Exprs {
+		vals := make([]ir.Element, len(spec.Exprs))
+		for i, vr := range spec.Exprs {
+			if vr.Val != nil {
+				val, err := evalExpr(fitp, vr.Val)
+				if err != nil {
+					return err
+				}
+				vals[i] = val
+				continue
+			}
 			cType, err := concretizeType(fitp, vr, vr.Type())
 			if err != nil {
 				return err
@@ -69,7 +78,10 @@ func evalDeclStmt(fitp *Interpreter, stmt *ir.DeclStmt) error {
 			if err != nil {
 				return err
 			}
-			frame.Define(vr.VName, val)
+			vals[i] = val
+		}
+		for i, vr := range spec.Exprs {
+			frame.Define(vr.VName, vals[i])
 		}
 	}
 	return nil

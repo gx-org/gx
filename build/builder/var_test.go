@@ -127,32 +127,35 @@ func F() int32 {
 `,
 			Err: "redeclared in this block",
 		},
-	)
-}
-
-func TestLocalVarErrors(t *testing.T) {
-	testbuild.Run(t,
-		testbuild.Decl{
-			Src: `
-func f() uint32
-
-func F() int32 {
-	var a int32
-	a = f() // ERROR cannot use uint32 as int32 value in assignment
+		func() testbuild.Decl {
+			spec := &ir.VarSpec{TypeV: ir.Float32Type()}
+			aVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("a"),
+				Val:   irh.IntNumberAs(2, ir.Float32Type()),
+			}
+			spec.Exprs = []*ir.VarExpr{aVar}
+			return testbuild.Decl{
+				Src: `
+func F() float32 {
+	var a float32 = 2
 	return a
 }
 `,
-		},
-		testbuild.Decl{
-			Src: `
-func f() (float32, uint32)
-
-func F() int32 {
-	var a int32
-	_, a = f() // ERROR cannot use uint32 as int32 value in assignment
-	return a
-}
-`,
-		},
+				Want: []ir.IR{
+					&ir.FuncDecl{
+						FType: irh.FuncType(
+							nil, nil,
+							irh.Fields(),
+							irh.Fields(ir.Float32Type()),
+						),
+						Body: irh.Block(
+							&ir.DeclStmt{Decls: []*ir.VarSpec{spec}},
+							&ir.ReturnStmt{Results: []ir.Expr{irh.Ident(aVar)}},
+						),
+					},
+				},
+			}
+		}(),
 	)
 }

@@ -1,0 +1,11 @@
+package process_errs
+
+func testInitAssignmentMismatch() float32 {
+	var a, b float32 = 1 // ERROR assignment mismatch: 2 variable(s) but 1 value(s)
+	return a + b
+}
+
+func testInitRedeclared() float32 {
+	var a, a float32 = 1, 2 // ERROR variable "a" redeclared in this block
+	return a
+}

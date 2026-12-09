@@ -147,12 +147,17 @@ func referConstSpec(file *ir.File, constSpec *ir.ConstSpec) ast.Decl {
 
 func referVarSpec(file *ir.File, varSpec *ir.VarSpec) *ast.ValueSpec {
 	names := make([]*ast.Ident, len(varSpec.Exprs))
+	var values []ast.Expr
 	for i, expr := range varSpec.Exprs {
 		names[i] = expr.VName
+		if expr.Val != nil {
+			values = append(values, expr.Val.Refer(file))
+		}
 	}
 	return &ast.ValueSpec{
-		Names: names,
-		Type:  varSpec.TypeV.Refer(file),
+		Names:  names,
+		Type:   varSpec.TypeV.Refer(file),
+		Values: values,
 	}
 }
 

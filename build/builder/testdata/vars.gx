@@ -76,3 +76,70 @@ func TestNoInitTypes() (int, int32, float64, bfloat16, [2]float32, point, myfloa
 	// 	{0, 0},
 	// }
 }
+
+func TestInitExplicitType() float32 {
+	var x float32 = 2
+	return x + 2
+	// Want:
+	// float32(4)
+}
+
+func TestInitMultiVarAndBlock() (float32, float32, int32, float32) {
+	var a, b float32 = 1, 2
+	var _ float32 = 9
+	var _, _ float32 = 1, 2
+	var (
+		c int32 = 2
+		d int32 = c + 3
+	)
+	var s float32 = 2
+	s += 4
+	return a, b, d, s
+	// Want:
+	// 0: float32(1)
+	// 1: float32(2)
+	// 2: int32(5)
+	// 3: float32(6)
+}
+
+func TestInitBroadcastAndNamed() ([2][2]float32, myfloat, point) {
+	var a [2][2]float32 = 3
+	var mf myfloat = 2.5
+	var p point = point{x: 1, y: [2]int32{2, 3}}
+	return a, mf, p
+	// Want:
+	// 0: [2][2]float32{
+	// 	{3, 3},
+	// 	{3, 3},
+	// }
+	// 1: myfloat(2.5)
+	// 2: point{
+	// 	x: float32(1),
+	// 	y: [2]int32{2, 3},
+	// }
+}
+
+func initGenericVec[N int](v float32) [N]float32 {
+	var res [N]float32 = 5
+	return res + v
+}
+
+func TestInitGenericAndScope() ([2]float32, int32, int32, int32) {
+	var x, y int32 = 1, 2
+	var innerX int32
+	if true {
+		var x, y int32 = y, x
+		innerX = x + y
+	}
+	var sum int32
+	for i := range 3 {
+		var doubled int32 = int32(i) * 2
+		sum += doubled
+	}
+	return initGenericVec[2](1), x, innerX, sum
+	// Want:
+	// 0: [2]float32{6, 6}
+	// 1: int32(1)
+	// 2: int32(3)
+	// 3: int32(6)
+}

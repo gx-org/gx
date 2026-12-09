@@ -144,21 +144,26 @@ func processDeclStmt(pscope procScope, src *ast.DeclStmt) (stmtNode, bool) {
 		vs.typ, typeOk = processTypeExpr(typScope, valueSpec.Type, nil)
 		ok = ok && typeOk
 
-		if len(valueSpec.Values) > 0 {
-			ok = pscope.Err().Appendf(valueSpec, "local variable with an initial value is not yet supported")
+		numNames, numValues := len(valueSpec.Names), len(valueSpec.Values)
+		if numValues > 0 && numNames != numValues {
+			ok = pscope.Err().Appendf(valueSpec, "assignment mismatch: %d variable(s) but %d value(s)", numNames, numValues)
 		}
 
 		namesInSpec := make(map[string]bool)
-		for _, name := range valueSpec.Names {
-			if namesInSpec[name.Name] {
-				ok = pscope.Err().Appendf(name, "variable %q redeclared in this block", name.Name)
-				continue
+		for i, name := range valueSpec.Names {
+			if ir.ValidIdent(name) {
+				if namesInSpec[name.Name] {
+					ok = pscope.Err().Appendf(name, "variable %q redeclared in this block", name.Name)
+					continue
+				}
+				namesInSpec[name.Name] = true
 			}
-			namesInSpec[name.Name] = true
-			vr := &varExpr{
-				spec: vs,
-				name: name,
+			var val ast.Expr
+			if i < numValues {
+				val = valueSpec.Values[i]
 			}
+			vr, exprOk := vs.processVarExpr(pscope, name, val)
+			ok = ok && exprOk
 			vs.exprs = append(vs.exprs, vr)
 		}
 		n.decls = append(n.decls, vs)
@@ -200,13 +205,14 @@ func (n *declStmt) buildStmt(scope stmtResolveScope) (ir.Stmt, bool, bool) {
 		varSpec, declOk := d.buildDecl(scope)
 		if !declOk {
 			declsOk = false
-			continue
 		}
-
 		for _, varExpr := range varSpec.Exprs {
+			if declOk && varExpr.Val != nil {
+				declsOk = defineStoreWithValue(scope, varExpr, varExpr.Val) && declsOk
+				continue
+			}
 			declsOk = defineVarExpr(scope, varExpr) && declsOk
 		}
-
 		decls = append(decls, varSpec)
 	}
 

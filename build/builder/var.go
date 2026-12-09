@@ -20,6 +20,7 @@ import (
 
 	"github.com/gx-org/gx/build/builder/irb"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -91,10 +92,15 @@ func (spec *varSpec) Build(ibld irBuilder) (ir.IR, bool) {
 type varExpr struct {
 	spec *varSpec
 	name *ast.Ident
+	val  exprNode
 }
 
 func (spec *varSpec) processVarExpr(pscope procScope, name *ast.Ident, value ast.Expr) (*varExpr, bool) {
-	return &varExpr{spec: spec, name: name}, true
+	if value == nil {
+		return &varExpr{spec: spec, name: name}, true
+	}
+	val, ok := processExpr(pscope, value)
+	return &varExpr{spec: spec, name: name, val: val}, ok
 }
 
 func (vr *varExpr) build(ibld irBuilder) (*ir.VarExpr, bool) {
@@ -123,8 +129,27 @@ func (vr *varExpr) String() string {
 }
 
 // buildLocal converts a builder's varExpr into an IR *ir.VarExpr for a local variable.
-func (vr *varExpr) buildLocal(scope fnResolveScope) (*ir.VarExpr, bool) {
-	return &ir.VarExpr{VName: vr.name}, true
+func (vr *varExpr) buildLocal(scope fnResolveScope, targetType ir.Type) (*ir.VarExpr, bool) {
+	ext := &ir.VarExpr{VName: vr.name}
+	if vr.val == nil {
+		return ext, true
+	}
+	val, ok := buildExpr(scope, vr.val)
+	if ok {
+		ok = checkSingleValue(scope, vr.val.source(), val)
+	}
+	if val.Type().Kind() == irkind.Void {
+		ok = scope.Err().Appendf(vr.val.source(), "%s used as value", val.SourceString(scope.fileScope().File()))
+	}
+	if !ok || targetType.Kind() == irkind.Invalid {
+		return ext, false
+	}
+	val, ok = castNilAndBroadcastNumber(scope, val, targetType)
+	if ok {
+		ok = assignableToAt(scope, vr.val.source(), val.Type(), targetType)
+	}
+	ext.Val = val
+	return ext, ok
 }
 
 // buildDecl builds an ir.VarSpec for a local variable declaration.
@@ -142,19 +167,17 @@ func (spec *varSpec) buildDecl(scope fnResolveScope) (*ir.VarSpec, bool) {
 	if typeExpr != nil {
 		irSpec.TypeV = typeExpr.Val()
 	}
+	if irSpec.TypeV == nil {
+		irSpec.TypeV = ir.InvalidType()
+	}
 
 	for _, childVarExpr := range spec.exprs {
-		irVar, childOk := childVarExpr.buildLocal(scope)
+		irVar, childOk := childVarExpr.buildLocal(scope, irSpec.TypeV)
 		if !childOk {
 			ok = false
 		}
-		if irVar != nil {
-			irSpec.Exprs = append(irSpec.Exprs, irVar)
-		}
-	}
-
-	for _, expr := range irSpec.Exprs {
-		expr.Decl = irSpec
+		irVar.Decl = irSpec
+		irSpec.Exprs = append(irSpec.Exprs, irVar)
 	}
 
 	return irSpec, ok
