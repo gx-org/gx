@@ -223,3 +223,13 @@ Fused ops are skipped for now.
   `FusedQuantizedDenseVJP`, and `QuantizedGather`) also need `int8`, `uint8`,
   and sub-byte dtypes.
 - `DataDependentOps/FusedTopK/*` (17 leaves, `data_dependent.go:110-297`).
+
+## Not ported: benchmarks
+
+Benchmarks (`BenchmarkCompliance`, calling `backendtest.RunAllBenchmarks` in
+`benchmarks.go`, `bench_dotgeneral.go`, and `bench_convgeneral.go`) are not
+ported to GX:
+
+- `BenchmarkCompliance/*`: `Softmax/*`, `ScaledDotProductAttention/*`,
+  `FusedActivation/*`, `Gelu/*`, `LayerNorm/*`, `RoPE/*`, `Dense/*`,
+  `QuantizedDense/*`, `DotGeneral/*`, and `ConvGeneral/*`.
