@@ -509,7 +509,10 @@ func (n *arrayArgument) ToDeviceHandle(plat compute.Backend, dev compute.DeviceN
 		return nil, err
 	}
 	if !sh.Equal(n.shape) {
-		return nil, hostio.InputTypeError(n.parentArgument.Name(), n.typ, array)
+		// The type of the parameter may depend on generic parameters:
+		// report the type with the shape for which the function has been compiled instead.
+		want := ir.NewArrayType(&ast.ArrayType{}, n.typ.DataType(), ir.NewRank(n.shape.Dimensions))
+		return nil, hostio.InputTypeError(n.parentArgument.Name(), want, array)
 	}
 	return toDevice(plat, dev, array)
 }

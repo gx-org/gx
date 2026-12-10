@@ -50,6 +50,19 @@ func TestTakeConcreteArray(t *testing.T) {
 	}
 }
 
+// TestVecF32CannotInfer checks the error when generic arguments are missing.
+func TestVecF32CannotInfer(t *testing.T) {
+	_, err := generics.Funcs.ZeroVecF32()
+	errS := "<no error>"
+	if err != nil {
+		errS = err.Error()
+	}
+	want := "cannot infer generic parameter(s) Size of ZeroVecF32 from the arguments"
+	if !strings.Contains(errS, want) {
+		t.Errorf("invalid error message: got %q but want %q", errS, want)
+	}
+}
+
 // TestVecF32 checks calling a function with a generic axis length.
 func TestVecF32(t *testing.T) {
 	zeroVecF32, err := generics.GFuncs.ZeroVecF32.Spec(3)
@@ -180,6 +193,47 @@ func TestAddVecF32(t *testing.T) {
 // whose shape is a generic parameter.
 // The function is compiled once and then called with different values.
 func TestAddArrayF32(t *testing.T) {
+	for _, c := range []float32{2, -1} {
+		array, err := generics.Funcs.AddArrayF32(
+			types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3),
+			types.ArrayFloat32([]float32{c, c, c, c, c, c}, 2, 3),
+		)
+		if err != nil {
+			t.Errorf("AddArrayF32([2 3])([[1 2 3] [4 5 6]], %v) failed: %+v", c, err)
+			continue
+		}
+		if got, want := array.Shape().Dimensions, []int{2, 3}; !cmp.Equal(got, want) {
+			t.Errorf("AddArrayF32(%v): got shape %v but want %v", c, got, want)
+		}
+		if got, want := gxtesting.FetchArray(t, array), []float32{1 + c, 2 + c, 3 + c, 4 + c, 5 + c, 6 + c}; !cmp.Equal(got, want) {
+			t.Errorf("AddArrayF32(%v): got %v but want %v", c, got, want)
+		}
+	}
+}
+
+// TestAddArrayF32CacheError checks the error when the cache is invalid.
+func TestAddArrayF32CacheError(t *testing.T) {
+	x23 := types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3)
+	_, err := generics.Funcs.AddArrayF32(x23, x23)
+	if err != nil {
+		t.Fatalf("AddArrayF32(%v, %v) failed: %+v", x23, x23, err)
+	}
+	x2 := types.ArrayFloat32([]float32{1, 2}, 2)
+	_, err = generics.Funcs.AddArrayF32(x2, x2)
+	errS := "<no error>"
+	if err != nil {
+		errS = err.Error()
+	}
+	want := "cannot use [2]float32 as [2][3]float32 for argument x"
+	if !strings.Contains(errS, want) {
+		t.Errorf("invalid error message: got %q but want %q", errS, want)
+	}
+}
+
+// TestAddArrayF32Spec checks calling a function with array parameters
+// whose shape is a generic parameter.
+// The function is compiled once and then called with different values.
+func TestAddArrayF32Spec(t *testing.T) {
 	addArrayF32, err := generics.GFuncs.AddArrayF32.Spec([]int{2, 3})
 	if err != nil {
 		t.Fatalf("AddArrayF32.Spec([2 3]) failed: %+v", err)
@@ -300,6 +354,22 @@ func TestAddVecF32InferRankMismatch(t *testing.T) {
 	_, err := generics.GFuncs.AddVecF32.Infer(x, x)
 	if want := "in call to AddVecF32: cannot use [2][3]float32 as [2]float32 for argument x"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("AddVecF32.Infer([[1 2 3] [4 5 6]], [[1 2 3] [4 5 6]]) returned error %v, want an error containing %q", err, want)
+	}
+}
+
+// TestAddVecF32Funcs checks calling a generic function from Funcs.
+// The function is compiled for the value of its generic parameter inferred from the arguments
+// of the first call. The compiled function is then reused by the next call.
+func TestAddVecF32Funcs(t *testing.T) {
+	x := types.ArrayFloat32([]float32{1, 2, 3})
+	for _, c := range []float32{2, -1} {
+		vec, err := generics.Funcs.AddVecF32(x, types.ArrayFloat32([]float32{c, c, c}))
+		if err != nil {
+			t.Fatalf("AddVecF32([1 2 3], [%v %v %v]) failed: %+v", c, c, c, err)
+		}
+		if got, want := gxtesting.FetchArray(t, vec), []float32{1 + c, 2 + c, 3 + c}; !cmp.Equal(got, want) {
+			t.Errorf("AddVecF32([1 2 3], [%v %v %v]): got %v but want %v", c, c, c, got, want)
+		}
 	}
 }
 

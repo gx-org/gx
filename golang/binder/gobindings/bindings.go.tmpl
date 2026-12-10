@@ -107,6 +107,11 @@ type Funcs struct {
 {{ range $fn := .FunctionsAndMethods -}}
 	cache{{$fn.RecvTypeName}}{{$fn.Name}} core.Func
 {{end}}
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+{{ range $fn := .GenericFuncs -}}
+	cache{{$fn.RecvTypeName}}{{$fn.Name}} func ({{$fn.Parameters}}) ({{$fn.Results}}, err error)
+{{end}}
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -361,9 +366,14 @@ func (gf *{{.StructName}}) Infer({{$fn.Parameters}}) (func ({{$fn.Parameters}}) 
 {{with .Doc}}{{range .List -}}
 	{{.Text}}
 {{end}}{{end -}}
-func (g Funcs) {{.Name}}({{.Parameters}}) ({{.Results}}, err error) {
-	err = errors.Errorf("generic parameter inference not supported. Use PackageHandle.GFuncs instead.")
-	return
+func (g *Funcs) {{.Name}}({{$fn.Parameters}}) ({{$fn.Results}}, err error) {
+	if g.cache{{$fn.RecvTypeName}}{{$fn.Name}} == nil {
+		g.cache{{$fn.RecvTypeName}}{{$fn.Name}}, err = g.handle.GFuncs.{{$fn.Name}}.Infer({{$fn.Arguments}})
+		if err != nil {
+			return
+		}
+	}
+	return g.cache{{$fn.RecvTypeName}}{{$fn.Name}}({{$fn.Arguments}})
 }
 
 {{end -}}
