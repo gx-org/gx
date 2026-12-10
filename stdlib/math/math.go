@@ -21,13 +21,13 @@ import (
 	"go/token"
 	"math"
 	"math/big"
-	"reflect"
 
-	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
+	"github.com/gx-org/gx/internal/interp/coreiface"
+	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
@@ -73,31 +73,53 @@ var Package = builtin.PackageBuilder{
 	},
 }
 
-func checkSameOrScalar(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
-	ax1, isSlice := args[0].(*elements.Slice)
-	if !isSlice {
-		return nil, errors.Errorf("cannot convert %T to %s", args[0], reflect.TypeFor[*elements.Slice]().String())
+func resolveSliceShape(eval ir.Evaluator, arg ir.Element) (elements.ISlice, int, error) {
+	axes, err := coreiface.CastIfDef[elements.ISlice](arg)
+	if err != nil {
+		if undef.Is(err) {
+			return nil, 0, nil
+		}
+		return nil, 0, err
 	}
-	ax2, isSlice := args[1].(*elements.Slice)
-	if !isSlice {
-		return nil, errors.Errorf("cannot convert %T to %s", args[1], reflect.TypeFor[*elements.Slice]().String())
+	length, err := axes.Length(eval)
+	if err != nil {
+		if undef.Is(err) {
+			return nil, 0, nil
+		}
+		return nil, 0, err
 	}
-	if ax1.Len() == 0 {
-		return []ir.Element{ax2}, nil
+	return axes, length, nil
+}
+
+func checkSameOrScalar(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	eval := env.ExprEval()
+	ax1, length1, err := resolveSliceShape(eval, args[0])
+	if err != nil {
+		return nil, err
 	}
-	if ax2.Len() == 0 {
-		return []ir.Element{ax1}, nil
+	ax2, length2, err := resolveSliceShape(eval, args[1])
+	if err != nil {
+		return nil, err
 	}
-	same, err := cmp.Equal(env.ExprEval(), ax1, ax2)
+	if ax1 != nil && length1 == 0 {
+		return []ir.Element{args[1]}, nil
+	}
+	if ax2 != nil && length2 == 0 {
+		return []ir.Element{args[0]}, nil
+	}
+	if ax1 == nil || ax2 == nil {
+		return nil, undef.Err()
+	}
+	same, err := cmp.Equal(eval, ax1, ax2)
 	if err != nil {
 		return nil, err
 	}
 	if !same {
-		ax1S := ir.ExprString(env.ExprEval(), call.Expr(), ax1)
-		ax2S := ir.ExprString(env.ExprEval(), call.Expr(), ax2)
+		ax1S := ir.ExprString(eval, call.Expr(), ax1)
+		ax2S := ir.ExprString(eval, call.Expr(), ax2)
 		return []ir.Element{args[0]}, ir.CompileErrorF("cannot use array of shape %s as scalar or array of shape %s (expect same shape)", ax1S, ax2S)
 	}
-	return []ir.Element{ax1}, err
+	return []ir.Element{ax1}, nil
 }
 
 type goFloats interface {
