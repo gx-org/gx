@@ -12,45 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package tests embed all GX test files.
+// Package tests provides common builders and importers for GX tests.
 package tests
 
 import (
 	"github.com/gx-org/gx/build/builder"
-	"github.com/gx-org/gx/build/builder/testbuild"
 	"github.com/gx-org/gx/build/importers/embedpkg"
 	"github.com/gx-org/gx/build/importers"
 	"github.com/gx-org/gx/stdlib"
 	"github.com/gx-org/gx/tests/rtpackages/base"
 	"github.com/gx-org/gx/tests/testpkgs"
-
-	// Testdata
-	core "github.com/gx-org/gx/build/builder/testdata"
-
-	control "github.com/gx-org/gx/stdlib/control/testdata"
-	dtype "github.com/gx-org/gx/stdlib/dtype/testdata"
-	grad "github.com/gx-org/gx/stdlib/math/grad/testdata"
-	math "github.com/gx-org/gx/stdlib/math/testdata"
-	num "github.com/gx-org/gx/stdlib/num/testdata"
-	rand "github.com/gx-org/gx/stdlib/rand/testdata"
-	reflect "github.com/gx-org/gx/stdlib/reflect/testdata"
-	shape "github.com/gx-org/gx/stdlib/shape/testdata"
-	"github.com/gx-org/gx/tests/compliance"
 )
-
-// All includes all test units.
-var All = []testbuild.TestFactory{
-	core.Sources,
-	control.Sources,
-	dtype.Sources,
-	shape.Sources,
-	math.Sources,
-	grad.Sources,
-	num.Sources,
-	rand.Sources,
-	reflect.Sources,
-	compliance.Sources,
-}
 
 // Importers used for testing.
 var Importers = []importers.Importer{

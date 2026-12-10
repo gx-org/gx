@@ -22,10 +22,11 @@ compliance tests.
 ## Porting Rules
 
 1. **Pass on both backends.** Every compliance test must pass on both
-   `//third_party/gxlang/gx/golang/backend:all_test` (Go backend) and
-   `//third_party/gxlang/xlapjrt/plugin:all_test` (XLA PJRT CPU). Never add skip
-   mechanisms, backend-specific test lists, or single-backend tests. An upstream
-   test that cannot pass on both backends is listed in `UNSUPPORTED.md`.
+   `//third_party/gxlang/gx/golang/backend/tests:compliance_test` (Go backend)
+   and `//third_party/gxlang/xlapjrt/plugin/tests:compliance_test` (XLA PJRT
+   CPU). Never add skip mechanisms, backend-specific test lists, or
+   single-backend tests. An upstream test that cannot pass on both backends is
+   listed in `UNSUPPORTED.md`.
 2. **Port faithfully.** Keep the same inputs, shapes, dtypes, and expected
    values as upstream. Do not substitute dtypes or change semantics. When only
    some cases of an upstream subtest are expressible in GX, port those cases and
