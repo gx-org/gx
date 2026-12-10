@@ -40,6 +40,7 @@ type Func interface {
 	Infer(args []hostio.Value) ([]hostio.Value, error)
 	Run(receiver hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error)
 	Func() *ir.FuncDecl
+	FuncType() *ir.FuncType
 	Tracer() trace.Callback
 }
 
@@ -84,6 +85,12 @@ func newFuncCache(pkg *PackageCompileSetup, fn *ir.FuncDecl) Func {
 		return &funcCache{coreFunc: coreF, ftype: fn.FuncType()}
 	}
 	return &funcNoCache{coreFunc: coreF}
+}
+
+// FuncType returns the type of the function specialised with the values of the generic parameters
+// set by BuildGen. The generic parameters whose values have been set are removed from the type.
+func (c *funcCache) FuncType() *ir.FuncType {
+	return c.ftype
 }
 
 func (c *funcCache) buildRunner(recv hostio.Value, args []hostio.Value) (_ grapheval.CompiledFunc, err error) {
@@ -172,7 +179,12 @@ func (r *genRunner) Run(recv hostio.Value, args []hostio.Value, tracer trace.Cal
 	return r.runner.Run(recv, slices.Concat(r.genArgs, args), tracer)
 }
 
+// Run compiles the function if it has not been done before and runs it.
+// The values of the generic parameters set by BuildGen are passed before the arguments.
 func (c *funcCache) Run(recv hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error) {
+	if len(c.genArgs) > 0 {
+		args = slices.Concat(c.genArgs, args)
+	}
 	runner, err := c.Build(recv, args)
 	if err != nil {
 		return nil, err
@@ -183,6 +195,11 @@ func (c *funcCache) Run(recv hostio.Value, args []hostio.Value, tracer trace.Cal
 // funcNoCache runs the function with no compile cache.
 type funcNoCache struct {
 	coreFunc
+}
+
+// FuncType returns the type of the function: no generic parameter value can be set by BuildGen.
+func (c *funcNoCache) FuncType() *ir.FuncType {
+	return c.fn.FuncType()
 }
 
 func (c *funcNoCache) Build(recv hostio.Value, args []hostio.Value) (grapheval.CompiledFunc, error) {

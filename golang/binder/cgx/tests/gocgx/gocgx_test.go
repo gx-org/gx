@@ -29,6 +29,18 @@ func TestGenericSlice(t *testing.T) {
 	gocgx.TestGenericSlice(t)
 }
 
+func TestFunctionSpec(t *testing.T) {
+	gocgx.TestFunctionSpec(t)
+}
+
+func TestFunctionSpecMultipleArgs(t *testing.T) {
+	gocgx.TestFunctionSpecMultipleArgs(t)
+}
+
+func TestFunctionSpecParams(t *testing.T) {
+	gocgx.TestFunctionSpecParams(t)
+}
+
 func TestValueHostBufferToHostError(t *testing.T) {
 	gocgx.TestValueHostBufferToHostError(t)
 }

@@ -113,6 +113,12 @@ struct cgx_function_find_result {
 	cgx_error error;
 };
 
+// cgx_function_spec_result is the return value for cgx_function_spec().
+struct cgx_function_spec_result {
+	cgx_function function;
+	cgx_error error;
+};
+
 // cgx_function_run_result is the return value for cgx_function_run().
 struct cgx_function_run_result {
 	cgx_value* values;
@@ -597,6 +603,43 @@ func cgx_function_find(cgxPackage C.cgx_package, funcNamePtr *C.cchar_t) (res C.
 	return
 }
 
+// unwrapValues returns the values of a C array of count value handles.
+// name describes the array in error messages.
+func unwrapValues(name string, count C.int, cgxValues *C.cgx_value) ([]hostio.Value, C.cgx_error) {
+	values := make([]hostio.Value, int(count))
+	for i, cgxValue := range unsafe.Slice(cgxValues, count) {
+		var cErr C.cgx_error
+		if values[i], cErr = unwrap[hostio.Value](fmt.Sprintf("%s[%d]", name, i), cgxValue); cErr != 0 {
+			return nil, cErr
+		}
+	}
+	return values, 0
+}
+
+// cgx_function_spec returns a new function with the values of the next generic parameters of a
+// function set, in order. The function is not modified so that it can be specialised with other
+// values. The values of the generic parameters set by cgx_function_spec are passed to the function
+// before the arguments given to cgx_function_run.
+//
+//export cgx_function_spec
+func cgx_function_spec(cgxFunction C.cgx_function, genArgCount C.int, cgxGenArgs *C.cgx_value) C.struct_cgx_function_spec_result {
+	function, cErr := unwrap[core.Func]("cgx_function_spec: function", cgxFunction)
+	if cErr != 0 {
+		return C.struct_cgx_function_spec_result{error: cErr}
+	}
+	genArgs, cErr := unwrapValues("cgx_function_spec: genArgs", genArgCount, cgxGenArgs)
+	if cErr != 0 {
+		return C.struct_cgx_function_spec_result{error: cErr}
+	}
+	for _, genArg := range genArgs {
+		var err error
+		if function, err = function.BuildGen(genArg); err != nil {
+			return C.struct_cgx_function_spec_result{error: (C.cgx_error)(wrap[error](err))}
+		}
+	}
+	return C.struct_cgx_function_spec_result{function: (C.cgx_function)(wrap[core.Func](function))}
+}
+
 //export cgx_function_run
 func cgx_function_run(cgxFunction C.cgx_function, cgxReceiver C.cgx_value, argCount C.int, args *C.cgx_value) C.struct_cgx_function_run_result {
 	function, cErr := unwrap[core.Func]("cgx_function_run: function", cgxFunction)
@@ -610,13 +653,9 @@ func cgx_function_run(cgxFunction C.cgx_function, cgxReceiver C.cgx_value, argCo
 			return C.struct_cgx_function_run_result{error: cErr}
 		}
 	}
-	cgxValues := unsafe.Slice(args, argCount)
-	argValues := make([]hostio.Value, int(argCount))
-	for i, cgxValue := range cgxValues {
-		argValues[i], cErr = unwrap[hostio.Value](fmt.Sprintf("cgx_function_run: args[%d]", i), cgxValue)
-		if cErr != 0 {
-			return C.struct_cgx_function_run_result{error: cErr}
-		}
+	argValues, cErr := unwrapValues("cgx_function_run: args", argCount, args)
+	if cErr != 0 {
+		return C.struct_cgx_function_run_result{error: cErr}
 	}
 	results, err := function.Run(recvValue, argValues, function.Tracer())
 	if err != nil {
@@ -659,18 +698,22 @@ func copySignatureElements(fields *ir.FieldList) *C.struct_cgx_function_signatur
 	return (*C.struct_cgx_function_signature_element)(handle.PinSliceData(elements))
 }
 
+// cgx_function_signature returns the parameters and the results of a function.
+// The types of the function are specialised with the values of the generic parameters set by
+// cgx_function_spec.
+//
 //export cgx_function_signature
 func cgx_function_signature(cgxFunction C.cgx_function) C.struct_cgx_function_signature_result {
 	function, cErr := unwrap[core.Func]("cgx_function_signature", cgxFunction)
 	if cErr != 0 {
 		return C.struct_cgx_function_signature_result{error: cErr}
 	}
-	fn := function.Func()
+	ftype := function.FuncType()
 	result := C.struct_cgx_function_signature_result{
-		parameter:      copySignatureElements(fn.FuncType().Params),
-		parameter_size: C.uint32_t(fn.FuncType().Params.Len()),
-		result:         copySignatureElements(fn.FuncType().Results),
-		result_size:    C.uint32_t(fn.FuncType().Results.Len()),
+		parameter:      copySignatureElements(ftype.Params),
+		parameter_size: C.uint32_t(ftype.Params.Len()),
+		result:         copySignatureElements(ftype.Results),
+		result_size:    C.uint32_t(ftype.Results.Len()),
 	}
 	return result
 }
@@ -691,16 +734,23 @@ func cgx_free_function_signature_result(cgxSignature *C.struct_cgx_function_sign
 	cgxSignature.result_size = 0
 }
 
+// cgx_function_num_params returns the number of values passed to cgx_function_run:
+// the values of the generic parameters not set by cgx_function_spec followed by the values of the
+// parameters.
+//
 //export cgx_function_num_params
 func cgx_function_num_params(cgxFunction C.cgx_function) int {
 	function := mustUnwrap[core.Func]("cgx_function_num_params", cgxFunction)
-	return function.Func().FuncType().NumAllParams()
+	return function.FuncType().NumAllParams()
 }
 
+// cgx_function_param_dtype returns the data type of the value passed at position arg to
+// cgx_function_run. See cgx_function_num_params for the values passed to cgx_function_run.
+//
 //export cgx_function_param_dtype
 func cgx_function_param_dtype(cgxFunction C.cgx_function, arg int) C.enum_cgx_value_kind {
 	function := mustUnwrap[core.Func]("cgx_function_param_dtype", cgxFunction)
-	params := function.Func().FuncType().AllParams()
+	params := function.FuncType().AllParams()
 	if arg < 0 || arg >= len(params) {
 		return C.CGX_INVALID
 	}

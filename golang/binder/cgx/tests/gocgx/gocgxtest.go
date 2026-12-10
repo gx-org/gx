@@ -139,6 +139,240 @@ func TestGenericSlice(t *testing.T) {
 	}
 }
 
+// TestFunctionSpec tests specialising a generic GX function with cgx_function_spec
+// and running the specialised function given the values of its parameters only.
+// The test is not in a _test.go file because Go does not support CGo in test files.
+func TestFunctionSpec(t *testing.T) {
+	const want = "DeviceArray{DeviceID: 0}: [3]float32{2, 2, 2}"
+	const wantSpecErr = "all their values have already been set"
+
+	defer cgxtesting.CheckHandleCount(t, handle.Count())
+	rtm, dev, finalize, err := Setup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finalize()
+
+	// Build the package.
+	genpkg, err := BuildPackage(rtm, dev, genericsPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(genpkg))
+
+	fn, err := FindFunction(genpkg, "CstVecF32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(fn))
+
+	// Specialise the function with the value of its generic parameter.
+	vecSize := C.cgx_value_new_int64(C.cgx_device(dev), 3)
+	if vecSize.error != Null {
+		t.Fatal(GoError(Error(vecSize.error)))
+	}
+	defer C.cgx_release_reference(vecSize.value)
+	specFn, err := SpecFunc(fn, Value(vecSize.value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(specFn))
+
+	// The value of the only generic parameter has been set: the function cannot be specialised further.
+	if _, err := SpecFunc(specFn, Value(vecSize.value)); err == nil || !strings.Contains(err.Error(), wantSpecErr) {
+		t.Errorf("SpecFunc(CstVecF32[3], 3) returned error %v, want an error containing %q", err, wantSpecErr)
+	}
+
+	// Run the specialised function given the value of its parameter only.
+	cst := C.cgx_value_new_float32(C.cgx_device(dev), 2)
+	if cst.error != Null {
+		t.Fatal(GoError(Error(cst.error)))
+	}
+	defer C.cgx_release_reference(cst.value)
+	vals, err := RunFunc(specFn, Value(cst.value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ReleaseValues(vals)
+
+	// Compare the result.
+	if got := String(vals[0]); got != want {
+		t.Errorf("got %s but want %s", got, want)
+	}
+}
+
+// TestFunctionSpecMultipleArgs tests specialising a generic GX function with the values of
+// several generic parameters at once with cgx_function_spec.
+// The test is not in a _test.go file because Go does not support CGo in test files.
+func TestFunctionSpecMultipleArgs(t *testing.T) {
+	const want = `DeviceArray{DeviceID: 0}: [2][3]float32{
+	{1, 2, 3},
+	{4, 5, 6},
+}`
+
+	defer cgxtesting.CheckHandleCount(t, handle.Count())
+	rtm, dev, finalize, err := Setup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finalize()
+
+	// Build the package.
+	genpkg, err := BuildPackage(rtm, dev, genericsPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(genpkg))
+
+	// func IdentityArray2DF32[Rows, Cols int](x [Rows][Cols]float32) [Rows][Cols]float32
+	fn, err := FindFunction(genpkg, "IdentityArray2DF32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(fn))
+
+	// Specialise the function with the values of both of its generic parameters, in order.
+	rows := C.cgx_value_new_int64(C.cgx_device(dev), 2)
+	if rows.error != Null {
+		t.Fatal(GoError(Error(rows.error)))
+	}
+	defer C.cgx_release_reference(rows.value)
+	cols := C.cgx_value_new_int64(C.cgx_device(dev), 3)
+	if cols.error != Null {
+		t.Fatal(GoError(Error(cols.error)))
+	}
+	defer C.cgx_release_reference(cols.value)
+	specFn, err := SpecFunc(fn, Value(rows.value), Value(cols.value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(specFn))
+
+	// Run the specialised function given the value of its parameter only.
+	x, err := Send(dev, C.CGX_FLOAT32, []float32{1, 2, 3, 4, 5, 6}, 2, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(x))
+	vals, err := RunFunc(specFn, x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ReleaseValues(vals)
+
+	// Compare the result.
+	if got := String(vals[0]); got != want {
+		t.Errorf("got %s but want %s", got, want)
+	}
+}
+
+// TestFunctionSpecParams tests that cgx_function_num_params, cgx_function_param_dtype, and
+// cgx_function_signature describe a generic GX function specialised with cgx_function_spec.
+// The test is not in a _test.go file because Go does not support CGo in test files.
+func TestFunctionSpecParams(t *testing.T) {
+	defer cgxtesting.CheckHandleCount(t, handle.Count())
+	rtm, dev, finalize, err := Setup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finalize()
+
+	// Build the package.
+	genpkg, err := BuildPackage(rtm, dev, genericsPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(genpkg))
+
+	// func IdentityArray2DF32[Rows, Cols int](x [Rows][Cols]float32) [Rows][Cols]float32
+	fn, err := FindFunction(genpkg, "IdentityArray2DF32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(fn))
+
+	// Specialise the function with the values of its generic parameters, one at a time.
+	rows := C.cgx_value_new_int64(C.cgx_device(dev), 2)
+	if rows.error != Null {
+		t.Fatal(GoError(Error(rows.error)))
+	}
+	defer C.cgx_release_reference(rows.value)
+	fnRows, err := SpecFunc(fn, Value(rows.value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(fnRows))
+	cols := C.cgx_value_new_int64(C.cgx_device(dev), 3)
+	if cols.error != Null {
+		t.Fatal(GoError(Error(cols.error)))
+	}
+	defer C.cgx_release_reference(cols.value)
+	fnRowsCols, err := SpecFunc(fnRows, Value(cols.value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(fnRowsCols))
+
+	for _, tc := range []struct {
+		desc string
+		fn   Function
+		// wantDTypes are the data types of the values passed to cgx_function_run.
+		wantDTypes []C.enum_cgx_value_kind
+	}{
+		{
+			desc:       "IdentityArray2DF32",
+			fn:         fn,
+			wantDTypes: []C.enum_cgx_value_kind{C.CGX_INT, C.CGX_INT, C.CGX_FLOAT32},
+		},
+		{
+			desc:       "IdentityArray2DF32[2]",
+			fn:         fnRows,
+			wantDTypes: []C.enum_cgx_value_kind{C.CGX_INT, C.CGX_FLOAT32},
+		},
+		{
+			desc:       "IdentityArray2DF32[2, 3]",
+			fn:         fnRowsCols,
+			wantDTypes: []C.enum_cgx_value_kind{C.CGX_FLOAT32},
+		},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			cfn := C.cgx_function(tc.fn)
+			if got, want := int(C.cgx_function_num_params(cfn)), len(tc.wantDTypes); got != want {
+				t.Errorf("cgx_function_num_params() = %d, want %d", got, want)
+			}
+			for i, want := range tc.wantDTypes {
+				if got := C.cgx_function_param_dtype(cfn, C.GoInt(i)); got != want {
+					t.Errorf("cgx_function_param_dtype(%d) = %d, want %d", i, got, want)
+				}
+			}
+			outOfRange := len(tc.wantDTypes)
+			if got, want := C.cgx_function_param_dtype(cfn, C.GoInt(outOfRange)), C.enum_cgx_value_kind(C.CGX_INVALID); got != want {
+				t.Errorf("cgx_function_param_dtype(%d) = %d, want %d", outOfRange, got, want)
+			}
+
+			sig := C.cgx_function_signature(cfn)
+			if sig.error != Null {
+				defer C.cgx_release_reference(C.cgx_handle(sig.error))
+				t.Fatalf("cgx_function_signature() failed: %v", GoError(Error(sig.error)))
+			}
+			defer C.cgx_free_function_signature_result(&sig)
+			params := unsafe.Slice(sig.parameter, sig.parameter_size)
+			if len(params) != 1 {
+				t.Fatalf("cgx_function_signature() returned %d parameters, want 1", len(params))
+			}
+			if got, want := C.GoString(params[0].name), "x"; got != want {
+				t.Errorf("cgx_function_signature() parameter name = %q, want %q", got, want)
+			}
+			if got, want := params[0].kind, C.enum_cgx_value_kind(C.CGX_ARRAY); got != want {
+				t.Errorf("cgx_function_signature() parameter kind = %d, want %d", got, want)
+			}
+			if got, want := int(sig.result_size), 1; got != want {
+				t.Errorf("cgx_function_signature() returned %d results, want %d", got, want)
+			}
+		})
+	}
+}
+
 // TestValueHostBufferToHostError tests that cgx_value_host_buffer returns a contextualized error
 // when DeviceArray.ToHostArray fails.
 // The test is not in a _test.go file because Go does not support CGo in test files.

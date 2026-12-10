@@ -129,20 +129,36 @@ func FindFunction(pkg Package, name string) (Function, error) {
 	return Function(fr.function), nil
 }
 
+// SpecFunc sets the values of the next generic parameters of a function via the CGX API.
+func SpecFunc(fn Function, genArgs ...Value) (Function, error) {
+	pgenArgs, unpin := pinValues(genArgs)
+	defer unpin()
+	sr := C.cgx_function_spec(C.cgx_function(fn), C.int(len(genArgs)), pgenArgs)
+	if sr.error != Null {
+		defer C.cgx_release_reference(C.cgx_handle(sr.error))
+		return Null, GoError(Error(sr.error))
+	}
+	return Function(sr.function), nil
+}
+
+// pinValues returns a C array of value handles valid until unpin is called.
+func pinValues(vals []Value) (_ *C.cgx_value, unpin func()) {
+	if len(vals) == 0 {
+		return nil, func() {}
+	}
+	cvals := make([]C.cgx_value, len(vals))
+	for i, val := range vals {
+		cvals[i] = C.cgx_value(val)
+	}
+	pinner := runtime.Pinner{}
+	pinner.Pin(unsafe.SliceData(cvals))
+	return unsafe.SliceData(cvals), pinner.Unpin
+}
+
 // RunFunc runs a function via the CGX API.
 func RunFunc(fn Function, args ...Value) ([]Value, error) {
-	var pargs *C.cgx_value
-	if len(args) > 0 {
-		cgxargs := make([]C.cgx_value, len(args))
-		for i, arg := range args {
-			cgxargs[i] = C.cgx_value(arg)
-		}
-		cargs := unsafe.SliceData(cgxargs)
-		pinner := runtime.Pinner{}
-		pinner.Pin(cargs)
-		defer pinner.Unpin()
-		pargs = (*C.cgx_value)(cargs)
-	}
+	pargs, unpin := pinValues(args)
+	defer unpin()
 	r := C.cgx_function_run(C.cgx_function(fn), Null, C.int(len(args)), pargs)
 	if r.error != Null {
 		return nil, GoError(Error(r.error))
