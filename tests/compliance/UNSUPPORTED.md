@@ -39,6 +39,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `SpecialOps/ReduceBitwise` (`uint8` `ReduceBitwiseOr` case)
 - `SpecialOps/Iota` (`int8` case)
 - `SpecialOps/Concatenate` (`int8` rank-2 axis-0 case)
+- `SpecialOps/Scatter` (`uint8` indices in `ScatterMax` case 0 and `ScatterSum` case 1; `special.go:1845-1886`)
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint8[6]` (`uint8`)
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint16[6]` (`uint16`)
 - `SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint8[6]` (`uint8`)
