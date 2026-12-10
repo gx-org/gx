@@ -374,6 +374,24 @@ func concreteFieldPathType(fr ir.Evaluator, fp *ir.FieldPathType, done concretiz
 	return &cFP, nil
 }
 
+func concreteFuncType(fr ir.Evaluator, ft *ir.FuncType, done concretized) (*ir.FuncType, error) {
+	params, err := concreteFieldList(fr, ft.Params, done)
+	if err != nil {
+		return nil, err
+	}
+	results, err := concreteFieldList(fr, ft.Results, done)
+	if err != nil {
+		return nil, err
+	}
+	if params == ft.Params && results == ft.Results {
+		return ft, nil
+	}
+	cFunc := *ft
+	cFunc.Params = params
+	cFunc.Results = results
+	return &cFunc, nil
+}
+
 func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 	switch tpT := tp.(type) {
 	case *ir.GenericTypeParam:
@@ -388,6 +406,8 @@ func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 		return concreteVarArgsType(fr, tpT, done)
 	case *ir.FieldPathType:
 		return concreteFieldPathType(fr, tpT, done)
+	case *ir.FuncType:
+		return concreteFuncType(fr, tpT, done)
 	}
 	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || tp.Kind() == irkind.Interface || ir.IsUnknown(tp) {
 		return tp, nil

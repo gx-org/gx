@@ -407,3 +407,20 @@ func TestGenericTypeArgs() ([4]float32, NumBox[4, float32]) {
 	// 	opt: float32(3),
 	// }
 }
+
+func applyTwicePlusOne[N int, T dtype.Floats](fn func([N]T) [N]T, x [N]T) [N]T {
+	return func(v [N]T) [N]T { return v + 1 }(fn(fn(x)))
+}
+
+func makeAddScale[A int, T dtype.Floats](scale T) func([testcpundef.Undef(A)]T) [testcpundef.Undef(A)]T {
+	return func(x [testcpundef.Undef(A)]T) [testcpundef.Undef(A)]T {
+		return x*scale + 1
+	}
+}
+
+func TestGenericClosure() [4]float32 {
+	fn := makeAddScale[2, float32](scalarFromArray([1]float32{2}))
+	return applyTwicePlusOne[4, float32](fn, [4]float32{1, 2, 3, 4})
+	// Want:
+	// [4]float32{8, 12, 16, 20}
+}

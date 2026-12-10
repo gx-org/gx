@@ -41,6 +41,18 @@ func concretizeType(fitp *Interpreter, node ir.Node, tp ir.Type) (ir.Type, error
 	return cType, nil
 }
 
+func evalFuncLit(fitp *Interpreter, lit *ir.FuncLit) (engine.Func, error) {
+	cType, err := concretizeType(fitp, lit, lit.FuncType())
+	if err != nil {
+		return nil, err
+	}
+	fType, err := cast.To[*ir.FuncType](cType)
+	if err != nil {
+		return nil, err
+	}
+	return NewFuncLit(lit, fType, fitp.Context()), nil
+}
+
 func evalBlockStmt(ctx *Interpreter, body *ir.BlockStmt) ([]ir.Element, bool, error) {
 	var outs []ir.Element
 	var stop bool
@@ -720,7 +732,7 @@ func evalExpr(fitp *Interpreter, expr ir.Expr) (_ ir.Element, err error) {
 	case *ir.SelectorExpr:
 		return evalSelectorExpr(fitp, exprT)
 	case *ir.FuncLit:
-		return NewFuncLit(exprT, fitp.Context()), nil
+		return evalFuncLit(fitp, exprT)
 	case *ir.MacroCallExpr:
 		return evalMacroCallExpr(fitp, exprT)
 	case *ir.IndexExpr:
@@ -734,7 +746,7 @@ func evalExpr(fitp *Interpreter, expr ir.Expr) (_ ir.Element, err error) {
 	case *ir.PackageRef:
 		return fitp.Context().CurrentFrame().Find(exprT.X.Src)
 	case *ir.FuncValExpr:
-		return evalFuncValExpr(fitp, exprT)
+		return evalExpr(fitp, exprT.X())
 	case *ir.TypeValExpr:
 		return evalTypeValExpr(fitp, exprT)
 	case *ir.ImportEmbedded:
@@ -785,14 +797,6 @@ func evalUnpackExpr(fitp *Interpreter, expr *ir.UnpackExpr) (ir.Element, error) 
 		return nil, err
 	}
 	return unpacker.Unpack(fitp)
-}
-
-func evalFuncValExpr(fitp *Interpreter, expr *ir.FuncValExpr) (ir.Element, error) {
-	lit, isLit := expr.Func().(*ir.FuncLit)
-	if isLit {
-		return NewFuncLit(lit, fitp.Context()), nil
-	}
-	return evalExpr(fitp, expr.X())
 }
 
 // evalTypeValExpr returns an element encapsulating the concrete type referenced by expr.

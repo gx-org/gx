@@ -24,8 +24,9 @@ import (
 
 // funcLit is a function represented as a subgraph.
 type funcLit struct {
-	lit *ir.FuncLit
-	ctx *context.Context
+	lit   *ir.FuncLit
+	fType *ir.FuncType
+	ctx   *context.Context
 }
 
 var (
@@ -34,10 +35,11 @@ var (
 )
 
 // NewFuncLit creates a new function literal.
-func NewFuncLit(lit *ir.FuncLit, ctx *context.Context) engine.Func {
+func NewFuncLit(lit *ir.FuncLit, fType *ir.FuncType, ctx *context.Context) engine.Func {
 	return &funcLit{
-		lit: lit,
-		ctx: ctx.FuncLitFrame(lit),
+		lit:   lit,
+		fType: fType,
+		ctx:   ctx.FuncLitFrame(lit),
 	}
 }
 
@@ -79,5 +81,5 @@ func (sg *funcLit) Unflatten(handles *flatten.Parser) (ir.Element, error) {
 
 // Type of the function.
 func (sg *funcLit) Type() ir.Type {
-	return sg.lit.Type()
+	return sg.fType
 }

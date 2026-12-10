@@ -1153,3 +1153,132 @@ func ReshapeNonIdentity() [3][2]int32 {
 		t.Errorf("ScalarConst.Reshape(float32) = %T, want *fakeNode", diffType)
 	}
 }
+
+func TestClosureType(t *testing.T) {
+	const src = `
+package testpkg
+
+type floats interface {
+	float32 | float64
+}
+
+//gx:compeval
+func undef(a int) int {
+	if a%2 == 0 {
+		return a * 2
+	}
+	return a * 3
+}
+
+func makeGeneric[A int, T floats]() func([undef(A)]T) [undef(A)]T {
+	return func(x [undef(A)]T) [undef(A)]T { return x }
+}
+
+func CallGeneric() func([4]float32) [4]float32 {
+	return makeGeneric[2, float32]()
+}
+
+func makeGenericParamOnly[A int, T floats]() func([undef(A)]T) float32 {
+	return func(x [undef(A)]T) float32 { return 1 }
+}
+
+func CallGenericParamOnly() func([4]float32) float32 {
+	return makeGenericParamOnly[2, float32]()
+}
+
+func makeGenericResultOnly[A int, T floats]() func(float32) [undef(A)]T {
+	return func(x float32) [undef(A)]T { return [undef(A)]T(x) }
+}
+
+func CallGenericResultOnly() func(float32) [4]float32 {
+	return makeGenericResultOnly[2, float32]()
+}
+
+func CallConcrete() func([2]float32) [2]float32 {
+	return func(x [2]float32) [2]float32 { return x }
+}
+`
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(src); err != nil {
+		t.Fatalf("pkg.Build failed: %v", err)
+	}
+	tests := []struct {
+		name         string
+		callFunc     string
+		sourceFunc   string
+		wantType     string
+		wantOrigType string
+		wantChanged  bool
+	}{
+		{
+			name:         "genericParamAndResult",
+			callFunc:     "CallGeneric",
+			sourceFunc:   "makeGeneric",
+			wantType:     "func(x [4]float32) [4]float32",
+			wantOrigType: "func(x [undef(A)]T) [undef(A)]T",
+			wantChanged:  true,
+		},
+		{
+			name:         "genericParamOnly",
+			callFunc:     "CallGenericParamOnly",
+			sourceFunc:   "makeGenericParamOnly",
+			wantType:     "func(x [4]float32) float32",
+			wantOrigType: "func(x [undef(A)]T) float32",
+			wantChanged:  true,
+		},
+		{
+			name:         "genericResultOnly",
+			callFunc:     "CallGenericResultOnly",
+			sourceFunc:   "makeGenericResultOnly",
+			wantType:     "func(x float32) [4]float32",
+			wantOrigType: "func(x float32) [undef(A)]T",
+			wantChanged:  true,
+		},
+		{
+			name:         "alreadyConcrete",
+			callFunc:     "CallConcrete",
+			sourceFunc:   "CallConcrete",
+			wantType:     "func(x [2]float32) [2]float32",
+			wantOrigType: "func(x [2]float32) [2]float32",
+			wantChanged:  false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fDecl := pkg.IR().FindFunc(tc.callFunc).(*ir.FuncDecl)
+			reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType)
+			itp, err := interp.New(reg, nil)
+			if err != nil {
+				t.Fatalf("interp.New failed: %v", err)
+			}
+			outs, err := itp.EvalFunc(ops, fDecl, nil, nil)
+			if err != nil {
+				t.Fatalf("EvalFunc(%s) failed: %v", tc.callFunc, err)
+			}
+			if len(outs) != 1 {
+				t.Fatalf("got %d outputs, want 1", len(outs))
+			}
+			gotFT, ok := outs[0].Type().(*ir.FuncType)
+			if !ok {
+				t.Fatalf("output type = %T, want *ir.FuncType", outs[0].Type())
+			}
+			file := fDecl.FFile
+			if got, want := gotFT.ReferString(file), tc.wantType; got != want {
+				t.Errorf("got type %q, want %q", got, want)
+			}
+			srcDecl := pkg.IR().FindFunc(tc.sourceFunc).(*ir.FuncDecl)
+			retExpr := srcDecl.Body.List[0].(*ir.ReturnStmt).Results[0]
+			if fv, isFV := retExpr.(*ir.FuncValExpr); isFV {
+				retExpr = fv.X()
+			}
+			origFT := retExpr.(*ir.FuncLit).FuncType()
+			if got, want := origFT.ReferString(file), tc.wantOrigType; got != want {
+				t.Errorf("original FuncLit type mutated to %q, want %q", got, want)
+			}
+			if (gotFT != origFT) != tc.wantChanged {
+				t.Errorf("gotFT != origFT is %v, want %v", gotFT != origFT, tc.wantChanged)
+			}
+		})
+	}
+}
