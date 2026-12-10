@@ -21,7 +21,9 @@ import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
+	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/csteager"
+	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -176,8 +178,21 @@ func (c *ConstantNode[N]) Reshape(env *engine.Env, expr ir.Expr, axisLengths []e
 	return c.node.Reshape(env, expr, axisLengths, typ)
 }
 
-// SliceAt returns the element on the first axis at index.
+func (c *ConstantNode[N]) sliceConstant(env *engine.Env, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	res, err := constants.SliceArray(c.cst, index, typ, numbers.NewZero)
+	if err != nil || res == nil {
+		return nil, err
+	}
+	return c.eng.ElementFromHostValue(env.ExprEval(), res)
+}
+
+// SliceAt returns the element on the first axis at index, folding constant
+// lookups on the host when possible before delegating to the wrapped node.
 func (c *ConstantNode[N]) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+	el, err := c.sliceConstant(env, index, typ)
+	if err != nil || el != nil {
+		return el, err
+	}
 	return c.node.SliceAt(env, expr, index, typ)
 }
 
@@ -186,8 +201,13 @@ func (c *ConstantNode[N]) Slice(env *engine.Env, expr *ir.SliceExpr, low, high e
 	return c.node.Slice(env, expr, low, high, typ)
 }
 
-// SliceArray returns the element on the first axis at index.
+// SliceArray returns the element on the first axis at index, folding constant
+// lookups on the host when possible before delegating to the wrapped node.
 func (c *ConstantNode[N]) SliceArray(env *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	el, err := c.sliceConstant(env, index, typ)
+	if err != nil || el != nil {
+		return el, err
+	}
 	return c.node.SliceArray(env, expr, index, typ)
 }
 

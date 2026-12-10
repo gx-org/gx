@@ -986,30 +986,17 @@ func TestConstantSlicingDelegation(t *testing.T) {
 
 func ArrayConst() [3]int32 { return [3]int32{10, 20, 30} }
 
-func IndexConst() int32 {
+func IndexRuntime(i int32) int32 {
 	a := [3]int32{10, 20, 30}
-	return a[1]
+	return a[i]
 }
 
-func RangeIndexConst() int32 {
-	a := [3]int32{2, 3, 5}
-	total := int32(0)
-	for i := range a {
-		total += a[i]
-	}
-	return total
-}
-
-func RangeValueConst() int32 {
-	a := [3]int32{2, 3, 5}
-	total := int32(0)
-	for _, v := range a {
-		total += v
-	}
-	return total
+func Index2DDelegated() [2]int32 {
+	a := [2][2]int32{{1, 2}, {3, 4}}
+	return a[0]
 }
 `
-	evalWithBackend := func(t *testing.T, bck *fakeBackend, funcName string) ([]ir.Element, error) {
+	evalWithBackend := func(t *testing.T, bck *fakeBackend, funcName string, args ...hostio.Value) ([]ir.Element, error) {
 		t.Helper()
 		bld := builder.New()
 		pkg := bld.NewIncrementalPackage("testpkg")
@@ -1022,22 +1009,28 @@ func RangeValueConst() int32 {
 		if err != nil {
 			t.Fatalf("interp.New failed: %v", err)
 		}
-		return itp.EvalFunc(ops, fDecl, nil, nil)
+		return itp.EvalFunc(ops, fDecl, nil, args)
 	}
 
 	t.Run("delegates_to_wrapped_slicer", func(t *testing.T) {
 		slicerBck := &fakeBackend{wrapSlicer: true}
-		for _, fn := range []string{"IndexConst", "RangeIndexConst", "RangeValueConst"} {
-			outs, err := evalWithBackend(t, slicerBck, fn)
-			if err != nil {
-				t.Fatalf("%s failed: %v", fn, err)
-			}
-			if got, ok := outs[0].(*fakeNode); !ok || got.Type() != ir.Int32Type() {
-				t.Errorf("%s = %T (type %v), want *fakeNode(int32)", fn, outs[0], outs[0].Type())
-			}
+		outs, err := evalWithBackend(t, slicerBck, "IndexRuntime", &fakeNode{typ: ir.Int32Type()})
+		if err != nil {
+			t.Fatalf("IndexRuntime failed: %v", err)
+		}
+		if got, ok := outs[0].(*fakeNode); !ok || got.Type() != ir.Int32Type() {
+			t.Errorf("IndexRuntime = %T (type %v), want *fakeNode(int32)", outs[0], outs[0].Type())
 		}
 
-		outs, err := evalWithBackend(t, slicerBck, "ArrayConst")
+		outs, err = evalWithBackend(t, slicerBck, "Index2DDelegated")
+		if err != nil {
+			t.Fatalf("Index2DDelegated failed: %v", err)
+		}
+		if _, ok := outs[0].(*fakeNode); !ok {
+			t.Errorf("Index2DDelegated = %T, want *fakeNode", outs[0])
+		}
+
+		outs, err = evalWithBackend(t, slicerBck, "ArrayConst")
 		if err != nil {
 			t.Fatalf("ArrayConst failed: %v", err)
 		}
@@ -1064,8 +1057,8 @@ func RangeValueConst() int32 {
 	})
 
 	t.Run("propagates_wrapped_node_errors", func(t *testing.T) {
-		if _, err := evalWithBackend(t, &fakeBackend{}, "IndexConst"); err == nil || !strings.Contains(err.Error(), "not supported") {
-			t.Errorf("IndexConst error = %v, want not supported", err)
+		if _, err := evalWithBackend(t, &fakeBackend{}, "IndexRuntime", &fakeNode{typ: ir.Int32Type()}); err == nil || !strings.Contains(err.Error(), "not supported") {
+			t.Errorf("IndexRuntime error = %v, want not supported", err)
 		}
 		outs, err := evalWithBackend(t, &fakeBackend{}, "ArrayConst")
 		if err != nil {
@@ -1080,6 +1073,121 @@ func RangeValueConst() int32 {
 			t.Errorf("Slice error = %v, want not implemented", err)
 		}
 	})
+}
+
+func TestConstantScalarIndexing(t *testing.T) {
+	const src = `package testpkg
+
+type Vec [3]int32
+
+func Index1D() int32 {
+	a := [3]int32{10, 20, 30}
+	return a[1]
+}
+
+func IndexZero1D() int32 {
+	a := [3]int32{}
+	return 5 + a[1]
+}
+
+func IndexBool() (bool, bool) {
+	a := [2]bool{true, false}
+	z := [2]bool{}
+	return a[0], z[1]
+}
+
+func IndexInIf() int32 {
+	a := [3]int32{10, 20, 30}
+	if a[1] == 20 {
+		b := [2]bool{false, true}
+		if b[1] {
+			return a[2]
+		}
+	}
+	return 0
+}
+
+func RangeIndexConst() int32 {
+	a := [3]int32{2, 3, 5}
+	total := int32(0)
+	for i := range a {
+		total += a[i]
+	}
+	return total
+}
+
+func RangeValueConst() int32 {
+	a := [3]int32{2, 3, 5}
+	total := int32(0)
+	for _, v := range a {
+		total += v
+	}
+	return total
+}
+
+func NamedArrayIndex() int32 {
+	v := Vec([3]int32{10, 20, 30})
+	return v[2]
+}
+
+func NegativeIndex() int32 {
+	a := [3]int32{10, 20, 30}
+	i := -1
+	return a[i]
+}
+
+func OutOfRangeIndex() int32 {
+	a := [2]int32{10, 20}
+	b := [2]int32{0, 5}
+	return a[b[1]]
+}
+
+func EmptyArrayIndex() int32 {
+	a := [0]int32{}
+	i := -1
+	return a[i]
+}
+`
+	for _, tc := range []struct {
+		fn   string
+		want int32
+	}{
+		{fn: "Index1D", want: 20},
+		{fn: "IndexZero1D", want: 5},
+		{fn: "IndexInIf", want: 30},
+		{fn: "RangeIndexConst", want: 10},
+		{fn: "RangeValueConst", want: 10},
+		{fn: "NamedArrayIndex", want: 30},
+	} {
+		outs, _ := evalTestFunc(t, src, tc.fn)
+		if _, ok := outs[0].(*constant); !ok {
+			t.Errorf("%s returned %T, want *constant", tc.fn, outs[0])
+		}
+		if got, err := constants.Convert(constants.CInt32, outs[0]); err != nil || got != tc.want {
+			t.Errorf("%s = (%v, %v), want (%d, nil)", tc.fn, got, err, tc.want)
+		}
+	}
+
+	boolOuts, _ := evalTestFunc(t, src, "IndexBool")
+	if got, err := constants.Convert(constants.CBool, boolOuts[0]); err != nil || !got {
+		t.Errorf("IndexBool[0] = (%v, %v), want (true, nil)", got, err)
+	}
+	if got, err := constants.Convert(constants.CBool, boolOuts[1]); err != nil || got {
+		t.Errorf("IndexBool[1] = (%v, %v), want (false, nil)", got, err)
+	}
+
+	for _, tc := range []struct {
+		fn      string
+		wantErr string
+	}{
+		{fn: "NegativeIndex", wantErr: "out of range [0:3]"},
+		{fn: "OutOfRangeIndex", wantErr: "out of range [0:2]"},
+		{fn: "EmptyArrayIndex", wantErr: "out of range [0:0]"},
+	} {
+		if _, _, err := evalTestFuncErr(t, src, tc.fn); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Errorf("%s error = %v, want containing %q", tc.fn, err, tc.wantErr)
+		}
+	}
 }
 
 func TestConstantIdentityReshape(t *testing.T) {
