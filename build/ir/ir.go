@@ -1316,6 +1316,7 @@ type (
 	VarExpr struct {
 		Decl  *VarSpec
 		VName *ast.Ident
+		Typ   Type
 		Val   Expr
 	}
 
@@ -2005,7 +2006,13 @@ func (vr *VarExpr) Same(o Storage) bool {
 
 // Type returns the type of an expression.
 func (vr *VarExpr) Type() Type {
-	return vr.Decl.TypeV
+	if vr.Typ != nil {
+		return vr.Typ
+	}
+	if vr.Decl != nil && vr.Decl.TypeV != nil {
+		return vr.Decl.TypeV
+	}
+	return InvalidType()
 }
 
 // NameDef returns the identifier for the static variable.

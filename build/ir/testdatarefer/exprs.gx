@@ -38,6 +38,9 @@ func castsAndCalls(x [4]float32, xs []int32) ([2][2]float32, []int32, int32) {
 
 func control(a [3]int32) int32 {
 	var total int32
+	var inferred = 2
+	var explicit float32 = 1.5
+	total += int32(inferred) + int32(explicit)
 	p := Pair{A: 1, B: 2}
 	p.A = 3
 	x, y := swap(p.A, p.B)

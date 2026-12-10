@@ -138,37 +138,54 @@ func (vr *varExpr) buildLocal(scope fnResolveScope, targetType ir.Type) (*ir.Var
 	if ok {
 		ok = checkSingleValue(scope, vr.val.source(), val)
 	}
-	if val.Type().Kind() == irkind.Void {
+	if ok && val.Type().Kind() == irkind.Void {
 		ok = scope.Err().Appendf(vr.val.source(), "%s used as value", val.SourceString(scope.fileScope().File()))
 	}
-	if !ok || targetType.Kind() == irkind.Invalid {
+	if !ok {
 		return ext, false
 	}
+	inferType := targetType == nil
+	if inferType {
+		targetType = val.Type()
+		if irkind.IsNumber(targetType.Kind()) {
+			targetType = ir.DefaultNumberType(targetType.Kind())
+		}
+	}
 	val, ok = castNilAndBroadcastNumber(scope, val, targetType)
-	if ok {
+	if ok && !inferType {
 		ok = assignableToAt(scope, vr.val.source(), val.Type(), targetType)
 	}
+	if !ok {
+		return ext, false
+	}
+	if inferType {
+		ext.Typ = targetType
+	}
 	ext.Val = val
-	return ext, ok
+	return ext, true
 }
 
 // buildDecl builds an ir.VarSpec for a local variable declaration.
 func (spec *varSpec) buildDecl(scope fnResolveScope) (*ir.VarSpec, bool) {
-	if spec.typ == nil {
+	if spec.typ == nil && len(spec.src.Values) == 0 {
 		// This case is already checked in the processing phase, but as a safeguard.
-		return nil, scope.Err().Appendf(spec.src, "local variable declaration is missing a type")
+		return nil, scope.Err().Appendf(spec.src, "local variable declaration is missing a type or initial value")
 	}
 
 	irSpec := &ir.VarSpec{
 		FFile: scope.fileScope().File(),
 		Src:   spec.src,
 	}
-	typeExpr, ok := spec.typ.buildTypeExpr(scope)
-	if typeExpr != nil {
-		irSpec.TypeV = typeExpr.Val()
-	}
-	if irSpec.TypeV == nil {
-		irSpec.TypeV = ir.InvalidType()
+	ok := true
+	if spec.typ != nil {
+		var typeExpr *ir.TypeValExpr
+		typeExpr, ok = spec.typ.buildTypeExpr(scope)
+		if typeExpr != nil {
+			irSpec.TypeV = typeExpr.Val()
+		}
+		if irSpec.TypeV == nil {
+			irSpec.TypeV = ir.InvalidType()
+		}
 	}
 
 	for _, childVarExpr := range spec.exprs {

@@ -154,9 +154,13 @@ func referVarSpec(file *ir.File, varSpec *ir.VarSpec) *ast.ValueSpec {
 			values = append(values, expr.Val.Refer(file))
 		}
 	}
+	var typ ast.Expr
+	if varSpec.TypeV != nil {
+		typ = varSpec.TypeV.Refer(file)
+	}
 	return &ast.ValueSpec{
 		Names:  names,
-		Type:   varSpec.TypeV.Refer(file),
+		Type:   typ,
 		Values: values,
 	}
 }

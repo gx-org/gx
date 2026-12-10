@@ -143,3 +143,72 @@ func TestInitGenericAndScope() ([2]float32, int32, int32, int32) {
 	// 2: int32(3)
 	// 3: int32(6)
 }
+
+func TestInitInferredTypes() (int, float64, bool, string, float32, [2]float32, []int32, myfloat, point, float32) {
+	var i = 2 + 1
+	var f64 = 2.5
+	var ok = true
+	var s = "hi"
+	var f32 = float32(3)
+	var arr = [...]float32{1, 2}
+	var sl = []int32{4, 5}
+	var mf = myfloat(1.5)
+	var p = point{x: 1, y: [2]int32{2, 3}}
+	var fn = func(v float32) float32 {
+		return v + 1
+	}
+	return i, f64, ok, s, f32, arr, sl, mf + 1, p, fn(2)
+	// Want:
+	// 0: int(3)
+	// 1: float64(2.5)
+	// 2: bool(true)
+	// 3: hi
+	// 4: float32(3)
+	// 5: [2]float32{1, 2}
+	// 6: []int32{4, 5}
+	// 7: myfloat(2.5)
+	// 8: point{
+	// 	x: float32(1),
+	// 	y: [2]int32{2, 3},
+	// }
+	// 9: float32(3)
+}
+
+func TestInitInferredMultiVarAndBlock() (int, float32, int, float32) {
+	var a, b = 1, float32(2.5)
+	var _ = 9
+	var _, _ = 1, 2.5
+	var (
+		c = 2
+		d = c + 3
+	)
+	var s = float32(2)
+	s += 4
+	return a, b, d, s
+	// Want:
+	// 0: int(1)
+	// 1: float32(2.5)
+	// 2: int(5)
+	// 3: float32(6)
+}
+
+func useGenericInferred[T any](v T) T {
+	var x = v
+	return x
+}
+
+//gx:compeval
+func compevalInferred() int {
+	var a = 2
+	var b = 5
+	return a + b
+}
+
+func TestInitInferredGenericAndCompeval() (float32, int) {
+	var n = compevalInferred()
+	var _ [n]float32
+	return useGenericInferred(float32(3.5)), n
+	// Want:
+	// 0: float32(3.5)
+	// 1: int(7)
+}

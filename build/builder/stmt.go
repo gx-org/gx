@@ -135,14 +135,15 @@ func processDeclStmt(pscope procScope, src *ast.DeclStmt) (stmtNode, bool) {
 
 		vs := &varSpec{src: valueSpec}
 
-		if valueSpec.Type == nil {
-			ok = pscope.Err().Appendf(valueSpec, "local variable declaration must have a type")
+		if valueSpec.Type != nil {
+			var typeOk bool
+			typScope := defaultTypeProcScope(pscope)
+			vs.typ, typeOk = processTypeExpr(typScope, valueSpec.Type, nil)
+			ok = ok && typeOk
+		} else if len(valueSpec.Values) == 0 {
+			ok = pscope.Err().Appendf(valueSpec, "local variable declaration must have a type or initial value")
 			continue
 		}
-		var typeOk bool
-		typScope := defaultTypeProcScope(pscope)
-		vs.typ, typeOk = processTypeExpr(typScope, valueSpec.Type, nil)
-		ok = ok && typeOk
 
 		numNames, numValues := len(valueSpec.Names), len(valueSpec.Values)
 		if numValues > 0 && numNames != numValues {

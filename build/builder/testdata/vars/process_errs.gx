@@ -9,3 +9,13 @@ func testInitRedeclared() float32 {
 	var a, a float32 = 1, 2 // ERROR variable "a" redeclared in this block
 	return a
 }
+
+func testInitInferredMismatch() float32 {
+	var a, b = 1 // ERROR assignment mismatch: 2 variable(s) but 1 value(s)
+	return a + b
+}
+
+func testInitTooManyValues() int {
+	var a = 1, 2 // ERROR assignment mismatch: 1 variable(s) but 2 value(s)
+	return a
+}

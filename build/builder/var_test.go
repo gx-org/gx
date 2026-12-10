@@ -157,5 +157,76 @@ func F() float32 {
 				},
 			}
 		}(),
+		func() testbuild.Decl {
+			spec := &ir.VarSpec{}
+			aVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("a"),
+				Typ:   ir.IntType(),
+				Val:   irh.IntNumberAs(2, ir.IntType()),
+			}
+			spec.Exprs = []*ir.VarExpr{aVar}
+			return testbuild.Decl{
+				Src: `
+func F() int {
+	var a = 2
+	return a
+}
+`,
+				Want: []ir.IR{
+					&ir.FuncDecl{
+						FType: irh.FuncType(
+							nil, nil,
+							irh.Fields(),
+							irh.Fields(ir.IntType()),
+						),
+						Body: irh.Block(
+							&ir.DeclStmt{Decls: []*ir.VarSpec{spec}},
+							&ir.ReturnStmt{Results: []ir.Expr{irh.Ident(aVar)}},
+						),
+					},
+				},
+			}
+		}(),
+		func() testbuild.Decl {
+			spec := &ir.VarSpec{}
+			aVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("a"),
+				Typ:   ir.IntType(),
+				Val:   irh.IntNumberAs(1, ir.IntType()),
+			}
+			bVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("b"),
+				Typ:   ir.Float32Type(),
+				Val: &ir.CastExpr{
+					X:   irh.IntNumberAs(2, ir.Float32Type()),
+					Typ: ir.Float32Type(),
+				},
+			}
+			spec.Exprs = []*ir.VarExpr{aVar, bVar}
+			return testbuild.Decl{
+				Src: `
+func F() (int, float32) {
+	var a, b = 1, float32(2)
+	return a, b
+}
+`,
+				Want: []ir.IR{
+					&ir.FuncDecl{
+						FType: irh.FuncType(
+							nil, nil,
+							irh.Fields(),
+							irh.Fields(ir.IntType(), ir.Float32Type()),
+						),
+						Body: irh.Block(
+							&ir.DeclStmt{Decls: []*ir.VarSpec{spec}},
+							&ir.ReturnStmt{Results: []ir.Expr{irh.Ident(aVar), irh.Ident(bVar)}},
+						),
+					},
+				},
+			}
+		}(),
 	)
 }

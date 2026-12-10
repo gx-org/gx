@@ -47,3 +47,38 @@ func testInitUndefType() int32 {
 	var a Undef = 2 // ERROR undefined: Undef
 	return 0
 }
+
+func testVarFuncTypeUndef() int32 {
+	var a func(Undef) // ERROR undefined: Undef
+	return 0
+}
+
+func testInitFuncTypeUndef() int32 {
+	var a func(Undef) = 1 // ERROR undefined: Undef
+	return 0
+}
+
+func testInitInferredMultipleValues() float32 {
+	var a = fPair() // ERROR multiple-value (value of type (float32, uint32)) in single-value context
+	return a
+}
+
+func testInitInferredVoid() float32 {
+	var a = fVoid() // ERROR fVoid() used as value
+	return a
+}
+
+func testInitInferredNil() float32 {
+	var a = nil // ERROR cannot cast nil to nil
+	return a
+}
+
+func testInitInferredIntToFloat32() float32 {
+	var a = 2
+	return a // ERROR cannot use int as float32 value in return statement
+}
+
+func testInitInferredSelfRef() int {
+	var a, b = 1, a // ERROR undefined: a
+	return a + b
+}
