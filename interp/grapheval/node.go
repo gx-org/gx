@@ -39,9 +39,9 @@ type (
 
 	// BackendNode is a state element owning a node in the backend graph.
 	BackendNode struct {
-		ao   *Ops
-		node compute.Value
-		typ  ir.Type
+		node  compute.Value
+		typ   ir.Type
+		shape shapes.Shape
 	}
 )
 
@@ -63,10 +63,14 @@ func NewBackendNode(ev *Ops, typ ir.Type, node compute.Value) (*BackendNode, err
 	if err := checkIsConcrete(typ); err != nil {
 		return nil, err
 	}
+	shape, err := ev.Graph().Builder().OpShape(node)
+	if err != nil {
+		return nil, err
+	}
 	return &BackendNode{
-		ao:   ev,
-		typ:  typ,
-		node: node,
+		typ:   typ,
+		node:  node,
+		shape: shape,
 	}, nil
 }
 
@@ -87,82 +91,87 @@ func (n *BackendNode) out() compute.Value {
 	return n.node
 }
 
+func opsFor(env *engine.Env) *Ops {
+	return env.Engine().(*Ops)
+}
+
 // BinaryOp applies a binary operator to x and y.
 func (n *BackendNode) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (_ engine.NumericalElement, err error) {
-	xNode, err := materialise.Element(n.ao, n)
+	ao := opsFor(env)
+	xNode, err := materialise.Element(ao, n)
 	if err != nil {
 		return nil, fmt.Errorf("cannot materialise %s in %s: %w", expr.X.SourceString(nil), expr.SourceString(nil), err)
 	}
-	yNode, err := materialise.Element(n.ao, y)
+	yNode, err := materialise.Element(ao, y)
 	if err != nil {
 		return nil, fmt.Errorf("cannot materialise %s in %s: %w", expr.Y.SourceString(nil), expr.SourceString(nil), err)
 	}
 	var binaryNode compute.Value
 	switch expr.Src.Op {
 	case token.ADD:
-		binaryNode, err = n.ao.Graph().Add(xNode, yNode)
+		binaryNode, err = ao.Graph().Add(xNode, yNode)
 	case token.SUB:
-		binaryNode, err = n.ao.Graph().Sub(xNode, yNode)
+		binaryNode, err = ao.Graph().Sub(xNode, yNode)
 	case token.MUL:
-		binaryNode, err = n.ao.Graph().Mul(xNode, yNode)
+		binaryNode, err = ao.Graph().Mul(xNode, yNode)
 	case token.QUO:
-		binaryNode, err = n.ao.Graph().Div(xNode, yNode)
+		binaryNode, err = ao.Graph().Div(xNode, yNode)
 	case token.REM:
-		binaryNode, err = n.ao.Graph().Rem(xNode, yNode)
+		binaryNode, err = ao.Graph().Rem(xNode, yNode)
 	case token.EQL:
-		binaryNode, err = n.ao.Graph().Equal(xNode, yNode)
+		binaryNode, err = ao.Graph().Equal(xNode, yNode)
 	case token.NEQ:
-		binaryNode, err = n.ao.Graph().NotEqual(xNode, yNode)
+		binaryNode, err = ao.Graph().NotEqual(xNode, yNode)
 	case token.LSS:
-		binaryNode, err = n.ao.Graph().LessThan(xNode, yNode)
+		binaryNode, err = ao.Graph().LessThan(xNode, yNode)
 	case token.LEQ:
-		binaryNode, err = n.ao.Graph().LessOrEqual(xNode, yNode)
+		binaryNode, err = ao.Graph().LessOrEqual(xNode, yNode)
 	case token.GTR:
-		binaryNode, err = n.ao.Graph().GreaterThan(xNode, yNode)
+		binaryNode, err = ao.Graph().GreaterThan(xNode, yNode)
 	case token.GEQ:
-		binaryNode, err = n.ao.Graph().GreaterOrEqual(xNode, yNode)
+		binaryNode, err = ao.Graph().GreaterOrEqual(xNode, yNode)
 	case token.SHL:
-		binaryNode, err = n.ao.Graph().ShiftLeft(xNode, yNode)
+		binaryNode, err = ao.Graph().ShiftLeft(xNode, yNode)
 	case token.SHR:
-		xShape, err := n.ao.Graph().Builder().OpShape(xNode)
+		xShape, err := ao.Graph().Builder().OpShape(xNode)
 		if err != nil {
 			return nil, err
 		}
 		// We copy Go's behavior: "shift operators implement arithmetic shifts if the left operand is a signed integer and logical shifts if it is an unsigned integer."
 		if xShape.DType.IsUnsigned() {
-			binaryNode, err = n.ao.Graph().ShiftRightLogical(xNode, yNode)
+			binaryNode, err = ao.Graph().ShiftRightLogical(xNode, yNode)
 		} else {
-			binaryNode, err = n.ao.Graph().ShiftRightArithmetic(xNode, yNode)
+			binaryNode, err = ao.Graph().ShiftRightArithmetic(xNode, yNode)
 		}
 		if err != nil {
 			return nil, err
 		}
 	case token.AND:
-		binaryNode, err = n.ao.Graph().BitwiseAnd(xNode, yNode)
+		binaryNode, err = ao.Graph().BitwiseAnd(xNode, yNode)
 	case token.OR:
-		binaryNode, err = n.ao.Graph().BitwiseOr(xNode, yNode)
+		binaryNode, err = ao.Graph().BitwiseOr(xNode, yNode)
 	case token.XOR:
 		var xShape shapes.Shape
-		xShape, err = n.ao.Graph().Builder().OpShape(xNode)
+		xShape, err = ao.Graph().Builder().OpShape(xNode)
 		if err != nil {
 			return nil, err
 		}
 		if xShape.DType == dtypes.Bool {
-			binaryNode, err = n.ao.Graph().LogicalXor(xNode, yNode)
+			binaryNode, err = ao.Graph().LogicalXor(xNode, yNode)
 		} else {
-			binaryNode, err = n.ao.Graph().BitwiseXor(xNode, yNode)
+			binaryNode, err = ao.Graph().BitwiseXor(xNode, yNode)
 		}
 	case token.LAND:
-		binaryNode, err = n.ao.Graph().LogicalAnd(xNode, yNode)
+		binaryNode, err = ao.Graph().LogicalAnd(xNode, yNode)
 	case token.LOR:
-		binaryNode, err = n.ao.Graph().LogicalOr(xNode, yNode)
+		binaryNode, err = ao.Graph().LogicalOr(xNode, yNode)
 	default:
 		return nil, fmterr.InternalAt(env.File().FileSet(), expr.Src, "binary operator %s for %T not implemented", expr.Src.Op, n)
 	}
 	if err != nil {
 		return nil, fmterr.Errorf(env.File().FileSet(), expr.Src, "cannot create binary operation for %v%s%v: %w", n, expr.Src.Op, y, err)
 	}
-	return NewBackendNode(n.ao, typ, binaryNode)
+	return NewBackendNode(ao, typ, binaryNode)
 }
 
 // UnaryOp applies a unary operator on x.
@@ -170,40 +179,43 @@ func (n *BackendNode) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) 
 	if expr.Src.Op == token.ADD {
 		return n, nil
 	}
+	ao := opsFor(env)
 	var unaryNode compute.Value
 	var err error
 	switch expr.Src.Op {
 	case token.SUB:
-		unaryNode, err = n.ao.Graph().Neg(n.node)
+		unaryNode, err = ao.Graph().Neg(n.node)
 	case token.NOT:
-		unaryNode, err = n.ao.Graph().LogicalNot(n.node)
+		unaryNode, err = ao.Graph().LogicalNot(n.node)
 	case token.XOR:
-		unaryNode, err = n.ao.Graph().BitwiseNot(n.node)
+		unaryNode, err = ao.Graph().BitwiseNot(n.node)
 	default:
 		return nil, fmterr.InternalAt(env.File().FileSet(), expr.Src, "unary operator %s for %T not implemented", expr.Src.Op, n)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(n.ao, typ, unaryNode)
+	return NewBackendNode(ao, typ, unaryNode)
 }
 
 // Cast an element into a given target type.
 func (n *BackendNode) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.NumericalElement, error) {
+	ao := opsFor(env)
 	targetArray := ir.ToArrayType(target)
 	if targetArray == nil {
 		return nil, fmterr.InternalAt(env.File().FileSet(), expr.Node(), "cannot cast to %s: not an array type", target.ReferString(env.File()))
 	}
 	targetKind := targetArray.DataType().Kind().DType()
-	casted, err := n.ao.Graph().ConvertDType(n.node, targetKind)
+	casted, err := ao.Graph().ConvertDType(n.node, targetKind)
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(n.ao, target, casted)
+	return NewBackendNode(ao, target, casted)
 }
 
 // Reshape an element into a given shape.
 func (n *BackendNode) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	ao := opsFor(env)
 	axes := make([]int, len(axisLengths))
 	for i, el := range axisLengths {
 		var err error
@@ -212,11 +224,11 @@ func (n *BackendNode) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engin
 			return nil, err
 		}
 	}
-	reshaped, err := n.ao.Graph().Reshape(n.node, axes...)
+	reshaped, err := ao.Graph().Reshape(n.node, axes...)
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(n.ao, typ, reshaped)
+	return NewBackendNode(ao, typ, reshaped)
 }
 
 // SliceAt of the value on the first axis given an index.
@@ -228,7 +240,7 @@ func (n *BackendNode) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.
 func (n *BackendNode) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
 	return nil, errors.Errorf("not implemented for %T", n)
 }
-func (n *BackendNode) sliceArrayFromConstant(index engine.ConstantElement, typ ir.Type) (engine.NumericalElement, error) {
+func (n *BackendNode) sliceArrayFromConstant(ao *Ops, index engine.ConstantElement, typ ir.Type) (engine.NumericalElement, error) {
 	i, err := elements.IntFromElement(index)
 	if err != nil {
 		return nil, err
@@ -248,25 +260,25 @@ func (n *BackendNode) sliceArrayFromConstant(index engine.ConstantElement, typ i
 	}
 	starts[0] = i
 	limits[0] = i + 1
-	sliced, err := n.ao.Graph().Slice(n.node, starts, limits, strides)
+	sliced, err := ao.Graph().Slice(n.node, starts, limits, strides)
 	if err != nil {
 		return nil, err
 	}
-	sliceNode, err := n.ao.Graph().Reshape(sliced, shape.Dimensions[1:]...)
+	sliceNode, err := ao.Graph().Reshape(sliced, shape.Dimensions[1:]...)
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(n.ao, typ, sliceNode)
+	return NewBackendNode(ao, typ, sliceNode)
 }
 
-func (n *BackendNode) sliceArrayFromNode(index graphNode, typ ir.Type) (engine.NumericalElement, error) {
+func (n *BackendNode) sliceArrayFromNode(ao *Ops, index graphNode, typ ir.Type) (engine.NumericalElement, error) {
 	shape, err := n.EvalShape()
 	if err != nil {
 		return nil, err
 	}
 	remaining := shape.Dimensions[1:]
 
-	indexNode, err := n.ao.Graph().Reshape(index.out(), 1)
+	indexNode, err := ao.Graph().Reshape(index.out(), 1)
 	if err != nil {
 		return nil, err
 	}
@@ -282,20 +294,21 @@ func (n *BackendNode) sliceArrayFromNode(index graphNode, typ ir.Type) (engine.N
 	for i := range offsetAxes {
 		offsetAxes[i] = i
 	}
-	sliceNode, err := n.ao.Graph().Gather(n.node, indexNode, 0, offsetAxes, []int{0}, []int{0}, sliceSizes, false)
+	sliceNode, err := ao.Graph().Gather(n.node, indexNode, 0, offsetAxes, []int{0}, []int{0}, sliceSizes, false)
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(n.ao, typ, sliceNode)
+	return NewBackendNode(ao, typ, sliceNode)
 }
 
 // SliceArray of the value on the first axis given an index.
-func (n *BackendNode) SliceArray(_ *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+func (n *BackendNode) SliceArray(env *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	ao := opsFor(env)
 	switch indexT := index.(type) {
 	case engine.ConstantElement:
-		return n.sliceArrayFromConstant(indexT, typ)
+		return n.sliceArrayFromConstant(ao, indexT, typ)
 	case graphNode:
-		return n.sliceArrayFromNode(indexT, typ)
+		return n.sliceArrayFromNode(ao, indexT, typ)
 	default:
 		return nil, errors.Errorf("cannot use %T as an array index: not supported", indexT)
 	}
@@ -310,11 +323,15 @@ func shapeLength(sh shapes.Shape) (int, error) {
 
 // Axes returns the axes of the element as a slice of elements.
 func (n *BackendNode) Axes(ev ir.Evaluator) (ir.FixedSlice, error) {
-	sh, err := n.EvalShape()
-	if err != nil {
-		return nil, err
+	axes := ir.NewRank(n.shape.Dimensions).Axes()
+	axlens := make([]ir.Element, len(axes))
+	for i, axis := range axes {
+		var err error
+		if axlens[i], err = ev.EvalExpr(axis.AsExpr()); err != nil {
+			return nil, err
+		}
 	}
-	return elements.SliceFromShape(n.ao, ev, sh.Dimensions)
+	return elements.NewSlice(ir.IntSliceType(), axlens)
 }
 
 // Length returns the evaluation of the len built-in.
@@ -338,7 +355,7 @@ func (n *BackendNode) Copy() engine.Copier {
 
 // EvalShape returns the shape of the element.
 func (n *BackendNode) EvalShape() (shapes.Shape, error) {
-	return n.ao.graph.Builder().OpShape(n.node)
+	return n.shape, nil
 }
 
 // Type of the element.

@@ -141,9 +141,6 @@ func (vis *inputVisitor) newArg(parent parentArgument, typ ir.Type, proxy ir.Ele
 			if err != nil {
 				return nil, err
 			}
-			if _, err := vis.ao.graph.Builder().OpShape(node.Value()); err != nil {
-				return nil, err
-			}
 			return NewBackendNode(vis.ao, typ, node.Value())
 		}
 		return proxy, nil
@@ -495,7 +492,7 @@ func (n *arrayArgument) EvalShape() (shapes.Shape, error) {
 }
 
 func (n *arrayArgument) Axes(ev ir.Evaluator) (ir.FixedSlice, error) {
-	return elements.SliceFromShape(n.node.ao, ev, n.shape.Dimensions)
+	return n.node.Axes(ev)
 }
 
 func (n *arrayArgument) Length(ev ir.Evaluator) (int, error) {

@@ -1,0 +1,88 @@
+package closureops
+
+import "control"
+
+type (
+	loopState struct {
+		index       int32
+		accumulator float64
+	}
+
+	capturedState struct {
+		offset     int32
+		values     [3]int32
+		flatValues [4]int32
+	}
+)
+
+func captureState() capturedState {
+	return control.While(
+		capturedState{
+			offset:     5,
+			values:     [3]int32{1, 2, 4},
+			flatValues: [4]int32{1, 2, 3, 4},
+		},
+		func(state capturedState) bool { return false },
+		func(state capturedState) capturedState { return state },
+	)
+}
+
+func runCaptured(offset int32, values [3]int32, flatValues [4]int32) float64 {
+	result := control.While(
+		loopState{index: 0, accumulator: 0.0},
+		func(state loopState) bool { return state.index < 3 },
+		func(state loopState) loopState {
+			sumWithIndex := offset + state.index
+			negatedOffset := -offset
+			castedOffset := float64(offset)
+			reshaped := [2][2]int32(flatValues)
+			dynamicElement := values[state.index]
+			constantElement := values[2]
+			delta := float64(sumWithIndex+negatedOffset+dynamicElement+constantElement+reshaped[1][0]) + castedOffset
+			return loopState{
+				index:       state.index + 1,
+				accumulator: state.accumulator + delta,
+			}
+		},
+	)
+	return result.accumulator
+}
+
+func runCapturedRangeAndAxes(values [3]int32) int32 {
+	result := control.While(
+		loopState{index: 0, accumulator: 0.0},
+		func(state loopState) bool { return state.index < 2 },
+		func(state loopState) loopState {
+			sum := int32(0)
+			for _, value := range values {
+				sum += value
+			}
+			firstAxisLength := int32(axlengths(values)[0])
+			return loopState{
+				index:       state.index + 1,
+				accumulator: state.accumulator + float64(sum+firstAxisLength),
+			}
+		},
+	)
+	return int32(result.accumulator)
+}
+
+func TestCapturedLHSBinaryUnaryCastReshapeAndIndex() float64 {
+	return runCaptured(5, [3]int32{1, 2, 4}, [4]int32{1, 2, 3, 4})
+	// Want:
+	// float64(46)
+}
+
+func TestCapturedBackendNodeOps() float64 {
+	captured := captureState()
+	return runCaptured(captured.offset, captured.values, captured.flatValues)
+	// Want:
+	// float64(46)
+}
+
+func TestCapturedBackendNodeRangeAndAxes() int32 {
+	captured := captureState()
+	return runCapturedRangeAndAxes(captured.values)
+	// Want:
+	// int32(20)
+}
