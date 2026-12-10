@@ -63,8 +63,8 @@ type inputVisitor struct {
 
 var _ hostio.InputConverter = (*inputVisitor)(nil)
 
-func newInputVisitor(ev *Ops, fn ir.Func) *inputVisitor {
-	return &inputVisitor{ao: ev, fType: fn.FuncType(), file: fn.File()}
+func newInputVisitor(ev *Ops, fType *ir.FuncType, file *ir.File) *inputVisitor {
+	return &inputVisitor{ao: ev, fType: fType, file: file}
 }
 
 // ElementFromReceiverValue converts a function receiver value into an element.

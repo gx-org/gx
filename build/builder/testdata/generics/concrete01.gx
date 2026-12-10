@@ -1,6 +1,7 @@
 package concrete01
 
 import (
+	"control"
 	"dtype"
 	"reflect"
 	"shape"
@@ -423,4 +424,35 @@ func TestGenericClosure() [4]float32 {
 	return applyTwicePlusOne[4, float32](fn, [4]float32{1, 2, 3, 4})
 	// Want:
 	// [4]float32{8, 12, 16, 20}
+}
+
+type WhileState[A int, T dtype.Floats] struct {
+	acc   [testcpundef.Undef(A)]T
+	delta [testcpundef.Undef(A)]T
+	step  int32
+	limit int32
+}
+
+func genericWhile[A int, T dtype.Floats](init [testcpundef.Undef(A)]T, delta [testcpundef.Undef(A)]T) [testcpundef.Undef(A)]T {
+	out := control.While(
+		WhileState[A, T]{acc: init, delta: delta, step: 0, limit: 3},
+		func(s WhileState[A, T]) bool {
+			return s.step < s.limit
+		},
+		func(s WhileState[A, T]) WhileState[A, T] {
+			return WhileState[A, T]{
+				acc:   s.acc + s.delta,
+				delta: s.delta,
+				step:  s.step + 1,
+				limit: s.limit,
+			}
+		},
+	)
+	return out.acc
+}
+
+func TestGenericControlWhile() [4]float32 {
+	return genericWhile[2, float32]([4]float32{1, 2, 3, 4}, [4]float32{10, 10, 10, 10})
+	// Want:
+	// [4]float32{31, 32, 33, 34}
 }

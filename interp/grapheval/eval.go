@@ -26,6 +26,7 @@ import (
 	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/interp/compeval"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/cfunc"
@@ -82,8 +83,12 @@ func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, arg
 	proc := processor.New()
 	subReg, subOps := newRegistry(env.Registry().Importer, proc, subGraph)
 	fnIR := fn.FuncIR()
-	vis := newInputVisitor(subOps, fnIR)
-	paramFields := fnIR.FuncType().Params.Fields()
+	fType, err := cast.To[*ir.FuncType](fn.Type())
+	if err != nil {
+		return nil, err
+	}
+	vis := newInputVisitor(subOps, fType, fnIR.File())
+	paramFields := fType.Params.Fields()
 	subArgs := make([]ir.Element, len(paramFields))
 	for i, param := range paramFields {
 		var err error
@@ -144,7 +149,7 @@ func (fe *FuncEval) Interpreter() *interp.Base {
 
 // InputConverter returns the converter of the inputs of a function into elements.
 func (fe *FuncEval) InputConverter(fn ir.Func) hostio.InputConverter {
-	return newInputVisitor(fe.mat, fn)
+	return newInputVisitor(fe.mat, fn.FuncType(), fn.File())
 }
 
 // Trace a function and returns a runner to run the function on the device.
@@ -169,7 +174,7 @@ func Trace(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hosti
 	proc.ProcessInits(fc)
 	// Interpret the function with the evaluator to build the graph.
 	// The evaluation returns a single output element.
-	outs, err := fe.itp.EvalFunc(newInputVisitor(fe.mat, fn), fn, receiver, args)
+	outs, err := fe.itp.EvalFunc(newInputVisitor(fe.mat, fn.FuncType(), fn.File()), fn, receiver, args)
 	if err != nil {
 		return nil, err
 	}
