@@ -16,6 +16,7 @@
 package genericstest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -272,6 +273,33 @@ func TestIdentityArray2DF32Infer(t *testing.T) {
 	}
 	if got, want := gxtesting.FetchArray(t, array), []float32{1, 2, 3, 4, 5, 6}; !cmp.Equal(got, want) {
 		t.Errorf("IdentityArray2DF32([[1 2 3] [4 5 6]]): got %v but want %v", got, want)
+	}
+}
+
+// TestIdentityArray2DF32InferMismatch checks that the generic parameters cannot be inferred
+// from arguments not matching the value of a generic parameter already set by Spec.
+func TestIdentityArray2DF32InferMismatch(t *testing.T) {
+	identityRows, err := generics.GFuncs.IdentityArray2DF32.Spec(4)
+	if err != nil {
+		t.Fatalf("IdentityArray2DF32.Spec(4) failed: %+v", err)
+	}
+	x := types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3)
+	_, err = identityRows.Infer(x)
+	if want := "cannot use [2][3]float32 as [4][3]float32 for argument x"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("IdentityArray2DF32.Spec(4).Infer([[1 2 3] [4 5 6]]) returned error %v, want an error containing %q", err, want)
+	}
+}
+
+// TestAddVecF32InferRankMismatch checks that the generic parameters cannot be inferred
+// from arguments with more axes than the parameters.
+// The inference succeeds because it defines Size from the first axis of the arguments
+// and ignores their other axes: the arguments are then rejected when checked against
+// the parameter types specialised with the inferred value.
+func TestAddVecF32InferRankMismatch(t *testing.T) {
+	x := types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3)
+	_, err := generics.GFuncs.AddVecF32.Infer(x, x)
+	if want := "in call to AddVecF32: cannot use [2][3]float32 as [2]float32 for argument x"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("AddVecF32.Infer([[1 2 3] [4 5 6]], [[1 2 3] [4 5 6]]) returned error %v, want an error containing %q", err, want)
 	}
 }
 

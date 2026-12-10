@@ -39,12 +39,12 @@ type InputConverter interface {
 	ElementFromArgValue(ev ir.Evaluator, field *ir.Field, index int, val Value) (ir.Element, error)
 }
 
-func checkMissingParams(fn ir.Func, got []Value, want []*ir.Field) error {
+func checkMissingParams(fType *ir.FuncType, got []Value, want []*ir.Field) error {
 	if len(got) == len(want) {
 		return nil
 	}
 	if len(got) > len(want) {
-		return errors.Errorf("too many arguments in call to %s: have %d but want %d", fn.FuncType().ReferString(nil), len(got), len(want))
+		return errors.Errorf("too many arguments in call to %s: have %d but want %d", fType.ReferString(nil), len(got), len(want))
 	}
 	missingParams := want[len(got):]
 	builder := strings.Builder{}
@@ -265,6 +265,22 @@ func checkType(ev ir.TypeEval, field *ir.Field, el ir.Element) error {
 	return InputTypeError(fieldName(field), typ, el)
 }
 
+// CheckArgs returns an error if args cannot be passed as the parameters of a function type:
+// the number of arguments must match the number of parameters and each argument must be
+// assignable to its parameter. The receiver and the generic parameters are not checked.
+func CheckArgs(ev ir.TypeEval, fType *ir.FuncType, args []Value) error {
+	params := fType.Params.Fields()
+	if err := checkMissingParams(fType, args, params); err != nil {
+		return err
+	}
+	for i, arg := range args {
+		if err := checkType(ev, params[i], arg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func convertArgument(conv InputConverter, ev ir.TypeEval, field *ir.Field, index int, val Value) (ir.Element, error) {
 	if val == nil {
 		return nil, InputTypeError(fieldName(field), field.Type(), nil)
@@ -290,7 +306,7 @@ func FuncInputsToElements(conv InputConverter, ev ir.TypeEval, fn ir.Func, recei
 		return nil, errors.Errorf("function %s has no receiver but a receiver value was passed", fType.ReferString(nil))
 	}
 	params := fType.AllParams()
-	if err := checkMissingParams(fn, args, params); err != nil {
+	if err := checkMissingParams(fType, args, params); err != nil {
 		return nil, err
 	}
 	numGen := fType.GenParams.Fields.Len()

@@ -808,6 +808,50 @@ func TestFuncInputsToElements(t *testing.T) {
 	}
 }
 
+func TestCheckArgs(t *testing.T) {
+	file := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "pkg"}}}
+	sa := newNamedStruct(file, "SA")
+	sb := newNamedStruct(file, "SB")
+	arr2 := irhelper.ArrayType(ir.Float32Type(), 2)
+	arr3 := irhelper.ArrayType(ir.Float32Type(), 3)
+	// func(x [2]float32, s SA)
+	fType := &ir.FuncType{
+		Params: irhelper.Fields(
+			irhelper.Field("x", arr2, nil),
+			irhelper.Field("s", sa, nil),
+		),
+	}
+
+	for _, tc := range []struct {
+		name    string
+		args    []hostio.Value
+		wantErr string
+	}{
+		{"matching_args", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: sa}}, ""},
+		{"unknown_for_array", []hostio.Value{stubValue{typ: ir.UnknownType()}, stubValue{typ: sa}}, ""},
+		{"wrong_array_axis", []hostio.Value{stubValue{typ: arr3}, stubValue{typ: sa}}, "cannot use [3]float32 as [2]float32 for argument x"},
+		{"wrong_struct", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: sb}}, "cannot use pkg.SB as pkg.SA for argument s"},
+		{"unknown_for_struct", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: ir.UnknownType()}}, "cannot use hostio_test.stubValue as pkg.SA for argument s"},
+		{"nil_arg", []hostio.Value{nil, stubValue{typ: sa}}, "cannot use <nil> as [2]float32 for argument x"},
+		{"missing_param", []hostio.Value{stubValue{typ: arr2}}, "missing parameter(s): s"},
+		{"too_many_args", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: sa}, stubValue{typ: sa}}, "too many arguments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := &stubTypeEval{file: file, env: map[string]ir.Element{}}
+			err := hostio.CheckArgs(ev, fType, tc.args)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("CheckArgs() unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("CheckArgs() error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestDeviceArrayShapeAfterFinalize(t *testing.T) {
 	tests := []struct {
 		name            string

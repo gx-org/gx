@@ -16,6 +16,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -29,7 +30,8 @@ import (
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
-// inferFetcher evaluates IR expressions at compile time to infer the values of generic parameters.
+// inferFetcher evaluates IR expressions at compile time to infer or specialise
+// the generic parameters of a function.
 type inferFetcher struct {
 	*interp.Interpreter
 	errs *fmterr.Appender
@@ -44,6 +46,30 @@ func (f *inferFetcher) Sub(file *ir.File, vals map[string]ir.Element) (ir.Evalua
 // Err returns the accumulator of errors.
 func (f *inferFetcher) Err() *fmterr.Appender {
 	return f.errs
+}
+
+// errorf returns an error with a formatted message wrapping the errors appended to the fetcher.
+// An internal error is returned if no error has been appended.
+func (f *inferFetcher) errorf(format string, a ...any) error {
+	msg := fmt.Sprintf(format, a...)
+	if err := f.errs.Errors().ToError(); err != nil {
+		return fmt.Errorf("%s: %w", msg, err)
+	}
+	return fmterr.Internal(fmt.Errorf("generics returned false but no specific error for %q", msg))
+}
+
+// newInferFetcher returns a fetcher evaluating expressions in the file of the function
+// with the interpreter of a function evaluator.
+func (c coreFunc) newInferFetcher(fe *grapheval.FuncEval) (*inferFetcher, error) {
+	fitp, err := fe.Interpreter().ForFile(c.fn.File())
+	if err != nil {
+		return nil, err
+	}
+	errs := &fmterr.Errors{}
+	return &inferFetcher{
+		Interpreter: fitp,
+		errs:        errs.NewAppender(fitp.File().FileSet()),
+	}, nil
 }
 
 // paramName returns the name of a parameter or an empty string if the parameter has no name.
@@ -108,12 +134,10 @@ func (c coreFunc) evalGenValues(fetcher *inferFetcher, values []ir.GenericValue,
 	return genVals, nil
 }
 
-// infer returns the values of the generic parameters of the function inferred from the values of its arguments.
-// Only the values of the remaining generic parameters are returned,
-// as elements evaluated at compile time.
-func (c coreFunc) infer(fe *grapheval.FuncEval, genArgs, args []hostio.Value) ([]hostio.Value, error) {
-	fType := c.fn.FuncType()
-	params := fType.Params.Fields()
+// infer returns the values of the generic parameters of the function not set yet
+// inferred from the values of its arguments, as elements evaluated at compile time.
+func (c *funcCache) infer(fe *grapheval.FuncEval, args []hostio.Value) ([]hostio.Value, error) {
+	params := c.ftype.Params.Fields()
 	if len(args) != len(params) {
 		return nil, errors.Errorf("cannot infer the generic parameters of %s: got %d argument(s) but want %d", c.fn.Name(), len(args), len(params))
 	}
@@ -121,27 +145,67 @@ func (c coreFunc) infer(fe *grapheval.FuncEval, genArgs, args []hostio.Value) ([
 	if err != nil {
 		return nil, err
 	}
-	fitp, err := fe.Interpreter().ForFile(c.fn.File())
+	fetcher, err := c.newInferFetcher(fe)
 	if err != nil {
 		return nil, err
 	}
-	errs := &fmterr.Errors{}
-	fetcher := &inferFetcher{
-		Interpreter: fitp,
-		errs:        errs.NewAppender(fitp.File().FileSet()),
-	}
-	// All generic parameters, including the ones already set, are inferred from the original
-	// function signature: the axes of the parameter types are then all unified with the arguments.
-	inferred, ok := generics.Infer(fetcher, ir.NewFuncValExpr(ir.NewIdent(c.fn), c.fn), exprs)
+	// The generic parameters are inferred from the function type specialised with the values already set.
+	inferred, ok := generics.Infer(fetcher, ir.NewFuncValExpr(ir.NewIdent(c.fn), c.fn).NewFType(c.ftype), exprs)
 	if !ok {
-		if err := errs.ToError(); err != nil {
-			return nil, fmt.Errorf("cannot infer the generic parameters of %s: %w", c.fn.Name(), err)
-		}
-		return nil, errors.Errorf("cannot infer the generic parameters of %s", c.fn.Name())
+		return nil, fetcher.errorf("cannot infer the generic parameters of %s", c.fn.Name())
 	}
-	genVals, err := c.evalGenValues(fetcher, inferred.FuncType().GenParams.Values, len(genArgs))
+	// The inference skips the axes fixed by the values already set without comparing them to the arguments:
+	// the arguments are checked against the parameter types once all the generic parameters are known.
+	if err := hostio.CheckArgs(fetcher, inferred.FuncType(), args); err != nil {
+		return nil, fmt.Errorf("in call to %s: %w", c.fn.Name(), err)
+	}
+	return c.evalGenValues(fetcher, inferred.FuncType().GenParams.Values, len(c.genArgs))
+}
+
+// specialise returns the type of the function specialised with the value of its next generic parameter.
+// ftype is the type of the function specialised with the values of the previous generic parameters.
+func (c coreFunc) specialise(fe *grapheval.FuncEval, ftype *ir.FuncType, genArg hostio.Value) (*ir.FuncType, error) {
+	fetcher, err := c.newInferFetcher(fe)
 	if err != nil {
 		return nil, err
 	}
-	return genVals, nil
+	// The next generic parameter is the first one not specialised yet.
+	field := ftype.GenParams.Fields.Fields()[0]
+	var genParam ir.GenericParam = ir.NewGenericNonTypeParam(field)
+	if !ir.IsNonTypeGeneric(field.Type()) {
+		genParam = ir.NewGenericTypeParam(field)
+	}
+	origField := genParam.OrigField()
+	if err := hostio.CheckType(origField, genArg); err != nil {
+		return nil, err
+	}
+	genEl, err := fe.InputConverter(c.fn).ElementFromArgValue(fetcher, origField, origField.Pos, genArg)
+	if err != nil {
+		return nil, err
+	}
+	genExpr, err := ir.ToSingleExpr(fetcher, origField.Name, genEl)
+	if err != nil {
+		return nil, err
+	}
+	genValues := slices.Clone(ftype.GenParams.Values)
+	var ok bool
+	genValues[origField.Pos], ok = genParam.Assign(fetcher, genExpr)
+	if !ok {
+		return nil, fetcher.errorf("cannot assign parameter %s in %s", paramName(origField), c.fn.Name())
+	}
+	// Specialise the function as the builder does for fn[genArg].
+	fun := ir.NewFuncValExpr(ir.NewIdent(c.fn), c.fn).NewFType(ftype)
+	specExpr := &ir.SpecTypeExpr{
+		Src: &ast.IndexExpr{
+			X:     fun.Expr(),
+			Index: genExpr.Expr(),
+		},
+		X:     fun,
+		Index: genExpr,
+	}
+	fun, ok = generics.SpecialiseParams(fetcher, specExpr, fun, genValues)
+	if !ok {
+		return nil, fetcher.errorf("cannot specialise function type %s", c.fn.Name())
+	}
+	return fun.FuncType(), nil
 }

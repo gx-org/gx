@@ -73,13 +73,15 @@ type funcCache struct {
 
 	// genArgs are the values of the generic parameters set so far by BuildGen.
 	genArgs []hostio.Value
+	// ftype is the type of the function specialised with genArgs.
+	ftype *ir.FuncType
 }
 
 // newFuncCache returns a runner cache given a function.
 func newFuncCache(pkg *PackageCompileSetup, fn *ir.FuncDecl) Func {
 	coreF := coreFunc{pkg: pkg, fn: fn}
 	if pkg.canCompileGraph() {
-		return &funcCache{coreFunc: coreF}
+		return &funcCache{coreFunc: coreF, ftype: fn.FuncType()}
 	}
 	return &funcNoCache{coreFunc: coreF}
 }
@@ -113,9 +115,18 @@ func (c *funcCache) BuildGen(genArg hostio.Value) (Func, error) {
 	if len(c.genArgs) >= numGen {
 		return nil, errors.Errorf("%s has %d generic parameters: all their values have already been set", c.fn.Name(), numGen)
 	}
+	fe, err := grapheval.New(c.pkg.devSetup.Device(), c.fn.FullyQualifiedName(), c.pkg.devSetup.opts)
+	if err != nil {
+		return nil, err
+	}
+	ftype, err := c.specialise(fe, c.ftype, genArg)
+	if err != nil {
+		return nil, err
+	}
 	return &funcCache{
 		coreFunc: c.coreFunc,
 		genArgs:  append(slices.Clone(c.genArgs), genArg),
+		ftype:    ftype,
 	}, nil
 }
 
@@ -147,7 +158,7 @@ func (c *funcCache) Infer(args []hostio.Value) ([]hostio.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.infer(fe, c.genArgs, args)
+	return c.infer(fe, args)
 }
 
 // genRunner runs a function compiled for given values of its generic parameters.
