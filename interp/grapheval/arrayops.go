@@ -54,7 +54,10 @@ func (ao *Ops) SubGraph(name string) (engine.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Ops{graph: sub}, nil
+	return &Ops{
+		graph:   sub,
+		process: processor.New(),
+	}, nil
 }
 
 // Einsum calls an einstein sum on x and y given the expression in ref.
