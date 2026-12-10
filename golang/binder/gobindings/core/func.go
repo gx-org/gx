@@ -37,6 +37,7 @@ type Func interface {
 	Build(recv hostio.Value, args []hostio.Value) (grapheval.CompiledFunc, error)
 	BuildGen(genArg hostio.Value) (Func, error)
 	Compile() (grapheval.CompiledFunc, error)
+	Infer(args []hostio.Value) ([]hostio.Value, error)
 	Run(receiver hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error)
 	Func() *ir.FuncDecl
 	Tracer() trace.Callback
@@ -124,8 +125,11 @@ func (c *funcCache) Compile() (grapheval.CompiledFunc, error) {
 	if numGen := c.fn.FuncType().GenParams.Fields.Len(); len(c.genArgs) != numGen {
 		return nil, errors.Errorf("cannot compile %s: %d generic parameter values have been set but want %d", c.fn.Name(), len(c.genArgs), numGen)
 	}
-	dev := c.pkg.devSetup.Device()
-	callArgs, err := proxies.Build(dev, c.fn, c.genArgs, c.pkg.devSetup.opts)
+	fe, err := grapheval.New(c.pkg.devSetup.Device(), c.fn.FullyQualifiedName(), c.pkg.devSetup.opts)
+	if err != nil {
+		return nil, err
+	}
+	callArgs, err := proxies.Build(fe, c.fn, c.genArgs)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +138,16 @@ func (c *funcCache) Compile() (grapheval.CompiledFunc, error) {
 		return nil, err
 	}
 	return &genRunner{runner: runner, genArgs: c.genArgs}, nil
+}
+
+// Infer infers the values of the generic parameters not set by BuildGen yet from the values of the arguments.
+// The inferred values are returned as elements evaluated at compile time.
+func (c *funcCache) Infer(args []hostio.Value) ([]hostio.Value, error) {
+	fe, err := grapheval.New(c.pkg.devSetup.Device(), c.fn.FullyQualifiedName(), c.pkg.devSetup.opts)
+	if err != nil {
+		return nil, err
+	}
+	return c.infer(fe, c.genArgs, args)
 }
 
 // genRunner runs a function compiled for given values of its generic parameters.
@@ -171,6 +185,13 @@ func (c *funcNoCache) BuildGen(genArg hostio.Value) (Func, error) {
 
 func (c *funcNoCache) Compile() (grapheval.CompiledFunc, error) {
 	return c.Build(nil, nil)
+}
+
+// Infer returns an error: the inferred values are checked by specialising the function,
+// which requires graph compilation.
+func (c *funcNoCache) Infer(args []hostio.Value) ([]hostio.Value, error) {
+	_, err := c.Build(nil, nil)
+	return nil, err
 }
 
 func (c *funcNoCache) Run(recv hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error) {

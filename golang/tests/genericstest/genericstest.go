@@ -233,6 +233,48 @@ func TestAddStVecsSpec(t *testing.T) {
 	}
 }
 
+// TestAddVecF32Infer checks calling a function compiled for the value of its generic parameter
+// inferred from the arguments.
+func TestAddVecF32Infer(t *testing.T) {
+	x := types.ArrayFloat32([]float32{1, 2, 3})
+	y := types.ArrayFloat32([]float32{2, 2, 2})
+	addVecF32, err := generics.GFuncs.AddVecF32.Infer(x, y)
+	if err != nil {
+		t.Fatalf("AddVecF32.Infer([1 2 3], [2 2 2]) failed: %+v", err)
+	}
+	vec, err := addVecF32(x, y)
+	if err != nil {
+		t.Fatalf("AddVecF32([1 2 3], [2 2 2]) failed: %+v", err)
+	}
+	if got, want := gxtesting.FetchArray(t, vec), []float32{3, 4, 5}; !cmp.Equal(got, want) {
+		t.Errorf("AddVecF32([1 2 3], [2 2 2]): got %v but want %v", got, want)
+	}
+}
+
+// TestIdentityArray2DF32Infer checks calling a function compiled for the value of its first
+// generic parameter set by Spec and the value of its second one inferred from the arguments.
+func TestIdentityArray2DF32Infer(t *testing.T) {
+	identityRows, err := generics.GFuncs.IdentityArray2DF32.Spec(2)
+	if err != nil {
+		t.Fatalf("IdentityArray2DF32.Spec(2) failed: %+v", err)
+	}
+	x := types.ArrayFloat32([]float32{1, 2, 3, 4, 5, 6}, 2, 3)
+	identity, err := identityRows.Infer(x)
+	if err != nil {
+		t.Fatalf("IdentityArray2DF32.Spec(2).Infer([[1 2 3] [4 5 6]]) failed: %+v", err)
+	}
+	array, err := identity(x)
+	if err != nil {
+		t.Fatalf("IdentityArray2DF32([[1 2 3] [4 5 6]]) failed: %+v", err)
+	}
+	if got, want := array.Shape().Dimensions, []int{2, 3}; !cmp.Equal(got, want) {
+		t.Errorf("IdentityArray2DF32([[1 2 3] [4 5 6]]): got shape %v but want %v", got, want)
+	}
+	if got, want := gxtesting.FetchArray(t, array), []float32{1, 2, 3, 4, 5, 6}; !cmp.Equal(got, want) {
+		t.Errorf("IdentityArray2DF32([[1 2 3] [4 5 6]]): got %v but want %v", got, want)
+	}
+}
+
 func setupTest(dev *api.Device) error {
 	var err error
 	generics, err = generics_go_gx.BuildHandleFor(dev)

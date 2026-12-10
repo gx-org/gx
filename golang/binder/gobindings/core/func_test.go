@@ -21,8 +21,10 @@ import (
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/notimplemented"
 	"github.com/gx-org/gx/api"
+	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/golang/backend"
 	"github.com/gx-org/gx/golang/binder/gobindings/core"
 	"github.com/gx-org/gx/golang/binder/gobindings/types"
 	"github.com/gx-org/gx/interp/eagereval"
@@ -63,5 +65,57 @@ func Zeros[N int]() [N]float32 {
 	_, err = fn.BuildGen(types.Int(3).Bridge().GXValue())
 	if want := "does not support graph compilation"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("BuildGen(N=3) returned error %v, want an error containing %q", err, want)
+	}
+}
+
+// TestInferNumArgs checks that inferring the generic parameters of a function returns an error
+// when the number of arguments does not match the number of parameters.
+func TestInferNumArgs(t *testing.T) {
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(`package testpkg
+
+func Add[N int](x, y [N]float32) [N]float32 {
+	return x + y
+}
+`); err != nil {
+		t.Fatalf("pkg.Build() failed: %v", err)
+	}
+	rtm, err := backend.New(bld)
+	if err != nil {
+		t.Fatalf("backend.New() failed: %v", err)
+	}
+	dev, err := rtm.Device(0)
+	if err != nil {
+		t.Fatalf("Device(0) failed: %v", err)
+	}
+	fn, err := core.NewDeviceSetup(dev, nil).PackageSetup(pkg).NewFunc("", "Add")
+	if err != nil {
+		t.Fatalf("NewFunc(%q, %q) failed: %v", "", "Add", err)
+	}
+	x := types.ArrayFloat32([]float32{1, 2, 3}).Bridge().GXValue()
+	tests := []struct {
+		name    string
+		args    []hostio.Value
+		wantErr string
+	}{
+		{
+			name:    "too few arguments",
+			args:    []hostio.Value{x},
+			wantErr: "got 1 argument(s) but want 2",
+		},
+		{
+			name:    "too many arguments",
+			args:    []hostio.Value{x, x, x},
+			wantErr: "got 3 argument(s) but want 2",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := fn.Infer(tc.args)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("Infer() returned error %v, want an error containing %q", err, tc.wantErr)
+			}
+		})
 	}
 }

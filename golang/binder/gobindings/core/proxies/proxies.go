@@ -21,9 +21,7 @@ package proxies
 
 import (
 	"github.com/pkg/errors"
-	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
-	"github.com/gx-org/gx/api/options"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/concrete"
@@ -35,13 +33,9 @@ import (
 )
 
 // Build returns proxy values for the parameters of a function given the values of its
-// generic parameters. The package options are used to evaluate the types of the parameters.
+// generic parameters. The function evaluator is used to evaluate the types of the parameters.
 // No proxy is built for the receiver.
-func Build(dev *api.Device, fn *ir.FuncDecl, genArgs []hostio.Value, options []options.PackageOption) ([]hostio.Value, error) {
-	fe, err := grapheval.New(dev, fn.FullyQualifiedName(), options)
-	if err != nil {
-		return nil, err
-	}
+func Build(fe *grapheval.FuncEval, fn *ir.FuncDecl, genArgs []hostio.Value) ([]hostio.Value, error) {
 	fitp, err := fe.Interpreter().ForFile(fn.File())
 	if err != nil {
 		return nil, err

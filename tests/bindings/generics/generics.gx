@@ -77,6 +77,11 @@ func AddArrayF32[Size []int](x, y [Size...]float32) [Size...]float32 {
 	return x + y
 }
 
+// IdentityArray2DF32 returns its argument, a 2D array of float32 given its axis lengths.
+func IdentityArray2DF32[Rows, Cols int](x [Rows][Cols]float32) [Rows][Cols]float32 {
+	return x
+}
+
 // NewStVec returns a vector structure given its size.
 func NewStVec[Size int](val [Size]float32) StVec[Size] {
 	return StVec[Size]{Val: val}

@@ -274,26 +274,9 @@ func (recv *{{.RecvTypeName}}) {{.Name}}({{.Parameters}}) ({{.Results}}, err err
 
 {{ range $fn := .GenericFuncs -}}
 
-{{ range $gparam := .GenericParameters -}}
-
-// {{.StructName}} specialises the generic parameter {{.GXName}} of {{$fn.Name}}.
-type {{.StructName}} struct {
-	handle *PackageHandle
-	cache  core.Func
-{{- if ne .Pos 0}}
-	prev *{{.Previous.StructName}}
-{{- end}}
-}
-
-{{if .IsLast -}}
-// Spec sets the value of the generic parameter {{.GXName}}
-// and returns {{$fn.Name}} compiled for the values of its generic parameters.
-func (gf *{{.StructName}}) Spec({{.ArgName}} {{.GoType}}) (func ({{$fn.Parameters}}) ({{$fn.Results}}, err error), error) {
-	handle := gf.handle
-	cache, buildErr := gf.cache.BuildGen({{.GXValue}})
-	if buildErr != nil {
-		return nil, buildErr
-	}
+// compile{{$fn.Name}} compiles {{$fn.Name}} for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compile{{$fn.Name}}(handle *PackageHandle, cache core.Func) (func ({{$fn.Parameters}}) ({{$fn.Results}}, err error), error) {
 	var rn grapheval.CompiledFunc
 	rn, compileErr := cache.Compile()
 	if compileErr != nil {
@@ -317,6 +300,28 @@ func (gf *{{.StructName}}) Spec({{.ArgName}} {{.GoType}}) (func ({{$fn.Parameter
 		return {{$fn.Returns}}, nil
 	}, nil
 }
+
+{{ range $gparam := .GenericParameters -}}
+
+// {{.StructName}} specialises the generic parameter {{.GXName}} of {{$fn.Name}}.
+type {{.StructName}} struct {
+	handle *PackageHandle
+	cache  core.Func
+{{- if ne .Pos 0}}
+	prev *{{.Previous.StructName}}
+{{- end}}
+}
+
+{{if .IsLast -}}
+// Spec sets the value of the generic parameter {{.GXName}}
+// and returns {{$fn.Name}} compiled for the values of its generic parameters.
+func (gf *{{.StructName}}) Spec({{.ArgName}} {{.GoType}}) (func ({{$fn.Parameters}}) ({{$fn.Results}}, err error), error) {
+	cache, buildErr := gf.cache.BuildGen({{.GXValue}})
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compile{{$fn.Name}}(gf.handle, cache)
+}
 {{- else -}}
 // Spec sets the value of the generic parameter {{.GXName}}
 // and returns the specialisation of the next generic parameter.
@@ -331,6 +336,25 @@ func (gf *{{.StructName}}) Spec({{.ArgName}} {{.GoType}}) (*{{.Next.StructName}}
 	}, nil
 }
 {{- end}}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns {{$fn.Name}} compiled for the values of its generic parameters.
+func (gf *{{.StructName}}) Infer({{$fn.Parameters}}) (func ({{$fn.Parameters}}) ({{$fn.Results}}, err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues({{$fn.Arguments}}))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compile{{$fn.Name}}(gf.handle, cache)
+}
+
 
 {{end -}}
 
