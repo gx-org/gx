@@ -28,5 +28,5 @@ func TestCompliance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	goapi.Run(t, dev)
+	goapi.Run(t, dev, tests.NewRuntime)
 }

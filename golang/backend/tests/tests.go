@@ -25,10 +25,15 @@ import (
 	gxtests "github.com/gx-org/gx/tests"
 )
 
+// NewRuntime builds a Go backend runtime for GX tests.
+func NewRuntime() (*api.Runtime, error) {
+	return backend.New(gxtests.NewBuilder())
+}
+
 // Run builds a Go backend runtime and runs all GX tests in folder.
 func Run(t *testing.T, folder *testbuild.SourceFolder) *api.Runtime {
 	t.Helper()
-	rtm, err := backend.New(gxtests.NewBuilder())
+	rtm, err := NewRuntime()
 	if err != nil {
 		t.Fatal(err)
 	}
