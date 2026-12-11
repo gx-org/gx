@@ -1,0 +1,122 @@
+package whileop
+
+import (
+	"control"
+	"dtype"
+)
+
+type (
+	point struct {
+		x int32
+		y float32
+	}
+
+	rect struct {
+		origin point
+		dims   [2]int32
+	}
+
+	scale float32
+
+	vec2 [2]int32
+
+	sliceBox struct {
+		vals []int32
+		tag  int32
+	}
+)
+
+func (s scale) apply(v float32) float32 { return float32(s) * v }
+
+func TestWhileScalarArrayAndNested() (int32, [2]int32, rect, float32) {
+	scalar := control.While(
+		int32(0),
+		func(i int32) bool { return i < 4 },
+		func(i int32) int32 { return i + 1 },
+	)
+	arr := control.While(
+		[2]int32{1, 2},
+		func(v [2]int32) bool { return v[0] < 4 },
+		func(v [2]int32) [2]int32 { return v + 1 },
+	)
+	r := control.While(
+		rect{origin: point{x: 0, y: 1.5}, dims: [2]int32{2, 3}},
+		func(cur rect) bool { return cur.origin.x < 3 },
+		func(cur rect) rect {
+			return rect{
+				origin: point{x: cur.origin.x + 1, y: cur.origin.y + 0.5},
+				dims:   cur.dims + 1,
+			}
+		},
+	)
+	s := control.While(
+		scale(1),
+		func(cur scale) bool { return float32(cur) < 4 },
+		func(cur scale) scale { return cur + 1 },
+	)
+	return scalar, arr, r, s.apply(2)
+	// Want:
+	// 0: int32(4)
+	// 1: [2]int32{4, 5}
+	// 2: rect{
+	// 	origin: point{
+	// 		x: int32(3),
+	// 		y: float32(3),
+	// 	},
+	// 	dims: [2]int32{5, 6},
+	// }
+	// 3: float32(8)
+}
+
+func TestWhileNamedAndSlices() (vec2, scale, []int32, sliceBox) {
+	v := control.While(
+		vec2([2]int32{1, 2}),
+		func(cur vec2) bool { return [2]int32(cur)[0] < 4 },
+		func(cur vec2) vec2 { return vec2([2]int32(cur) + 1) },
+	)
+	s := control.While(
+		scale(float32(1)),
+		func(cur scale) bool { return float32(cur) < 4 },
+		func(cur scale) scale { return cur + 1 },
+	)
+	sl := control.While(
+		[]int32{1, 2},
+		func(cur []int32) bool { return cur[0] < 4 },
+		func(cur []int32) []int32 { return []int32{cur[0] + 1, cur[1] + 2} },
+	)
+	box := control.While(
+		sliceBox{vals: []int32{1, 2}, tag: 0},
+		func(cur sliceBox) bool { return cur.tag < 3 },
+		func(cur sliceBox) sliceBox {
+			return sliceBox{
+				vals: []int32{cur.vals[0] + 1, cur.vals[1] + 1},
+				tag:  cur.tag + 1,
+			}
+		},
+	)
+	return v, s, sl, box
+	// Want:
+	// 0: vec2([2]int32{4, 5})
+	// 1: scale(float32(4))
+	// 2: []int32{4, 8}
+	// 3: sliceBox{
+	// 	vals: []int32{4, 5},
+	// 	tag: int32(3),
+	// }
+}
+
+func genericWhileArray[N int, T dtype.Floats](init [N]T) [N]T {
+	return control.While(
+		init,
+		func(cur [N]T) bool { return cur[0] < 4 },
+		func(cur [N]T) [N]T { return cur + 1 },
+	)
+}
+
+func TestWhileGenericArray() ([2]float32, [3]float64) {
+	return genericWhileArray[2, float32]([2]float32{1, 2}),
+		genericWhileArray[3, float64]([3]float64{2, 3, 4})
+	// Want:
+	// 0: [2]float32{4, 5}
+	// 1: [3]float64{4, 5, 6}
+}

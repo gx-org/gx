@@ -81,16 +81,16 @@ func evalWhile(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs,
 
 func evalWhileGraph(env *engine.Env, ev *grapheval.Ops, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
 	g := ev.Graph()
-	cond, err := grapheval.GraphFromElement(env, call, args[1], args[:1])
+	cond, _, err := grapheval.GraphFromElement(env, call, args[1], args[:1])
 	if err != nil {
 		return nil, err
 	}
-	body, err := grapheval.GraphFromElement(env, call, args[2], args[:1])
+	body, _, err := grapheval.GraphFromElement(env, call, args[2], args[:1])
 	if err != nil {
 		return nil, err
 	}
 
-	stateNodes, stateShapes, err := materialise.Flatten(builtin.Materialiser(env), args[0])
+	stateNodes, _, err := materialise.Flatten(builtin.Materialiser(env), args[0])
 	if err != nil {
 		return nil, err
 	}
@@ -99,11 +99,7 @@ func evalWhileGraph(env *engine.Env, ev *grapheval.Ops, call *ir.FuncCallExpr, a
 	if err != nil {
 		return nil, err
 	}
-	out, err := ev.ElementFromTuple(env.File(), call, fnState, stateShapes, args[0].Type())
-	if err != nil {
-		return nil, err
-	}
-	return []ir.Element{out}, nil
+	return ev.ElementsFromTuple(fnState, args[:1])
 }
 
 func evalWhileHost(env *engine.Env, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {

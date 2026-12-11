@@ -237,39 +237,32 @@ func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
 	return constants.Convert(constants.CBool, el)
 }
 
-func (ao *Ops) elementsFromTupleNode(tupleNodes []compute.Value, tupleType *ir.TupleType) ([]ir.Element, error) {
-	elts := make([]ir.Element, len(tupleNodes))
-	for i, node := range tupleNodes {
+// ElementsFromTuple rebuilds elements with the same structure as templates
+// from nodes flattened by materialise.Flatten.
+func (ao *Ops) ElementsFromTuple(nodes []compute.Value, templates []ir.Element) ([]ir.Element, error) {
+	outs := make([]ir.Element, len(templates))
+	next := 0
+	for i, tmpl := range templates {
 		var err error
-		elts[i], err = NewBackendNode(ao, tupleType.Types[i], node)
+		outs[i], err = elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+			if leaf == nil {
+				return nil, errors.New("cannot unflatten nil template element")
+			}
+			if next >= len(nodes) {
+				return nil, errors.Errorf("not enough nodes to unflatten %T", leaf)
+			}
+			node := nodes[next]
+			next++
+			return NewBackendNode(ao, leaf.Type(), node)
+		}, tmpl)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return elts, nil
-}
-
-// ElementFromTuple creates an interpreter element of a given type from a graph tuple.
-func (ao *Ops) ElementFromTuple(file *ir.File, expr ir.Expr, tpl []compute.Value, shps []shapes.Shape, targetType ir.Type) (ir.Element, error) {
-	structTyp, namedTypes, err := unpackTypes(file, expr, targetType)
-	if err != nil {
-		return nil, err
+	if next != len(nodes) {
+		return nil, errors.Errorf("%d unexpected trailing nodes", len(nodes)-next)
 	}
-	// Construct dummy expressions for all the fields of the structure to keep track of the value types.
-	structTuple := &ir.TupleType{Types: make([]ir.Type, structTyp.NumFields())}
-	for i, field := range structTyp.Fields.Fields() {
-		structTuple.Types[i] = field.Type()
-	}
-	els, err := ao.elementsFromTupleNode(tpl, structTuple)
-	if err != nil {
-		return nil, err
-	}
-	var el engine.Copier
-	el, err = elements.NewStructFromElements(structTyp, els)
-	for _, nType := range namedTypes {
-		el = elements.NewNamedType(nType, el)
-	}
-	return el, err
+	return outs, nil
 }
 
 func (ao *Ops) convertToElement(ev ir.Evaluator, field *ir.Field, arg hostio.Value) (ir.Element, error) {

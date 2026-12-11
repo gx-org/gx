@@ -53,39 +53,23 @@ func newRegistry(importer ir.Importer, pr *processor.Processor, gr compute.Funct
 	}, ao
 }
 
-func unpackTypes(file *ir.File, src ir.Node, tp ir.Type) (*ir.StructType, []*ir.NamedType, error) {
-	switch tpT := tp.(type) {
-	case *ir.NamedType:
-		sType, nTypes, err := unpackTypes(file, src, tpT.Underlying.Val())
-		if err != nil {
-			return nil, nil, err
-		}
-		nTypes = append(nTypes, tpT)
-		return sType, nTypes, nil
-	case *ir.StructType:
-		return tpT, nil, nil
-	default:
-		return nil, nil, fmterr.InternalAt(file.FileSet(), src.Node(), "cannot unpack a tuple to type %T: not supported", tp)
-	}
-}
-
-// GraphFromElement returns a graph given an element.
-// Used for while.
-func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, args []ir.Element) (compute.Function, error) {
+// GraphFromElement returns a graph and its output template elements given an element.
+// Used for control.While.
+func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, args []ir.Element) (compute.Function, []ir.Element, error) {
 	fn, ok := el.(engine.Func)
 	if !ok {
-		return nil, errors.Errorf("cannot get a graph from %T", el)
+		return nil, nil, errors.Errorf("cannot get a graph from %T", el)
 	}
 	subGraph, err := env.Engine().Graph().Closure()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	proc := processor.New()
 	subReg, subOps := newRegistry(env.Registry().Importer, proc, subGraph)
 	fnIR := fn.FuncIR()
 	fType, err := cast.To[*ir.FuncType](fn.Type())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	vis := newInputVisitor(subOps, fType, fnIR.File())
 	paramFields := fType.Params.Fields()
@@ -94,22 +78,22 @@ func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, arg
 		var err error
 		subArgs[i], err = vis.visitArg(param, i, args[i])
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	subEnv := env.Sub(subReg, subOps)
 	outElts, err := fn.Call(subEnv, call, nil, subArgs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	outNodes, _, err := materialise.Flatten(subOps, outElts...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := subGraph.Return(outNodes, nil); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return subGraph, nil
+	return subGraph, outElts, nil
 }
 
 // CompiledFunc is a function compiled for a given receiver and argument shapes
