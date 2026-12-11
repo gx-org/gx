@@ -1,0 +1,59 @@
+package selectandscatter
+
+import "num"
+
+// Upstream: SpecialOps/SelectAndScatter/Max/F32_1D_Max_Win3_Stride2
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2333-L2340
+func Test1DMaxWindow3Stride2Float32() [5]float32 {
+	operand := [5]float32{1, 5, 2, 8, 3}
+	source := [2]float32{10, 20}
+	return num.SelectAndScatterMax[[]int{3}, []int{2}, [][]int{}](operand, source)
+	// Want:
+	// [5]float32{0, 10, 0, 20, 0}
+}
+
+// Upstream: SpecialOps/SelectAndScatter/Max/F32_1D_Max_TieBreaker_FirstIndex
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2341-L2348
+func Test1DMaxTieBreakerFirstIndexFloat32() [4]float32 {
+	operand := [4]float32{5, 5, 1, 2}
+	source := [3]float32{10, 20, 30}
+	return num.SelectAndScatterMax[[]int{2}, []int{1}, [][]int{}](operand, source)
+	// Want:
+	// [4]float32{10, 20, 0, 30}
+}
+
+// Upstream: SpecialOps/SelectAndScatter/Max/F32_1D_Max_Overlapping_Accumulation
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2349-L2356
+func Test1DMaxOverlappingAccumulationFloat32() [3]float32 {
+	operand := [3]float32{1, 10, 2}
+	source := [2]float32{5, 7}
+	return num.SelectAndScatterMax[[]int{2}, []int{1}, [][]int{}](operand, source)
+	// Want:
+	// [3]float32{0, 12, 0}
+}
+
+// Upstream: SpecialOps/SelectAndScatter/Max/F32_2D_Max_Win2x2_Stride1x1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2357-L2364
+func Test2DMaxWindow2x2Stride1x1Float32() [2][2]float32 {
+	operand := [2][2]float32{
+		{1, 3},
+		{2, 4},
+	}
+	source := [1][1]float32{{10}}
+	return num.SelectAndScatterMax[[]int{2, 2}, []int{1, 1}, [][]int{}](operand, source)
+	// Want:
+	// [2][2]float32{
+	// 	{0, 0},
+	// 	{0, 10},
+	// }
+}
+
+// Upstream: SpecialOps/SelectAndScatter/Min/F32_1D_Min_Win3_Stride2
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2398-L2405
+func Test1DMinWindow3Stride2Float32() [5]float32 {
+	operand := [5]float32{5, 1, 8, 2, 9}
+	source := [2]float32{10, 20}
+	return num.SelectAndScatterMin[[]int{3}, []int{2}, [][]int{}](operand, source)
+	// Want:
+	// [5]float32{0, 10, 0, 20, 0}
+}
