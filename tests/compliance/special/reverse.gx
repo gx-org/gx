@@ -1,0 +1,15 @@
+package reverse
+
+import "num"
+
+// Upstream: SpecialOps/Reverse
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1029-L1040
+func TestReverse() [2][2]float32 {
+	x := [2][2]float32{{1, 2}, {3, 4}}
+	return num.Reverse[[]int{0, 1}](x)
+	// Want:
+	// [2][2]float32{
+	// 	{4, 3},
+	// 	{2, 1},
+	// }
+}

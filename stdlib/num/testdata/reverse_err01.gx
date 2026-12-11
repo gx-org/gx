@@ -1,0 +1,23 @@
+package reverse_err01
+
+import "num"
+
+func testReverseAxisOutOfBounds() [2][3]float32 {
+	return num.Reverse[[]int{2}]([2][3]float32{}) // ERROR reverse axis 2 out of bound for array with 2 axes
+}
+
+func testReverseNegativeAxis() [2]float32 {
+	return num.Reverse[[]int{-1}]([2]float32{1, 2}) // ERROR reverse axis -1 out of bound for array with 1 axes
+}
+
+func testReverseDuplicateAxis() [2][3]float32 {
+	return num.Reverse[[]int{0, 0}]([2][3]float32{}) // ERROR duplicate reverse axis 0
+}
+
+func testReverseScalarWithAxis() float32 {
+	return num.Reverse[[]int{0}](float32(1)) // ERROR reverse axis 0 out of bound for array with 0 axes
+}
+
+func testReverseBool() [2]bool {
+	return num.Reverse[[]int{0}]([2]bool{true, false}) // ERROR bool does not satisfy dtype.Nums
+}

@@ -41,3 +41,23 @@ func testBitCountWithFloat() [2]float32 {
 func testClzWithFloat() [2]float32 {
 	return math.Clz([2]float32{1, 2}) // ERROR float32 does not satisfy dtype.Ints
 }
+
+func testMinWithMismatchedShape() [2]float32 {
+	return math.Min([2]float32{1, 2}, [3]float32{1, 2, 3}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testMaxWithRankMismatch() [2][1]float32 {
+	return math.Max([2][1]float32{{1}, {2}}, [2]float32{1, 2}) // ERROR cannot use array of shape []int{2, 1} as scalar or array of shape []int{2} (expect same shape)
+}
+
+func testPowWithSymbolicShapeMismatch[dimA, dimB int](a [dimA]float32, b [dimB]float32) [dimA]float32 {
+	return math.Pow(a, b) // ERROR cannot use array of shape []int{dimA} as scalar or array of shape []int{dimB} (expect same shape)
+}
+
+func testMinGenericScalarResolvedType[S []int](x [S...]float32) [S...]int32 {
+	return math.Min(x, 1) // ERROR cannot use [S...]float32 as [S...]int32 value in return statement
+}
+
+func testMinUnpackedGenericScalarResolvedShape[S []int](x [2][S...]float32) [3][S...]float32 {
+	return math.Min(x, 1) // ERROR cannot use [2][S...]float32 as [3][S...]float32 value in return statement
+}

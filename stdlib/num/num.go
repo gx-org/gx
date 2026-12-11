@@ -69,6 +69,8 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("selectAndScatterShape", evalSelectAndScatterShape),
 		buildSelectAndScatter("SelectAndScatterMax", func(g compute.Function) selectAndScatterFunc { return g.SelectAndScatterMax }),
 		buildSelectAndScatter("SelectAndScatterMin", func(g compute.Function) selectAndScatterFunc { return g.SelectAndScatterMin }),
+		builtin.ImplementBuiltin("checkReverseAxes", checkReverseAxes),
+		builtin.ImplementBuiltin("Reverse", evalReverse),
 	},
 }
 

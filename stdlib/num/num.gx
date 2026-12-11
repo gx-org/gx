@@ -265,3 +265,9 @@ func SelectAndScatterMax[Window, Strides []int, Paddings [][]int, OperandShape, 
 // Empty Window defaults to 1 per axis; empty Strides defaults to Window; empty Paddings defaults
 // to {0, 0} per axis.
 func SelectAndScatterMin[Window, Strides []int, Paddings [][]int, OperandShape, SourceShape []int, T dtype.Nums](operand [OperandShape...]T, source [SourceShape...]T) [selectAndScatterShape(OperandShape, SourceShape, Window, Strides, Paddings)...]T
+
+//gx:compeval
+func checkReverseAxes(shape, axes []int) []int
+
+// Reverse reverses elements of x along the specified axes.
+func Reverse[Axes []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [checkReverseAxes(Shape, Axes)...]DType
