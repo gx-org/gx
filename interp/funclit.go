@@ -62,14 +62,16 @@ func (sg *funcLit) Call(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []
 // FuncLit runs a function literal.
 func (runners) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
 	funcFrame := ctx.PushBlockFrame()
+	defer ctx.PopFrame()
 	fType := lit.FuncType()
 	if err := assignArgumentValues(fType, funcFrame, args); err != nil {
 		return nil, err
 	}
-	for _, resultName := range fieldNames(fType.Results.List) {
-		funcFrame.Define(resultName, nil)
+	if fType.Results != nil {
+		for _, resultName := range fieldNames(fType.Results.List) {
+			funcFrame.Define(resultName, nil)
+		}
 	}
-	defer ctx.PopFrame()
 	fitp := newInterp(env.Registry(), ctx, env.Engine())
 	return evalFuncBody(fitp, lit.Body)
 }

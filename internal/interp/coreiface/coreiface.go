@@ -142,3 +142,30 @@ func ToWithElements(el ir.Element) (WithElements, error) {
 	}
 	return cast.To[WithElements](under)
 }
+
+// HasUnknown reports whether el or any element nested inside it has an unknown type.
+func HasUnknown(el ir.Element) bool {
+	if el == nil {
+		return false
+	}
+	if ir.IsUnknown(el.Type()) {
+		return true
+	}
+	core, err := ToCore(el)
+	if err != nil || core == nil {
+		return false
+	}
+	if ir.IsUnknown(core.Type()) {
+		return true
+	}
+	withElts, ok := core.(WithElements)
+	if !ok {
+		return false
+	}
+	for _, child := range withElts.Elements() {
+		if HasUnknown(child) {
+			return true
+		}
+	}
+	return false
+}
