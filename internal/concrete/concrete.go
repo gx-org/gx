@@ -374,6 +374,30 @@ func concreteFieldPathType(fr ir.Evaluator, fp *ir.FieldPathType, done concretiz
 	return &cFP, nil
 }
 
+func concreteTupleType(fr ir.Evaluator, tt *ir.TupleType, done concretized) (*ir.TupleType, error) {
+	var cTypes []ir.Type
+	for i, t := range tt.Types {
+		ct, err := concreteType(fr, t, done)
+		if err != nil {
+			return nil, err
+		}
+		if ct == t {
+			continue
+		}
+		if cTypes == nil {
+			cTypes = make([]ir.Type, len(tt.Types))
+			copy(cTypes, tt.Types)
+		}
+		cTypes[i] = ct
+	}
+	if cTypes == nil {
+		return tt, nil
+	}
+	cTuple := *tt
+	cTuple.Types = cTypes
+	return &cTuple, nil
+}
+
 func concreteFuncType(fr ir.Evaluator, ft *ir.FuncType, done concretized) (*ir.FuncType, error) {
 	params, err := concreteFieldList(fr, ft.Params, done)
 	if err != nil {
@@ -406,6 +430,8 @@ func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 		return concreteVarArgsType(fr, tpT, done)
 	case *ir.FieldPathType:
 		return concreteFieldPathType(fr, tpT, done)
+	case *ir.TupleType:
+		return concreteTupleType(fr, tpT, done)
 	case *ir.FuncType:
 		return concreteFuncType(fr, tpT, done)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
+	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/numbers"
@@ -1388,5 +1389,104 @@ func CallConcrete() func([2]float32) [2]float32 {
 				t.Errorf("gotFT != origFT is %v, want %v", gotFT != origFT, tc.wantChanged)
 			}
 		})
+	}
+}
+
+func TestTupleCallType(t *testing.T) {
+	const src = `
+package testpkg
+
+type floats interface {
+	float32 | float64
+}
+
+//gx:compeval
+func undef(a int) int {
+	if a%2 == 0 {
+		return a * 2
+	}
+	return a * 3
+}
+
+func pairConcrete() (int32, float32)                                            { return 1, 2 }
+func callConcretePair() (int32, float32)                                        { return pairConcrete() }
+func pairGeneric[A int, T floats](b [undef(A)]T) (float32, [undef(A)]T)         { return 1, b }
+func callGenericPair[A int, T floats](b [undef(A)]T) (float32, [undef(A)]T)     { return pairGeneric[A, T](b) }
+`
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(src); err != nil {
+		t.Fatalf("pkg.Build failed: %v", err)
+	}
+	file := pkg.IR().File("")
+	concreteDecl := pkg.IR().FindFunc("callConcretePair").(*ir.FuncDecl)
+	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, concreteDecl.FType)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatalf("interp.New failed: %v", err)
+	}
+	fitp, err := itp.ForFile(file)
+	if err != nil {
+		t.Fatalf("itp.ForFile failed: %v", err)
+	}
+	tupleTypes := func(tt *ir.TupleType) []string {
+		out := make([]string, len(tt.Types))
+		for i, tp := range tt.Types {
+			out[i] = tp.ReferString(file)
+		}
+		return out
+	}
+
+	concreteCall := concreteDecl.Body.List[0].(*ir.ReturnStmt).Results[0].(*ir.FuncCallExpr)
+	concreteTT := concreteCall.Type().(*ir.TupleType)
+	if gotConcrete, err := concrete.Concrete(fitp, concreteTT); err != nil {
+		t.Fatalf("concrete.Concrete(concreteTT) failed: %v", err)
+	} else if gotConcrete != concreteTT {
+		t.Errorf("concrete.Concrete(concreteTT) = %p, want %p", gotConcrete, concreteTT)
+	}
+	concreteEl, err := fitp.EvalExpr(concreteCall)
+	if err != nil {
+		t.Fatalf("EvalExpr(concreteCall) failed: %v", err)
+	}
+	if got := tupleTypes(concreteEl.Type().(*ir.TupleType)); !slices.Equal(got, []string{"int32", "float32"}) {
+		t.Errorf("concrete call tuple types = %v, want [int32 float32]", got)
+	}
+
+	genericDecl := pkg.IR().FindFunc("callGenericPair").(*ir.FuncDecl)
+	genericCall := genericDecl.Body.List[0].(*ir.ReturnStmt).Results[0].(*ir.FuncCallExpr)
+	aEl, err := fitp.EvalExpr(irhelper.IntNumberAs(2, ir.IntType()))
+	if err != nil {
+		t.Fatalf("EvalExpr(2) failed: %v", err)
+	}
+	subFitp, err := fitp.SubInterp(nil, map[string]ir.Element{
+		"A": aEl,
+		"T": elements.NewGenType(ir.Float32Type()),
+		"b": &fakeNode{typ: irhelper.ArrayType(ir.Float32Type(), 4)},
+	})
+	if err != nil {
+		t.Fatalf("SubInterp failed: %v", err)
+	}
+	genericTT := genericCall.Type().(*ir.TupleType)
+	gotGeneric, err := concrete.Concrete(subFitp.Env().For(ir.FuncNature{CompEval: true}).ExprEval(), genericTT)
+	if err != nil {
+		t.Fatalf("concrete.Concrete(genericTT) failed: %v", err)
+	}
+	gotGenericTT := gotGeneric.(*ir.TupleType)
+	if gotGenericTT == genericTT || gotGenericTT.Types[0] != genericTT.Types[0] {
+		t.Errorf("concrete.Concrete(genericTT) copy-on-write failed: got=%p orig=%p", gotGenericTT, genericTT)
+	}
+	if got := tupleTypes(gotGenericTT); !slices.Equal(got, []string{"float32", "[4]float32"}) {
+		t.Errorf("concrete.Concrete(genericTT) types = %v, want [float32 [4]float32]", got)
+	}
+
+	genericEl, err := subFitp.EvalExpr(genericCall)
+	if err != nil {
+		t.Fatalf("EvalExpr(genericCall) failed: %v", err)
+	}
+	if got := tupleTypes(genericEl.Type().(*ir.TupleType)); !slices.Equal(got, []string{"float32", "[4]float32"}) {
+		t.Errorf("generic call tuple types = %v, want [float32 [4]float32]", got)
+	}
+	if got := genericCall.Callee.FuncType().Results.Fields()[1].Type().ReferString(file); got != "[undef(A)]T" {
+		t.Errorf("original result field[1] type mutated to %q, want %q", got, "[undef(A)]T")
 	}
 }

@@ -53,15 +53,8 @@ func TupleFromElements(elts []ir.Element) (*Tuple, error) {
 }
 
 // NewTuple returns a tuple to store the result of a function returning more than one value.
-func NewTuple(ftyp *ir.FuncType, values []ir.Element) (*Tuple, error) {
-	resultFields := ftyp.Results.Fields()
-	tupleType := &ir.TupleType{
-		Types: make([]ir.Type, len(resultFields)),
-	}
-	for i, field := range resultFields {
-		tupleType.Types[i] = field.Type()
-	}
-	n := &Tuple{typ: tupleType, elements: values}
+func NewTuple(typ *ir.TupleType, values []ir.Element) (*Tuple, error) {
+	n := &Tuple{typ: typ, elements: values}
 	if len(n.typ.Types) <= 1 {
 		return n, fmterr.Internal(errors.Errorf("tuple of less than one element"))
 	}

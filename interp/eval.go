@@ -927,7 +927,15 @@ func evalCallExpr(fitp *Interpreter, expr *ir.FuncCallExpr) (ir.Element, error) 
 	case 1:
 		return outs[0], nil
 	default:
-		return elements.NewTuple(expr.FuncCall().Callee.FuncType(), outs)
+		typ, err := concretizeType(fitp, expr, expr.Type())
+		if err != nil {
+			return nil, err
+		}
+		tupleType, err := cast.To[*ir.TupleType](typ)
+		if err != nil {
+			return nil, err
+		}
+		return elements.NewTuple(tupleType, outs)
 	}
 }
 

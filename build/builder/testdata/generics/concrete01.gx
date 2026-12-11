@@ -456,3 +456,24 @@ func TestGenericControlWhile() [4]float32 {
 	// Want:
 	// [4]float32{31, 32, 33, 34}
 }
+
+func pairGeneric[A int, T dtype.Floats](x [testcpundef.Undef(A)]T, scale T) ([testcpundef.Undef(A)]T, T) {
+	return x * scale, scale + 1
+}
+
+func combinePair[A int, T dtype.Floats](a [testcpundef.Undef(A)]T, b T) [testcpundef.Undef(A)]T {
+	return a + b
+}
+
+func genericTuplePassThrough[A int, T dtype.Floats](x [testcpundef.Undef(A)]T) ([testcpundef.Undef(A)]T, T) {
+	return pairGeneric[A, T](x, 2)
+}
+
+func TestGenericTupleReturn() ([4]float32, [4]float64) {
+	a32, b32 := genericTuplePassThrough[2, float32]([4]float32{1, 2, 3, 4})
+	a64, b64 := genericTuplePassThrough[2, float64]([4]float64{1, 2, 3, 4})
+	return combinePair[2, float32](a32, b32), combinePair[2, float64](a64, b64)
+	// Want:
+	// 0: [4]float32{5, 7, 9, 11}
+	// 1: [4]float64{5, 7, 9, 11}
+}
