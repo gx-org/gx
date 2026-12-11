@@ -99,12 +99,12 @@ func Compile(dev *api.Device, fn ir.Func, p *processor.Processor, ao materialise
 	return cg, err
 }
 
-func (g *CompiledFunc) run(ctx *togo.FuncInputs) (out, traces []compute.Buffer, err error) {
+func (g *CompiledFunc) run(proc *processor.Processor, ctx *togo.FuncInputs) (out, traces []compute.Buffer, err error) {
 	if g.runner == nil {
 		// No runner: there is nothing to run in the graph.
 		return nil, nil, nil
 	}
-	args := g.process.Args()
+	args := proc.Args()
 	handles := make([]compute.Buffer, len(args))
 	for i, arg := range args {
 		var err error
@@ -140,10 +140,11 @@ func (g *CompiledFunc) Run(receiver hostio.Value, args []hostio.Value, tracer tr
 		}
 	}
 	fc := &togo.FuncInputs{Receiver: receiver, Args: hostio.ToElements(args)}
-	if err := g.process.ProcessInits(fc); err != nil {
+	proc, err := g.process.ProcessInits(fc)
+	if err != nil {
 		return nil, err
 	}
-	out, traced, err := g.run(fc)
+	out, traced, err := g.run(proc, fc)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +153,7 @@ func (g *CompiledFunc) Run(receiver hostio.Value, args []hostio.Value, tracer tr
 			_ = b.Finalize()
 		}
 	}()
-	if err := processor.ProcessTraces(g.process, tracer, traced, elements.Unflatten[hostio.Value]); err != nil {
+	if err := processor.ProcessTraces(proc, tracer, traced, elements.Unflatten[hostio.Value]); err != nil {
 		return nil, err
 	}
 	return g.handlesToValues(out)

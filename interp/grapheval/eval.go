@@ -128,7 +128,10 @@ type FuncEval struct {
 
 // New returns a new graph func evaluator.
 func New(dev *api.Device, name string, options []options.PackageOption) (*FuncEval, error) {
-	proc := processor.New()
+	return newFuncEval(dev, name, options, processor.New())
+}
+
+func newFuncEval(dev *api.Device, name string, options []options.PackageOption, proc *processor.Processor) (*FuncEval, error) {
 	builder := dev.Runtime().Backend().Builder(name)
 	reg, mat := newRegistry(dev.Runtime().Builder(), proc, builder.Main())
 	itp, err := interp.New(reg, options)
@@ -164,14 +167,16 @@ func Trace(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hosti
 		}
 		err = fmterr.ToStackTraceError(err)
 	}()
-	fe, err := New(dev, fn.FullyQualifiedName(), options)
+	// Process arguments init.
+	fc := &togo.FuncInputs{Receiver: receiver, Args: hostio.ToElements(args)}
+	proc, err := processor.New().ProcessInits(fc)
 	if err != nil {
 		return nil, err
 	}
-	// Process arguments init.
-	fc := &togo.FuncInputs{Receiver: receiver, Args: hostio.ToElements(args)}
-	proc := fe.itp.Registry().Processor
-	proc.ProcessInits(fc)
+	fe, err := newFuncEval(dev, fn.FullyQualifiedName(), options, proc)
+	if err != nil {
+		return nil, err
+	}
 	// Interpret the function with the evaluator to build the graph.
 	// The evaluation returns a single output element.
 	outs, err := fe.itp.EvalFunc(newInputVisitor(fe.mat, fn.FuncType(), fn.File()), fn, receiver, args)

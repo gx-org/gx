@@ -91,13 +91,15 @@ func (p *Processor) LastInputs() *togo.FuncInputs {
 	return p.last
 }
 
-// ProcessInits calls all the initializers callbacks.
-func (p *Processor) ProcessInits(fc *togo.FuncInputs) error {
-	p.last = fc
-	for _, init := range p.inits {
+// ProcessInits returns a new processor with fc as its last inputs after
+// calling all the initializers callbacks.
+func (p *Processor) ProcessInits(fc *togo.FuncInputs) (*Processor, error) {
+	np := *p
+	np.last = fc
+	for _, init := range np.inits {
 		if err := init.Init(fc); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return &np, nil
 }
