@@ -2211,6 +2211,178 @@ func vjpF(x float32) (float32, float32, func(res float32, res1 float32) float32)
 	)
 }
 
+func TestVJPMultiParamSharedBackward(t *testing.T) {
+	testbuild.Run(t,
+		declareGradPackage,
+		// TODO(b/594342094): Documents duplicated backward code removed by the shared reverse sweep.
+		testgrad.Reverse{
+			Src: `
+func F(x, y float32) float32 {
+	err := x*y - 1
+	return err * err
+}
+`,
+			Want: `
+func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0 := x * y
+	fwd1 := fwd0 - 1
+	err := fwd1
+	fwd2 := err * err
+	selfVJPFuncWRTx := func(res float32) float32 {
+		bck2y := err * res
+		bck2x := res * err
+		bckerr := bck2x + bck2y
+		bck0x := bckerr * y
+		return bck0x
+	}
+	selfVJPFuncWRTy := func(res float32) float32 {
+		bck2y1 := err * res
+		bck2x1 := res * err
+		bckerr1 := bck2x1 + bck2y1
+		bck0y := x * bckerr1
+		return bck0y
+	}
+	return fwd2, selfVJPFuncWRTx, selfVJPFuncWRTy
+}
+`,
+		},
+		// TODO(b/594342094): Documents duplicated backward code (intra-struct duplication in b/594341933) removed by the shared reverse sweep.
+		testgrad.Reverse{
+			Src: `
+type S struct {
+	a float32
+	b float32
+}
+
+func F(s S, x float32) float32 {
+	err := s.a*x + s.b
+	return err * err
+}
+`,
+			Want: `
+func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float32) {
+	fwd0 := s.a * x
+	fwd1 := fwd0 + s.b
+	err := fwd1
+	fwd2 := err * err
+	selfVJPFuncWRTs := func(res float32) S {
+		bck2y := err * res
+		bck2x := res * err
+		bckerr := bck2x + bck2y
+		bck0x := bckerr * x
+		bck2y1 := err * res
+		bck2x1 := res * err
+		bckerr1 := bck2x1 + bck2y1
+		return S{
+			a: bck0x,
+			b: bckerr1,
+		}
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		bck2y2 := err * res
+		bck2x2 := res * err
+		bckerr2 := bck2x2 + bck2y2
+		bck0y := s.a * bckerr2
+		return bck0y
+	}
+	return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
+}
+`,
+		},
+		// TODO(b/594342094): Documents duplicated backward code (callee backward reuse in b/594341134) removed by the shared reverse sweep.
+		testgrad.Reverse{
+			Src: `
+func g1(a, b float32) float32 {
+	return a*b + a
+}
+
+func g2(a, b float32) float32 {
+	return g1(a*b, a+b)
+}
+
+func g3(a, b float32) float32 {
+	return g2(a*b, a+b)
+}
+
+func F(a, b float32) float32 {
+	return g3(a, b)
+}
+`,
+			Want: `
+func vjpF(a, b float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0, g3VJPa, g3VJPb := grad.Reverse(g3)(a, b)
+	selfVJPFuncWRTa := func(res float32) float32 {
+		bck0a := g3VJPa(res)
+		return bck0a
+	}
+	selfVJPFuncWRTb := func(res float32) float32 {
+		bck0b := g3VJPb(res)
+		return bck0b
+	}
+	return fwd0, selfVJPFuncWRTa, selfVJPFuncWRTb
+}
+`,
+			WantExprs: map[string]string{
+				"grad.Reverse(g3)": `
+func(a, b float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0 := a * b
+	fwd1 := a + b
+	fwd2, g2VJPa, g2VJPb := grad.Reverse(g2)(fwd0, fwd1)
+	selfVJPFuncWRTa := func(res float32) float32 {
+		bck2a := g2VJPa(res)
+		bck2b := g2VJPb(res)
+		bck0x := bck2a * b
+		return bck0x + bck2b
+	}
+	selfVJPFuncWRTb := func(res float32) float32 {
+		bck2a1 := g2VJPa(res)
+		bck2b1 := g2VJPb(res)
+		bck0y := a * bck2a1
+		return bck0y + bck2b1
+	}
+	return fwd2, selfVJPFuncWRTa, selfVJPFuncWRTb
+}
+`,
+				"grad.Reverse(g2)": `
+func(a, b float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0 := a * b
+	fwd1 := a + b
+	fwd2, g1VJPa, g1VJPb := grad.Reverse(g1)(fwd0, fwd1)
+	selfVJPFuncWRTa := func(res float32) float32 {
+		bck2a := g1VJPa(res)
+		bck2b := g1VJPb(res)
+		bck0x := bck2a * b
+		return bck0x + bck2b
+	}
+	selfVJPFuncWRTb := func(res float32) float32 {
+		bck2a1 := g1VJPa(res)
+		bck2b1 := g1VJPb(res)
+		bck0y := a * bck2a1
+		return bck0y + bck2b1
+	}
+	return fwd2, selfVJPFuncWRTa, selfVJPFuncWRTb
+}
+`,
+				"grad.Reverse(g1)": `
+func(a, b float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0 := a * b
+	fwd1 := fwd0 + a
+	selfVJPFuncWRTa := func(res float32) float32 {
+		bck0x := res * b
+		return bck0x + res
+	}
+	selfVJPFuncWRTb := func(res float32) float32 {
+		bck0y := a * res
+		return bck0y
+	}
+	return fwd1, selfVJPFuncWRTa, selfVJPFuncWRTb
+}
+`,
+			},
+		},
+	)
+}
+
 func TestVJPErrors(t *testing.T) {
 	testbuild.Run(t,
 		declareGradPackage,
