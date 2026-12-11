@@ -5,47 +5,33 @@ import (
 	"testing"
 
 	"github.com/gomlx/compute"
-	"github.com/gomlx/compute/gobackend"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
+	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/grapheval"
 )
 
-func buildNegTestSetup(t *testing.T) (compute.Backend, *api.Device, *ir.FuncDecl, *hostio.HostArray) {
+func buildNegTestSetup(t *testing.T) (*api.Device, *ir.FuncDecl, *hostio.HostArray) {
 	t.Helper()
-	bck, err := gobackend.New("")
-	if err != nil {
-		t.Fatalf("gobackend.New(\"\") unexpected error: %v", err)
-	}
-	t.Cleanup(bck.Finalize)
-
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg
-func Neg(x [2]float32) [2]float32 { return -x }`); err != nil {
-		t.Fatalf("pkg.Build() unexpected error: %v", err)
-	}
-	fn := pkg.IR().FindFunc("Neg").(*ir.FuncDecl)
-
-	rtm := api.NewRuntime(bck, bld)
-	dev, err := rtm.Device(0)
-	if err != nil {
-		t.Fatalf("rtm.Device(0) unexpected error: %v", err)
-	}
+	fn := gxtest.BuildFunc(t, bld, `package testpkg
+func Neg(x [2]float32) [2]float32 { return -x }`, "Neg")
+	dev := gxtest.NewDevice(t, bld)
 
 	hostArr, err := hostio.NewHostArrayFromFlat(irhelper.ArrayType(ir.Float32Type(), 2), []float32{1, 2}, 2)
 	if err != nil {
 		t.Fatalf("NewHostArrayFromFlat() unexpected error: %v", err)
 	}
-	return bck, dev, fn, hostArr
+	return dev, fn, hostArr
 }
 
 func TestTraceDeviceArrayAfterFinalize(t *testing.T) {
-	bck, dev, fn, hostArr := buildNegTestSetup(t)
+	dev, fn, hostArr := buildNegTestSetup(t)
+	bck := dev.Backend()
 	devArr, err := hostArr.ToDevice(bck, 0)
 	if err != nil {
 		t.Fatalf("hostArr.ToDevice() unexpected error: %v", err)
@@ -59,7 +45,8 @@ func TestTraceDeviceArrayAfterFinalize(t *testing.T) {
 }
 
 func TestCompiledFuncRunDeviceArrayAfterFinalize(t *testing.T) {
-	bck, dev, fn, hostArr := buildNegTestSetup(t)
+	dev, fn, hostArr := buildNegTestSetup(t)
+	bck := dev.Backend()
 	devArr1, err := hostArr.ToDevice(bck, 0)
 	if err != nil {
 		t.Fatalf("hostArr.ToDevice() unexpected error: %v", err)
@@ -108,8 +95,8 @@ func (b *invalidAfterInitBuffer) Shape() (shapes.Shape, error) {
 }
 
 func TestDeviceArrayInvalidShapeError(t *testing.T) {
-	bck, dev, fn, hostArr := buildNegTestSetup(t)
-	realDevArr, err := hostArr.ToDevice(bck, 0)
+	dev, fn, hostArr := buildNegTestSetup(t)
+	realDevArr, err := hostArr.ToDevice(dev.Backend(), 0)
 	if err != nil {
 		t.Fatalf("hostArr.ToDevice() unexpected error: %v", err)
 	}
