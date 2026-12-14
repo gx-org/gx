@@ -24,9 +24,9 @@ import (
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/ir"
-	"github.com/gx-org/gx/golang/backend"
 	"github.com/gx-org/gx/golang/binder/gobindings/core"
 	"github.com/gx-org/gx/golang/binder/gobindings/types"
+	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/eagereval"
 )
 
@@ -43,15 +43,12 @@ func (*eagerBackend) ToElement(compute.Value, ir.Type) (eagereval.NumericalNode,
 
 func TestBuildGenEagerBackend(t *testing.T) {
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg
 
 func Zeros[N int]() [N]float32 {
 	return [N]float32{}
 }
-`); err != nil {
-		t.Fatalf("pkg.Build() failed: %v", err)
-	}
+`)
 	dev, err := api.NewRuntime(&eagerBackend{}, bld).Device(0)
 	if err != nil {
 		t.Fatalf("Device(0) failed: %v", err)
@@ -72,23 +69,13 @@ func Zeros[N int]() [N]float32 {
 // when the number of arguments does not match the number of parameters.
 func TestInferNumArgs(t *testing.T) {
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg
 
 func Add[N int](x, y [N]float32) [N]float32 {
 	return x + y
 }
-`); err != nil {
-		t.Fatalf("pkg.Build() failed: %v", err)
-	}
-	rtm, err := backend.New(bld)
-	if err != nil {
-		t.Fatalf("backend.New() failed: %v", err)
-	}
-	dev, err := rtm.Device(0)
-	if err != nil {
-		t.Fatalf("Device(0) failed: %v", err)
-	}
+`)
+	dev := gxtest.NewDevice(t, bld)
 	fn, err := core.NewDeviceSetup(dev, nil).PackageSetup(pkg).NewFunc("", "Add")
 	if err != nil {
 		t.Fatalf("NewFunc(%q, %q) failed: %v", "", "Add", err)

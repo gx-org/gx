@@ -10,12 +10,12 @@ import (
 	"github.com/gomlx/compute/dtypes/bfloat16"
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/dtypes/gotype"
-	"github.com/gomlx/compute/gobackend"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
 	"github.com/gx-org/gx/fmt/fmtarray"
+	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -156,10 +156,7 @@ func testDTypeCase[T gotype.Supported](
 			t.Errorf("fmt.Sprint(mat.GoValue()) = %q, want %q", got, wantMatSprint)
 		}
 
-		bck, err := gobackend.New("")
-		if err != nil {
-			t.Fatalf("gobackend.New failed: %v", err)
-		}
+		bck := gxtest.NewDevice(t, nil).Backend()
 		devScalar, err := scalar.ToDevice(bck, 0)
 		if err != nil {
 			t.Fatalf("scalar.ToDevice failed: %v", err)
@@ -881,11 +878,7 @@ func TestDeviceArrayShapeAfterFinalize(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			bck, err := gobackend.New("")
-			if err != nil {
-				t.Fatalf("gobackend.New(\"\") unexpected error: %v", err)
-			}
-			t.Cleanup(bck.Finalize)
+			bck := gxtest.NewDevice(t, nil).Backend()
 
 			devArr, err := tc.host.ToDevice(bck, 0)
 			if err != nil {

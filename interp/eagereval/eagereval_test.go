@@ -20,6 +20,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/numbers"
+	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp"
@@ -163,10 +164,7 @@ func (b *fakeBackend) ToElement(val compute.Value, tp ir.Type) (NumericalNode, e
 
 func TestConstantCanonical(t *testing.T) {
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg`); err != nil {
-		t.Fatal(err)
-	}
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg`)
 	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
@@ -224,19 +222,15 @@ func TestConstantCanonical(t *testing.T) {
 
 func TestElementFromArgValueGenericParams(t *testing.T) {
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg
-func GenericFn[N int, Shape []int](x [Shape...]float32) [Shape...]float32 { return x }`); err != nil {
-		t.Fatal(err)
-	}
-	fn := pkg.IR().FindFunc("GenericFn").(*ir.FuncDecl)
+	fn := gxtest.BuildFunc(t, bld, `package testpkg
+func GenericFn[N int, Shape []int](x [Shape...]float32) [Shape...]float32 { return x }`, "GenericFn")
 	bck := &fakeBackend{}
 	reg, ops := newRegistry(bck, bld, &fakeFunction{}, fn.FType)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fitp, err := itp.ForFile(pkg.IR().File(""))
+	fitp, err := itp.ForFile(fn.File())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,10 +277,7 @@ func GenericFn[N int, Shape []int](x [Shape...]float32) [Shape...]float32 { retu
 
 func TestConcatDynamicShape(t *testing.T) {
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg`); err != nil {
-		t.Fatal(err)
-	}
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg`)
 	fn := &fakeFunction{concatAxis: -1}
 	reg, ops := newRegistry(&fakeBackend{}, bld, fn, nil)
 	itp, err := interp.New(reg, nil)
@@ -319,8 +310,7 @@ func TestConcatDynamicShape(t *testing.T) {
 
 func TestElementFromValueComposite(t *testing.T) {
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg
 
 type Vec [2]int32
 
@@ -342,9 +332,7 @@ type WithBlank struct {
 func UseOuter(o Outer) int32 { return o.Items[0] }
 func (Outer) UnnamedRecv() int32 { return 0 }
 func UseVec(v Vec) Vec { return v }
-func UseWithBlank(w WithBlank) [2]int32 { return w.A }`); err != nil {
-		t.Fatal(err)
-	}
+func UseWithBlank(w WithBlank) [2]int32 { return w.A }`)
 	useOuter := pkg.IR().FindFunc("UseOuter").(*ir.FuncDecl)
 	useVec := pkg.IR().FindFunc("UseVec").(*ir.FuncDecl)
 	useWithBlank := pkg.IR().FindFunc("UseWithBlank").(*ir.FuncDecl)
@@ -616,16 +604,13 @@ func UseWithBlank(w WithBlank) [2]int32 { return w.A }`); err != nil {
 
 func TestValuesUnwrapsConstants(t *testing.T) {
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(`package testpkg
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg
 
 type S struct {
 	C     int
 	D     int32
 	Items []int
-}`); err != nil {
-		t.Fatal(err)
-	}
+}`)
 	sType := pkg.IR().Decls.TypeByName("S")
 	sStructType := sType.Underlying.Val().(*ir.StructType)
 
@@ -741,11 +726,7 @@ func TestValuesRejectsNonHostValue(t *testing.T) {
 func evalTestFuncErr(t *testing.T, src, funcName string, args ...hostio.Value) ([]ir.Element, *Ops, error) {
 	t.Helper()
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(src); err != nil {
-		t.Fatalf("pkg.Build failed: %v", err)
-	}
-	fDecl := pkg.IR().FindFunc(funcName).(*ir.FuncDecl)
+	fDecl := gxtest.BuildFunc(t, bld, src, funcName)
 	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
@@ -1002,11 +983,7 @@ func Index2DDelegated() [2]int32 {
 	evalWithBackend := func(t *testing.T, bck *fakeBackend, funcName string, args ...hostio.Value) ([]ir.Element, error) {
 		t.Helper()
 		bld := builder.New()
-		pkg := bld.NewIncrementalPackage("testpkg")
-		if err := pkg.Build(src); err != nil {
-			t.Fatalf("pkg.Build failed: %v", err)
-		}
-		fDecl := pkg.IR().FindFunc(funcName).(*ir.FuncDecl)
+		fDecl := gxtest.BuildFunc(t, bld, src, funcName)
 		reg, ops := newRegistry(bck, bld, &fakeFunction{}, fDecl.FType)
 		itp, err := interp.New(reg, nil)
 		if err != nil {
@@ -1209,10 +1186,7 @@ func ReshapeNonIdentity() [3][2]int32 {
 }
 `
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(src); err != nil {
-		t.Fatalf("pkg.Build failed: %v", err)
-	}
+	pkg := gxtest.BuildPackage(t, bld, src)
 	eval := func(funcName string) ([]ir.Element, *interp.Interpreter) {
 		t.Helper()
 		fDecl := pkg.IR().FindFunc(funcName).(*ir.FuncDecl)
@@ -1310,10 +1284,7 @@ func CallConcrete() func([2]float32) [2]float32 {
 }
 `
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(src); err != nil {
-		t.Fatalf("pkg.Build failed: %v", err)
-	}
+	pkg := gxtest.BuildPackage(t, bld, src)
 	tests := []struct {
 		name         string
 		callFunc     string
@@ -1416,10 +1387,7 @@ func pairGeneric[A int, T floats](b [undef(A)]T) (float32, [undef(A)]T)         
 func callGenericPair[A int, T floats](b [undef(A)]T) (float32, [undef(A)]T)     { return pairGeneric[A, T](b) }
 `
 	bld := builder.New()
-	pkg := bld.NewIncrementalPackage("testpkg")
-	if err := pkg.Build(src); err != nil {
-		t.Fatalf("pkg.Build failed: %v", err)
-	}
+	pkg := gxtest.BuildPackage(t, bld, src)
 	file := pkg.IR().File("")
 	concreteDecl := pkg.IR().FindFunc("callConcretePair").(*ir.FuncDecl)
 	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, concreteDecl.FType)
