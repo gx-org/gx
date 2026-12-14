@@ -93,6 +93,40 @@ func resolveSliceShape(eval ir.Evaluator, arg ir.Element) (elements.ISlice, int,
 	return axes, length, nil
 }
 
+func shapeString(eval ir.Evaluator, src ast.Expr, ax elements.ISlice, length int) string {
+	if coreiface.HasUnknown(ax) {
+		return fmt.Sprintf("rank %d", length)
+	}
+	return ir.ExprString(eval, src, ax)
+}
+
+func preferredShape(ax1, ax2 elements.ISlice, len1, len2 int) elements.ISlice {
+	u1, u2 := coreiface.HasUnknown(ax1), coreiface.HasUnknown(ax2)
+	if u1 && !u2 {
+		return ax2
+	}
+	if !u1 && u2 {
+		return ax1
+	}
+	if len1 < 0 && len2 >= 0 {
+		return ax2
+	}
+	return ax1
+}
+
+func shapeMismatchError(eval ir.Evaluator, call *ir.FuncCallExpr, ax1, ax2 elements.ISlice, len1, len2 int) error {
+	ax1S := shapeString(eval, call.Expr(), ax1, len1)
+	ax2S := shapeString(eval, call.Expr(), ax2, len2)
+	return ir.CompileErrorF("cannot use array of shape %s as scalar or array of shape %s (expect same shape)", ax1S, ax2S)
+}
+
+func resolvedOperand(ax elements.ISlice, arg ir.Element) ir.Element {
+	if ax != nil {
+		return ax
+	}
+	return arg
+}
+
 func checkSameOrScalar(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	eval := env.ExprEval()
 	ax1, len1, err := resolveSliceShape(eval, args[0])
@@ -103,14 +137,20 @@ func checkSameOrScalar(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, 
 	if err != nil {
 		return nil, err
 	}
+	if len1 == 0 && len2 == 0 {
+		return []ir.Element{preferredShape(ax1, ax2, len1, len2)}, nil
+	}
 	if len1 == 0 {
-		return []ir.Element{args[1]}, nil
+		return []ir.Element{resolvedOperand(ax2, args[1])}, nil
 	}
 	if len2 == 0 {
-		return []ir.Element{args[0]}, nil
+		return []ir.Element{resolvedOperand(ax1, args[0])}, nil
 	}
 	if ax1 == nil || ax2 == nil {
 		return nil, undef.Err()
+	}
+	if len1 >= 0 && len2 >= 0 && len1 != len2 {
+		return []ir.Element{args[0]}, shapeMismatchError(eval, call, ax1, ax2, len1, len2)
 	}
 	same, err := cmp.Equal(eval, ax1, ax2)
 	if err != nil {
@@ -120,11 +160,9 @@ func checkSameOrScalar(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, 
 		if len1 < 0 || len2 < 0 {
 			return nil, undef.Err()
 		}
-		ax1S := ir.ExprString(eval, call.Expr(), ax1)
-		ax2S := ir.ExprString(eval, call.Expr(), ax2)
-		return []ir.Element{args[0]}, ir.CompileErrorF("cannot use array of shape %s as scalar or array of shape %s (expect same shape)", ax1S, ax2S)
+		return []ir.Element{args[0]}, shapeMismatchError(eval, call, ax1, ax2, len1, len2)
 	}
-	return []ir.Element{ax1}, nil
+	return []ir.Element{preferredShape(ax1, ax2, len1, len2)}, nil
 }
 
 type goFloats interface {
