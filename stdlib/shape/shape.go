@@ -43,6 +43,8 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("PadShape", padShape),
 		builtin.ImplementBuiltin("Split", evalSplit),
 		builtin.ImplementBuiltin("Broadcast", evalBroadcast),
+		builtin.ImplementBuiltin("BroadcastInDim", evalBroadcastInDim),
+		builtin.ImplementBuiltin("BroadcastInDimShape", broadcastInDimShape),
 		builtin.ImplementBuiltin("Transpose", evalTranspose),
 		builtin.ImplementBuiltin("TransposeAxes", evalTransposeAxes),
 		builtin.ImplementBuiltin("TransposeAxesShape", transposeAxesShape),

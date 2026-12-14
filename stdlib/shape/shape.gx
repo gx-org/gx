@@ -57,6 +57,15 @@ func CheckBroadcast(s1, s2 []int) []int {
 // Broadcast a shape to another.
 func Broadcast[Dst []int, DT dtype.Nums, Src []int](x [Src...]DT) [CheckBroadcast(Src, Dst)...]DT
 
+// BroadcastInDimShape validates BroadcastInDim shapes and axes and returns Dst.
+//
+// gx:compeval
+func BroadcastInDimShape(src, dst, axes []int) []int
+
+// BroadcastInDim broadcasts x to shape Dst, mapping axis i of x to axis Axes[i] of the output.
+// Axes must be strictly increasing, and each mapped input axis must have length 1 or match Dst[Axes[i]].
+func BroadcastInDim[Dst, Axes []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [BroadcastInDimShape(Shape, Dst, Axes)...]DType
+
 // gx:compeval
 // SplitAxis returns a shape after the ith axis has been split into n blocks.
 func SplitAxis(i int, n int, shape []int) []int
