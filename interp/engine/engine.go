@@ -52,6 +52,13 @@ type (
 		EvalCond(ctx ir.Evaluator, el ir.Element) (bool, error)
 	}
 
+	// DynamicDimensioner is implemented by an axis-length element backed by a
+	// runtime backend scalar Value alongside its static DynamicDim (-1) sentinel.
+	DynamicDimensioner interface {
+		ir.Element
+		DynamicDimensionSpec() compute.DynamicDimensionSpec
+	}
+
 	// ConstantElement is an element (created by the ArrayOps)
 	// with an underlying HostValueElement.
 	ConstantElement interface {
