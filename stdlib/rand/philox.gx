@@ -11,6 +11,11 @@ func NewPhilox(seed [3]uint64) Philox {
 	return Philox{state: seed}
 }
 
+// State returns the current key/counter state of the Philox generator.
+func (p Philox) State() [3]uint64 {
+	return p.state
+}
+
 // Uint32 generates random uint32 bits.
 func (Philox) Uint32[shape []int]() (Philox, [shape...]uint32)
 
