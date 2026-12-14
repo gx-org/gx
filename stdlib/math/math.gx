@@ -122,7 +122,7 @@ func Rem[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, 
 // Round returns the nearest integer of x.
 func Round[T dtype.Nums, S []int]([S...]T) [S...]T
 
-func vjpRsqrt[T dtype.Nums, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
+func vjpRsqrt[T dtype.Floats, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
 	y := Rsqrt(x)
 	return y, func(res [S...]T) [S...]T {
 		return -0.5 * res * y * y * y
@@ -131,7 +131,7 @@ func vjpRsqrt[T dtype.Nums, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S..
 
 // Rsqrt returns 1/sqrt(x).
 // gx:@grad.SetVJP(vjpRsqrt)
-func Rsqrt[T dtype.Nums, S []int](x [S...]T) [S...]T
+func Rsqrt[T dtype.Floats, S []int](x [S...]T) [S...]T
 
 // Sign returns the sign of x.
 func Sign[T dtype.Nums, S []int]([S...]T) [S...]T
@@ -140,7 +140,7 @@ func Sign[T dtype.Nums, S []int]([S...]T) [S...]T
 // gx:@grad.Set(Cos)
 func Sin[T dtype.Nums, S []int]([S...]T) [S...]T
 
-func vjpSqrt[T dtype.Nums, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
+func vjpSqrt[T dtype.Floats, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
 	y := Sqrt(x)
 	return y, func(res [S...]T) [S...]T {
 		return 0.5 * res / y
@@ -149,7 +149,7 @@ func vjpSqrt[T dtype.Nums, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S...
 
 // Sqrt returns sqrt(x).
 // gx:@grad.SetVJP(vjpSqrt)
-func Sqrt[T dtype.Nums, S []int](x [S...]T) [S...]T
+func Sqrt[T dtype.Floats, S []int](x [S...]T) [S...]T
 
 // Tanh returns the hyperbolic tangent of x.
 func Tanh[T dtype.Nums, S []int]([S...]T) [S...]T
