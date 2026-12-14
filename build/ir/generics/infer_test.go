@@ -279,5 +279,71 @@ func F[N int](x [N]float32) Layer[[]int{1}[N]]
 				},
 			},
 		},
+		testgenerics.Infer{
+			Src: "func F[S []int, N int](x [S...][N]float32) [S...][N]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{Args: []string{"[3]float32{}"}, Want: "func[[]int{}][3](x [3]float32) [3]float32"},
+				testgenerics.Call{Args: []string{"[2][4][3]float32{}"}, Want: "func[[]int{2, 4}][3](x [2][4][3]float32) [2][4][3]float32"},
+				testgenerics.Call{Args: []string{"float32(1)"}, Err: "cannot unify rank [S...][N]: got 0 axis(es), want at least 1"},
+			},
+		},
+		testgenerics.Infer{
+			Src: "func F[S []int, M, N int](x [S...][M][N]float32) [S...][M][N]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{Args: []string{"[3][4]float32{}"}, Want: "func[[]int{}][3][4](x [3][4]float32) [3][4]float32"},
+				testgenerics.Call{Args: []string{"[2][5][3][4]float32{}"}, Want: "func[[]int{2, 5}][3][4](x [2][5][3][4]float32) [2][5][3][4]float32"},
+				testgenerics.Call{Args: []string{"[4]float32{}"}, Err: "cannot unify rank [S...][M][N]: got 1 axis(es), want at least 2"},
+			},
+		},
+		testgenerics.Infer{
+			Src: "func F[B int, S []int, N int](x [B][S...][N]float32) [B][S...][N]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{Args: []string{"[2][5]float32{}"}, Want: "func[2][[]int{}][5](x [2][5]float32) [2][5]float32"},
+				testgenerics.Call{Args: []string{"[2][3][4][5]float32{}"}, Want: "func[2][[]int{3, 4}][5](x [2][3][4][5]float32) [2][3][4][5]float32"},
+			},
+		},
+		testgenerics.Infer{
+			Src: "func F[S []int, C int](x [S...][2][C]float32) [S...][2][C]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{Args: []string{"[2][3]float32{}"}, Want: "func[[]int{}][3](x [2][3]float32) [2][3]float32"},
+				testgenerics.Call{Args: []string{"[4][5][2][3]float32{}"}, Want: "func[[]int{4, 5}][3](x [4][5][2][3]float32) [4][5][2][3]float32"},
+			},
+		},
+		testgenerics.Infer{
+			Src: `
+import "dtype"
+func F[S []int, N int, T dtype.Floats](x [S...][N]T, a [N]T, b [S...]T, e T) [S...][N]T
+`,
+			Calls: []testgenerics.Call{
+				testgenerics.Call{
+					Args: []string{"[2][4][3]float32{}", "[3]float32{}", "[2][4]float32{}", "float32(1)"},
+					Want: "func[[]int{2, 4}][3][float32](x [2][4][3]float32, a [3]float32, b [2][4]float32, e float32) [2][4][3]float32",
+				},
+				testgenerics.Call{
+					Args: []string{"[3]float64{}", "[3]float64{}", "float64(0)", "float64(1)"},
+					Want: "func[[]int{}][3][float64](x [3]float64, a [3]float64, b float64, e float64) [3]float64",
+				},
+				testgenerics.Call{
+					Args: []string{"[2][3]float32{}", "[4]float32{}", "[2]float32{}", "float32(1)"},
+					Err:  "4 does not match inferred value 3 for N",
+				},
+				testgenerics.Call{
+					Args: []string{"[2][4][3]float32{}", "[3]float32{}", "[2][5]float32{}", "float32(1)"},
+					Err:  "[]int{2, 5} does not match inferred value []int{2, 4} for S",
+				},
+			},
+		},
+		testgenerics.Infer{
+			Src: "func F[S1, S2 []int](x [S1...][S2...]float32) [S1...][S2...]float32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{Args: []string{"[2][3]float32{}"}, Err: "cannot unify rank [S1...][S2...]: multiple slice unpack axes are not supported"},
+			},
+		},
+		testgenerics.Infer{
+			Src: "func F[Shapes [][]int](xs ...[varargsindex(Shapes)...][3]int32) [3]int32",
+			Calls: []testgenerics.Call{
+				testgenerics.Call{Args: []string{"[3]int32{}", "[2][4][3]int32{}"}, Want: "func[[][]int{[]int{}, []int{2, 4}}](xs [][[][]int{[]int{}, []int{2, 4}}...][3]int32) [3]int32"},
+			},
+		},
 	)
 }

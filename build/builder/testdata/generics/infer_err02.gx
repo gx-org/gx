@@ -1,0 +1,26 @@
+package infer_err02
+
+type T[N int] struct {
+	a [N]float32
+}
+
+func (t T[N]) m[S []int](x [S...][N]float32) [S...][N]float32 {
+	return x
+}
+
+func f[S []int, N int](x [S...][N]float32) [S...][N]float32 {
+	return x
+}
+
+func testWrongTrailingAxis() [2][4]float32 {
+	var t T[3]
+	return t.m([2][4]float32{}) // ERROR cannot use type [2][4]float32 as [2][3]float32 in argument to t.m
+}
+
+func testUnpackToTrailingAxis[S []int](x [S...]float32) [S...]float32 {
+	return f(x) // ERROR cannot infer single axis [N] from slice unpack [S...]
+}
+
+func testExplicitSliceExceedsRank() [2][3]float32 {
+	return f[[]int{2, 4}]([2][3]float32{}) // ERROR no axis left to define generic parameter N
+}

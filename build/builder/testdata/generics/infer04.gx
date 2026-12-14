@@ -1,0 +1,28 @@
+package infer04
+
+type T[N int] struct {
+	a [N]float32
+}
+
+func (t T[N]) m[S []int](x [S...][N]float32) [S...][N]float32 {
+	return x
+}
+
+func forward[S []int, N int](t T[N], x [S...][N]float32) [S...][N]float32 {
+	return t.m(x)
+}
+
+func TestSliceBeforeTrailingAxis() ([3]float32, [2][3]float32, [2][3]float32) {
+	var t T[3]
+	return t.m([3]float32{}), t.m([2][3]float32{}), forward(t, [2][3]float32{})
+	// Want:
+	// 0: [3]float32{0, 0, 0}
+	// 1: [2][3]float32{
+	// 	{0, 0, 0},
+	// 	{0, 0, 0},
+	// }
+	// 2: [2][3]float32{
+	// 	{0, 0, 0},
+	// 	{0, 0, 0},
+	// }
+}
