@@ -10,7 +10,9 @@ import (
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/notimplemented"
 	"github.com/gomlx/compute/shapes"
+	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
+	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
@@ -1488,5 +1490,74 @@ func callGenericPair[A int, T floats](b [undef(A)]T) (float32, [undef(A)]T)     
 	}
 	if got := genericCall.Callee.FuncType().Results.Fields()[1].Type().ReferString(file); got != "[undef(A)]T" {
 		t.Errorf("original result field[1] type mutated to %q, want %q", got, "[undef(A)]T")
+	}
+}
+
+type fakeRunBuilder struct {
+	notimplemented.Builder
+	fn compute.Function
+}
+
+func (b *fakeRunBuilder) Main() compute.Function {
+	return b.fn
+}
+
+type fakeRunBackend struct {
+	notimplemented.Backend
+	*fakeBackend
+	fn compute.Function
+}
+
+func (b *fakeRunBackend) Builder(string) compute.Builder {
+	return &fakeRunBuilder{fn: b.fn}
+}
+
+func TestRunWithTraceCallback(t *testing.T) {
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(`package testpkg
+
+func Scalar() int32 { return 7 }
+func Slice() []int32 { return []int32{1, 2} }
+`); err != nil {
+		t.Fatalf("pkg.Build failed: %v", err)
+	}
+	bck := &fakeRunBackend{
+		fakeBackend: &fakeBackend{},
+		fn:          &fakeFunction{},
+	}
+	dev, err := api.NewRuntime(bck, bld).Device(0)
+	if err != nil {
+		t.Fatalf("Device(0) failed: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name         string
+		fnName       string
+		tracer       trace.Callback
+		wantSliceLen int
+	}{
+		{name: "scalar_with_recorder", fnName: "Scalar", tracer: &trace.Recorder{}},
+		{name: "slice_with_nil_tracer", fnName: "Slice", tracer: nil, wantSliceLen: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fDecl := pkg.IR().FindFunc(tc.fnName).(*ir.FuncDecl)
+			outs, err := Run(dev, fDecl, nil, nil, nil, tc.tracer)
+			if err != nil {
+				t.Fatalf("Run(%s) failed: %v", tc.fnName, err)
+			}
+			if len(outs) != 1 {
+				t.Fatalf("len(Run(%s)) = %d, want 1", tc.fnName, len(outs))
+			}
+			if tc.wantSliceLen > 0 {
+				sliceVal, ok := outs[0].(*elements.Slice)
+				if !ok {
+					t.Fatalf("Run(%s)[0] = %T, want *elements.Slice", tc.fnName, outs[0])
+				}
+				if sliceVal.Len() != tc.wantSliceLen {
+					t.Errorf("Run(%s)[0].Len() = %d, want %d", tc.fnName, sliceVal.Len(), tc.wantSliceLen)
+				}
+			}
+		})
 	}
 }

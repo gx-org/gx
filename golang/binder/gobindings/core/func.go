@@ -223,7 +223,7 @@ func (c *funcNoCache) Infer(args []hostio.Value) ([]hostio.Value, error) {
 }
 
 func (c *funcNoCache) Run(recv hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error) {
-	return eagereval.Run(c.pkg.devSetup.device, c.fn, recv, args, c.pkg.devSetup.opts)
+	return eagereval.Run(c.pkg.devSetup.device, c.fn, recv, args, c.pkg.devSetup.opts, tracer)
 }
 
 // GXValues returns the GX values of Go values.

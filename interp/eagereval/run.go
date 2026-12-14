@@ -20,6 +20,7 @@ import (
 	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/api/options"
+	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
@@ -27,7 +28,8 @@ import (
 )
 
 // Run a function on the device.
-func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.Value, options []options.PackageOption) (_ []hostio.Value, err error) {
+func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.Value, options []options.PackageOption, tracer trace.Callback) (_ []hostio.Value, err error) {
+	// TODO(b/592508449): Forward tracer to eager execution.
 	defer func() {
 		if err != nil {
 			recvName := ""
