@@ -1,0 +1,59 @@
+package bool01
+
+import "math/grad"
+
+func compareOps(x, y float32) (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) {
+	eq := x == y
+	ne := x != y
+	lt := x < y
+	le := x <= y
+	gt := x > y
+	ge := x >= y
+	both := lt && gt
+	either := eq || ne
+	xor := eq ^ ne
+	neg := !eq
+	return eq, ne, lt, le, gt, ge, both, either, xor, neg
+}
+
+func TestComparisonsAndLogicalOps() (bool, float32, float32) {
+	vjp := grad.Reverse(compareOps)
+	trace(vjp)
+	eq, _, _, _, _, _, _, _, _, _, bckX, bckY := vjp(2, 2)
+	return eq, bckX(true, false, false, false, false, false, false, false, false, false), bckY(true, false, false, false, false, false, false, false, false, false)
+	// Want:
+	// 0: bool(true)
+	// 1: float32(0)
+	// 2: float32(0)
+	// Trace:
+	// bool01.gx:0
+	// 	func(x, y float32) (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, func(res bool, res1 bool, res2 bool, res3 bool, res4 bool, res5 bool, res6 bool, res7 bool, res8 bool, res9 bool) float32, func(res bool, res1 bool, res2 bool, res3 bool, res4 bool, res5 bool, res6 bool, res7 bool, res8 bool, res9 bool) float32) {
+	// 		fwd0 := x == y
+	// 		eq := fwd0
+	// 		fwd1 := x != y
+	// 		ne := fwd1
+	// 		fwd2 := x < y
+	// 		lt := fwd2
+	// 		fwd3 := x <= y
+	// 		le := fwd3
+	// 		fwd4 := x > y
+	// 		gt := fwd4
+	// 		fwd5 := x >= y
+	// 		ge := fwd5
+	// 		fwd6 := lt && gt
+	// 		both := fwd6
+	// 		fwd7 := eq || ne
+	// 		either := fwd7
+	// 		fwd8 := eq ^ ne
+	// 		xor := fwd8
+	// 		fwd9 := !eq
+	// 		neg := fwd9
+	// 		selfVJPFuncWRTx := func(res bool, res1 bool, res2 bool, res3 bool, res4 bool, res5 bool, res6 bool, res7 bool, res8 bool, res9 bool) float32 {
+	// 			return 0
+	// 		}
+	// 		selfVJPFuncWRTy := func(res bool, res1 bool, res2 bool, res3 bool, res4 bool, res5 bool, res6 bool, res7 bool, res8 bool, res9 bool) float32 {
+	// 			return 0
+	// 		}
+	// 		return eq, ne, lt, le, gt, ge, both, either, xor, neg, selfVJPFuncWRTx, selfVJPFuncWRTy
+	// 	}
+}

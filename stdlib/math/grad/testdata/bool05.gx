@@ -1,0 +1,71 @@
+package bool05
+
+import (
+	"math/grad"
+	"num"
+)
+
+func vjpWhere(cond bool, onTrue, onFalse float32) (
+	float32,
+	func(res float32) bool,
+	func(res float32) float32,
+	func(res float32) float32,
+) {
+	fwd := num.Where(cond, onTrue, onFalse)
+	vjpCond := func(res float32) bool {
+		return false
+	}
+	vjpOnTrue := func(res float32) float32 {
+		return num.Where(cond, res, float32(0))
+	}
+	vjpOnFalse := func(res float32) float32 {
+		return num.Where(cond, float32(0), res)
+	}
+	return fwd, vjpCond, vjpOnTrue, vjpOnFalse
+}
+
+// gx:@grad.SetVJP(vjpWhere)
+func where(cond bool, onTrue, onFalse float32) float32 {
+	return num.Where(cond, onTrue, onFalse)
+}
+
+func reusedComparison(x float32) float32 {
+	isZero := x == 0
+	a := where(isZero, float32(0), x)
+	b := where(isZero, float32(1), 2*x)
+	return a + b
+}
+
+func TestReusedComparison() (float32, float32, float32, float32) {
+	vjp := grad.Reverse(reusedComparison)
+	trace(vjp)
+	yZero, bckZero := vjp(0)
+	yNonZero, bckNonZero := vjp(3)
+	return yZero, bckZero(1), yNonZero, bckNonZero(1)
+	// Want:
+	// 0: float32(1)
+	// 1: float32(0)
+	// 2: float32(9)
+	// 3: float32(3)
+	// Trace:
+	// bool05.gx:0
+	// 	func(x float32) (float32, func(res float32) float32) {
+	// 		fwd0 := x == 0
+	// 		isZero := fwd0
+	// 		fwd1 := float32(0)
+	// 		fwd2, whereVJPcond, whereVJPonTrue, whereVJPonFalse := grad.Reverse(where)(isZero, fwd1, x)
+	// 		a := fwd2
+	// 		fwd3 := float32(1)
+	// 		fwd4 := 2 * x
+	// 		fwd5, whereVJPcond1, whereVJPonTrue1, whereVJPonFalse1 := grad.Reverse(where)(isZero, fwd3, fwd4)
+	// 		b := fwd5
+	// 		fwd6 := a + b
+	// 		selfVJPFunc := func(res float32) float32 {
+	// 			bck5onFalse := whereVJPonFalse1(res)
+	// 			bck4y := 2 * bck5onFalse
+	// 			bck2onFalse := whereVJPonFalse(res)
+	// 			return bck2onFalse + bck4y
+	// 		}
+	// 		return fwd6, selfVJPFunc
+	// 	}
+}

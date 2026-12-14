@@ -1,0 +1,123 @@
+package bool06
+
+import (
+	"math/grad"
+	"num"
+)
+
+type (
+	Flag  bool
+	Flag2 Flag
+	Mask  [2]bool
+
+	S struct {
+		Active bool
+		Mask   [2]bool
+		W      float32
+	}
+)
+
+func vjpWhere(cond bool, onTrue, onFalse float32) (
+	float32,
+	func(res float32) bool,
+	func(res float32) float32,
+	func(res float32) float32,
+) {
+	fwd := num.Where(cond, onTrue, onFalse)
+	vjpCond := func(res float32) bool {
+		return false
+	}
+	vjpOnTrue := func(res float32) float32 {
+		return num.Where(cond, res, float32(0))
+	}
+	vjpOnFalse := func(res float32) float32 {
+		return num.Where(cond, float32(0), res)
+	}
+	return fwd, vjpCond, vjpOnTrue, vjpOnFalse
+}
+
+// gx:@grad.SetVJP(vjpWhere)
+func where(cond bool, onTrue, onFalse float32) float32 {
+	return num.Where(cond, onTrue, onFalse)
+}
+
+func F[L []int](b bool, m [2]bool, gm [L...]bool, fl Flag, fl2 Flag2, mk Mask, s S, x float32) float32 {
+	a := where(b, s.W*x, float32(0))
+	return where(s.Active, a, float32(0))
+}
+
+func TestBoolParams() (float32, bool, [2]bool, [2]bool, Flag, Flag2, Mask, S, float32) {
+	vjp := grad.Reverse(F)
+	trace(vjp)
+	s := S{Active: true, Mask: [2]bool{true, false}, W: 3}
+	y, bckB, bckM, bckGM, bckFl, bckFl2, bckMk, bckS, bckX := vjp(
+		true,
+		[2]bool{true, false},
+		[2]bool{false, true},
+		Flag(true),
+		Flag2(true),
+		Mask([2]bool{true, false}),
+		s,
+		4,
+	)
+	return y, bckB(1), bckM(1), bckGM(1), bckFl(1), bckFl2(1), bckMk(1), bckS(1), bckX(1)
+	// Want:
+	// 0: float32(12)
+	// 1: bool(false)
+	// 2: [2]bool{false, false}
+	// 3: [2]bool{false, false}
+	// 4: Flag(bool(false))
+	// 5: Flag2(bool(false))
+	// 6: Mask([2]bool{false, false})
+	// 7: S{
+	// 	Active: bool(false),
+	// 	Mask: [2]bool{false, false},
+	// 	W: float32(4),
+	// }
+	// 8: float32(3)
+	// Trace:
+	// bool06.gx:0
+	// 	func[L []int](b bool, m [2]bool, gm [L...]bool, fl Flag, fl2 Flag2, mk Mask, s S, x float32) (float32, func(res float32) bool, func(res float32) [2]bool, func(res float32) [L...]bool, func(res float32) Flag, func(res float32) Flag2, func(res float32) Mask, func(res float32) S, func(res float32) float32) {
+	// 		fwd0 := s.W * x
+	// 		fwd1 := float32(0)
+	// 		fwd2, whereVJPcond, whereVJPonTrue, whereVJPonFalse := grad.Reverse(where)(b, fwd0, fwd1)
+	// 		a := fwd2
+	// 		fwd3 := float32(0)
+	// 		fwd4, whereVJPcond1, whereVJPonTrue1, whereVJPonFalse1 := grad.Reverse(where)(s.Active, a, fwd3)
+	// 		selfVJPFuncWRTb := func(res float32) bool {
+	// 			return false
+	// 		}
+	// 		selfVJPFuncWRTm := func(res float32) [2]bool {
+	// 			return [2]bool(false)
+	// 		}
+	// 		selfVJPFuncWRTgm := func(res float32) [L...]bool {
+	// 			return [L...]bool(false)
+	// 		}
+	// 		selfVJPFuncWRTfl := func(res float32) Flag {
+	// 			return Flag(false)
+	// 		}
+	// 		selfVJPFuncWRTfl2 := func(res float32) Flag2 {
+	// 			return Flag2(false)
+	// 		}
+	// 		selfVJPFuncWRTmk := func(res float32) Mask {
+	// 			return Mask([2]bool(false))
+	// 		}
+	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 			bck4onTrue := whereVJPonTrue1(res)
+	// 			bck2onTrue := whereVJPonTrue(bck4onTrue)
+	// 			bck0x := bck2onTrue * x
+	// 			return S{
+	// 				Active: false,
+	// 				Mask: [2]bool(false),
+	// 				W: bck0x,
+	// 			}
+	// 		}
+	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 			bck4onTrue1 := whereVJPonTrue1(res)
+	// 			bck2onTrue1 := whereVJPonTrue(bck4onTrue1)
+	// 			bck0y := s.W * bck2onTrue1
+	// 			return bck0y
+	// 		}
+	// 		return fwd4, selfVJPFuncWRTb, selfVJPFuncWRTm, selfVJPFuncWRTgm, selfVJPFuncWRTfl, selfVJPFuncWRTfl2, selfVJPFuncWRTmk, selfVJPFuncWRTs, selfVJPFuncWRTx
+	// 	}
+}

@@ -2395,5 +2395,26 @@ func F(s S, x float32) float32 {
 }
 `,
 		},
+		testgrad.Reverse{
+			Src: `
+func F(x, y int32) int32 {
+	return x % y // ERROR gradient of binary operator % not supported
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func F(x, y int32) int32 {
+	return x ^ y // ERROR gradient of binary operator ^ not supported
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func F(x int32) int32 {
+	return ^x // ERROR gradient of unary operator ^ not supported
+}
+`,
+		},
 	)
 }

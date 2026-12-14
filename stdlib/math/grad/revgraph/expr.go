@@ -227,6 +227,9 @@ func (n *funcCallExpr) forwardValue() (*special.Expr, bool) {
 }
 
 func (n *funcCallExpr) dependsOn(bckstmts *astOutWRT) bool {
+	if special.IsBoolType(n.irnode.Type()) {
+		return false
+	}
 	for _, arg := range n.args {
 		if arg.dependsOn(bckstmts) {
 			return true
@@ -299,6 +302,9 @@ func (p *processor) processUnaryExpr(isrc *ir.UnaryExpr) (*unaryExpr, bool) {
 }
 
 func (n *unaryExpr) dependsOn(bckstmts *astOutWRT) bool {
+	if special.IsBoolType(n.irnode.Type()) {
+		return false
+	}
 	return n.x.dependsOn(bckstmts)
 }
 
@@ -353,6 +359,9 @@ func (p *processor) processBinaryExpr(isrc *ir.BinaryExpr) (*binaryExpr, bool) {
 }
 
 func (n *binaryExpr) dependsOn(bckstmts *astOutWRT) bool {
+	if special.IsBoolType(n.irnode.Type()) {
+		return false
+	}
 	return n.x.dependsOn(bckstmts) || n.y.dependsOn(bckstmts)
 }
 
@@ -431,6 +440,9 @@ func (p *processor) processCastExpr(isrc *ir.CastExpr) (*castExpr, bool) {
 }
 
 func (n *castExpr) dependsOn(bckstmts *astOutWRT) bool {
+	if special.IsBoolType(n.irnode.Typ) {
+		return false
+	}
 	return n.x.dependsOn(bckstmts)
 }
 
@@ -520,6 +532,9 @@ type fieldRef struct {
 }
 
 func (n *fieldRef) dependsOn(bckstmts *astOutWRT) bool {
+	if special.IsBoolType(n.field.Type()) {
+		return false
+	}
 	return bckstmts.wrt.Same(n.fieldPath())
 }
 
@@ -804,6 +819,9 @@ func (p *processor) processSelectorExpr(isrc *ir.SelectorExpr) (expr, bool) {
 }
 
 func (n *selectorExpr) dependsOn(bckstmts *astOutWRT) bool {
+	if special.IsBoolType(n.irnode.Type()) {
+		return false
+	}
 	return bckstmts.wrt.Same(n.fieldPath())
 }
 
@@ -822,7 +840,7 @@ func (n *selectorExpr) forwardValue() (*special.Expr, bool) {
 }
 
 func (n *selectorExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
-	if !bckstmts.wrt.Same(n.fieldPath()) {
+	if !n.dependsOn(bckstmts) {
 		return special.ZeroExpr(), true
 	}
 	return bck, true

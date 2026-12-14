@@ -1,0 +1,133 @@
+package bool03
+
+import (
+	"math/grad"
+	"num"
+)
+
+func vjpWhere(cond bool, onTrue, onFalse float32) (
+	float32,
+	func(res float32) bool,
+	func(res float32) float32,
+	func(res float32) float32,
+) {
+	fwd := num.Where(cond, onTrue, onFalse)
+	vjpCond := func(res float32) bool {
+		return false
+	}
+	vjpOnTrue := func(res float32) float32 {
+		return num.Where(cond, res, float32(0))
+	}
+	vjpOnFalse := func(res float32) float32 {
+		return num.Where(cond, float32(0), res)
+	}
+	return fwd, vjpCond, vjpOnTrue, vjpOnFalse
+}
+
+// gx:@grad.SetVJP(vjpWhere)
+func where(cond bool, onTrue, onFalse float32) float32 {
+	return num.Where(cond, onTrue, onFalse)
+}
+
+type Params struct {
+	W [2]float32
+}
+
+func forward(p Params, x [2][2]float32) [2]float32 {
+	return num.MatVecMul(x, p.W)
+}
+
+func headLoss(p Params, x [2][2]float32, target [2]float32, activeMask [2]float32) float32 {
+	pred := forward(p, x)
+	nll := (target - pred) * (target - pred) * activeMask
+	activeCount := num.Sum[[]int{0}](activeMask)
+	invCount := where(activeCount == 0, float32(0), float32(1)/activeCount)
+	return num.Sum[[]int{0}](nll) * invCount
+}
+
+func TestMaskedLossGuard() (float32, Params, [2]float32, float32, Params) {
+	vjp := grad.Reverse(headLoss)
+	trace(vjp)
+	p := Params{W: [2]float32{1, 2}}
+	x := [2][2]float32{{1, 0}, {0, 1}}
+	target := [2]float32{3, 5}
+	lossActive, bckP1, _, _, bckMask1 := vjp(p, x, target, [2]float32{1, 0})
+	lossEmpty, bckP2, _, _, _ := vjp(p, x, target, [2]float32{0, 0})
+	return lossActive, bckP1(1), bckMask1(1), lossEmpty, bckP2(1)
+	// Want:
+	// 0: float32(4)
+	// 1: Params{
+	// 	W: [2]float32{-4, 0},
+	// }
+	// 2: [2]float32{0, 5}
+	// 3: float32(0)
+	// 4: Params{
+	// 	W: [2]float32{0, 0},
+	// }
+	// Trace:
+	// bool03.gx:0
+	// 	func(p Params, x [2][2]float32, target [2]float32, activeMask [2]float32) (float32, func(res float32) Params, func(res float32) [2][2]float32, func(res float32) [2]float32, func(res float32) [2]float32) {
+	// 		fwd0, forwardVJPp, forwardVJPx := grad.Reverse(forward)(p, x)
+	// 		pred := fwd0
+	// 		fwd1 := target - pred
+	// 		fwd2 := target - pred
+	// 		fwd3 := fwd1 * fwd2
+	// 		fwd4 := fwd3 * activeMask
+	// 		nll := fwd4
+	// 		fwd5, SumVJP := grad.Reverse(num.Sum)[[]int{0}](activeMask)
+	// 		activeCount := fwd5
+	// 		fwd6 := activeCount == 0
+	// 		fwd7 := float32(0)
+	// 		fwd8 := float32(1)
+	// 		fwd9 := fwd8 / activeCount
+	// 		fwd10, whereVJPcond, whereVJPonTrue, whereVJPonFalse := grad.Reverse(where)(fwd6, fwd7, fwd9)
+	// 		invCount := fwd10
+	// 		fwd11, SumVJP1 := grad.Reverse(num.Sum)[[]int{0}](nll)
+	// 		fwd12 := fwd11 * invCount
+	// 		selfVJPFuncWRTp := func(res float32) Params {
+	// 			bck12x := res * invCount
+	// 			bck11 := SumVJP1(bck12x)
+	// 			bck4x := bck11 * activeMask
+	// 			bck3y := fwd1 * bck4x
+	// 			bck2y := -bck3y
+	// 			bck3x := bck4x * fwd2
+	// 			bck1y := -bck3x
+	// 			bckpred := bck1y + bck2y
+	// 			bck0p := forwardVJPp(bckpred)
+	// 			return Params{
+	// 				W: bck0p.W,
+	// 			}
+	// 		}
+	// 		selfVJPFuncWRTx := func(res float32) [2][2]float32 {
+	// 			bck12x1 := res * invCount
+	// 			bck111 := SumVJP1(bck12x1)
+	// 			bck4x1 := bck111 * activeMask
+	// 			bck3y1 := fwd1 * bck4x1
+	// 			bck2y1 := -bck3y1
+	// 			bck3x1 := bck4x1 * fwd2
+	// 			bck1y1 := -bck3x1
+	// 			bckpred1 := bck1y1 + bck2y1
+	// 			bck0x := forwardVJPx(bckpred1)
+	// 			return bck0x
+	// 		}
+	// 		selfVJPFuncWRTtarget := func(res float32) [2]float32 {
+	// 			bck12x2 := res * invCount
+	// 			bck112 := SumVJP1(bck12x2)
+	// 			bck4x2 := bck112 * activeMask
+	// 			bck3y2 := fwd1 * bck4x2
+	// 			bck3x2 := bck4x2 * fwd2
+	// 			return bck3x2 + bck3y2
+	// 		}
+	// 		selfVJPFuncWRTactiveMask := func(res float32) [2]float32 {
+	// 			bck12y := fwd11 * res
+	// 			bck12x3 := res * invCount
+	// 			bck113 := SumVJP1(bck12x3)
+	// 			bck10onFalse := whereVJPonFalse(bck12y)
+	// 			bck9y := -(fwd8 * bck10onFalse) / (activeCount * activeCount)
+	// 			bck5 := SumVJP(bck9y)
+	// 			bck4y := fwd3 * bck113
+	// 			return bck4y + bck5
+	// 		}
+	// 		return fwd12, selfVJPFuncWRTp, selfVJPFuncWRTx, selfVJPFuncWRTtarget, selfVJPFuncWRTactiveMask
+	// 	}
+}

@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/src/gx/ast"
 	"github.com/gx-org/gx/src/gx/format"
 )
@@ -219,6 +220,12 @@ func AddForType(file *ir.File, typ ir.Type, xs ...*Expr) *Expr {
 	if _, isStruct := ir.Underlying(typ).(*ir.StructType); isStruct {
 		return addStruct(file, typ, xs...)
 	}
+	if IsBoolType(typ) {
+		return &Expr{
+			value: zeroV,
+			expr:  typ.(ir.Zeroer).Zero().Refer(file),
+		}
+	}
 	return Add(xs...)
 }
 
@@ -355,6 +362,12 @@ var zero = &Expr{
 // ZeroExpr returns an expression representing zero.
 func ZeroExpr() *Expr {
 	return zero
+}
+
+// IsBoolType reports whether typ is a bool scalar, bool array, or named bool type.
+func IsBoolType(typ ir.Type) bool {
+	arr := ir.ToArrayType(typ)
+	return arr != nil && arr.DataType().Kind() == irkind.Bool
 }
 
 var one = &Expr{
