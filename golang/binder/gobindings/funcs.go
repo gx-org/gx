@@ -160,6 +160,10 @@ func (f function) ProcessDeviceOutput() (string, error) {
 
 // genericHostValue returns the Go expression converting the Go value of a generic parameter into a host value.
 func (f function) genericHostValue(name string, typ ir.Type) (string, error) {
+	if typ.Kind() == irkind.Struct {
+		// The Go value of a structure is the Go structure generated for its type.
+		return name, nil
+	}
 	constructor := "types."
 	if slice, isSlice := ir.Underlying(typ).(*ir.SliceType); isSlice {
 		constructor += "Array"
@@ -216,7 +220,11 @@ type genericParameter struct {
 	field *ir.Field
 }
 
+// GoType returns the Go type of the Go parameter storing the value of the generic parameter.
 func (gp genericParameter) GoType() (string, error) {
+	if gp.field.Type().Kind() == irkind.Struct {
+		return gp.Func.bridgerType(gp.field.Type())
+	}
 	return gp.Func.nameGoType(gp.field.Type())
 }
 

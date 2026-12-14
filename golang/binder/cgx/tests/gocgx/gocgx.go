@@ -141,6 +141,19 @@ func SpecFunc(fn Function, genArgs ...Value) (Function, error) {
 	return Function(sr.function), nil
 }
 
+// InferFunc sets the values of the generic parameters of a function inferred from its
+// arguments via the CGX API.
+func InferFunc(fn Function, args ...Value) (Function, error) {
+	pargs, unpin := pinValues(args)
+	defer unpin()
+	ir := C.cgx_function_infer(C.cgx_function(fn), C.int(len(args)), pargs)
+	if ir.error != Null {
+		defer C.cgx_release_reference(C.cgx_handle(ir.error))
+		return Null, GoError(Error(ir.error))
+	}
+	return Function(ir.function), nil
+}
+
 // pinValues returns a C array of value handles valid until unpin is called.
 func pinValues(vals []Value) (_ *C.cgx_value, unpin func()) {
 	if len(vals) == 0 {

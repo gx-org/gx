@@ -266,9 +266,5 @@ func (ao *Ops) ElementsFromTuple(nodes []compute.Value, templates []ir.Element) 
 }
 
 func (ao *Ops) convertToElement(ev ir.Evaluator, field *ir.Field, arg hostio.Value) (ir.Element, error) {
-	array, isArray := arg.(hostio.Array)
-	if !isArray {
-		return arg, nil
-	}
-	return interp.HostArrayToElement(ao, ev, field, array)
+	return interp.HostValueToElement(ao, ev, field, arg)
 }

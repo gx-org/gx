@@ -373,6 +373,67 @@ func TestFunctionSpecParams(t *testing.T) {
 	}
 }
 
+// TestFunctionInfer tests specialising a generic GX function with the values of its generic
+// parameters inferred from its arguments by cgx_function_infer.
+// The test is not in a _test.go file because Go does not support CGo in test files.
+func TestFunctionInfer(t *testing.T) {
+	const want = "DeviceArray{DeviceID: 0}: [3]float32{3, 4, 5}"
+
+	defer cgxtesting.CheckHandleCount(t, handle.Count())
+	rtm, dev, finalize, err := Setup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finalize()
+
+	// Build the package.
+	genpkg, err := BuildPackage(rtm, dev, genericsPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(genpkg))
+
+	// func AddVecF32[Size int](x, y [Size]float32) [Size]float32
+	fn, err := FindFunction(genpkg, "AddVecF32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(fn))
+
+	x, err := Send(dev, C.CGX_FLOAT32, []float32{1, 2, 3}, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(x))
+	y, err := Send(dev, C.CGX_FLOAT32, []float32{2, 2, 2}, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(y))
+
+	// Infer Size from the arguments.
+	inferred, err := InferFunc(fn, x, y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(inferred))
+	if got, want := int(C.cgx_function_num_params(C.cgx_function(inferred))), 2; got != want {
+		t.Errorf("cgx_function_num_params() = %d, want %d", got, want)
+	}
+
+	// Run the function given the values of its parameters only.
+	vals, err := RunFunc(inferred, x, y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ReleaseValues(vals)
+
+	// Compare the result.
+	if got := String(vals[0]); got != want {
+		t.Errorf("got %s but want %s", got, want)
+	}
+}
+
 // TestValueHostBufferToHostError tests that cgx_value_host_buffer returns a contextualized error
 // when DeviceArray.ToHostArray fails.
 // The test is not in a _test.go file because Go does not support CGo in test files.

@@ -25,13 +25,29 @@ import (
 	"github.com/gx-org/gx/interp/engine"
 )
 
-// HostArrayToElement converts a host array argument into a scalar or nested slice of constant elements.
-func HostArrayToElement(eng engine.Engine, ev ir.Evaluator, field *ir.Field, array hostio.Array) (ir.Element, error) {
+// HostValueToElement converts the value of a generic parameter into an element.
+// Arrays, including the arrays stored in a structure, are converted into a scalar
+// or nested slice of constant elements.
+func HostValueToElement(eng engine.Engine, ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
+	if array, isArray := val.(hostio.Array); isArray {
+		return hostArrayToElement(eng, ev, field, field.Type(), array)
+	}
+	return elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+		array, isArray := leaf.(hostio.Array)
+		if !isArray {
+			return leaf, nil
+		}
+		return hostArrayToElement(eng, ev, field, array.Type(), array)
+	}, val)
+}
+
+// hostArrayToElement converts a host array into a scalar or nested slice of constant elements of type typ.
+func hostArrayToElement(eng engine.Engine, ev ir.Evaluator, field *ir.Field, typ ir.Type, array hostio.Array) (ir.Element, error) {
 	hostArray, err := array.ToHostArray()
 	if err != nil {
 		return nil, err
 	}
-	return convertFlatToElement(eng, ev, field, field.Type(), hostArray.Shape().Dimensions, reflect.ValueOf(hostArray.FlatData()))
+	return convertFlatToElement(eng, ev, field, typ, hostArray.Shape().Dimensions, reflect.ValueOf(hostArray.FlatData()))
 }
 
 func convertFlatToElement(eng engine.Engine, ev ir.Evaluator, field *ir.Field, typ ir.Type, dims []int, flat reflect.Value) (ir.Element, error) {

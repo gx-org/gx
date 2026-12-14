@@ -41,6 +41,10 @@ func TestFunctionSpecParams(t *testing.T) {
 	gocgx.TestFunctionSpecParams(t)
 }
 
+func TestFunctionInfer(t *testing.T) {
+	gocgx.TestFunctionInfer(t)
+}
+
 func TestValueHostBufferToHostError(t *testing.T) {
 	gocgx.TestValueHostBufferToHostError(t)
 }

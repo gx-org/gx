@@ -88,6 +88,16 @@ func (c coreFunc) buildGen(genArg hostio.Value) (coreFunc, error) {
 	}, nil
 }
 
+// Infer infers the values of the generic parameters not set by BuildGen yet from the values of the arguments.
+// The inferred values are returned as elements evaluated at compile time.
+func (c coreFunc) Infer(args []hostio.Value) ([]hostio.Value, error) {
+	fe, err := grapheval.New(c.pkg.devSetup.Device(), c.fn.FullyQualifiedName(), c.pkg.devSetup.opts)
+	if err != nil {
+		return nil, err
+	}
+	return c.infer(fe, args)
+}
+
 // Device on which the function is going to run.
 func (c coreFunc) Device() *api.Device {
 	return c.pkg.devSetup.Device()
@@ -169,16 +179,6 @@ func (c *funcCache) Compile() (grapheval.CompiledFunc, error) {
 	return &genRunner{runner: runner, genArgs: c.genArgs}, nil
 }
 
-// Infer infers the values of the generic parameters not set by BuildGen yet from the values of the arguments.
-// The inferred values are returned as elements evaluated at compile time.
-func (c *funcCache) Infer(args []hostio.Value) ([]hostio.Value, error) {
-	fe, err := grapheval.New(c.pkg.devSetup.Device(), c.fn.FullyQualifiedName(), c.pkg.devSetup.opts)
-	if err != nil {
-		return nil, err
-	}
-	return c.infer(fe, args)
-}
-
 // genRunner runs a function compiled for given values of its generic parameters.
 type genRunner struct {
 	runner  grapheval.CompiledFunc
@@ -224,13 +224,6 @@ func (c *funcNoCache) BuildGen(genArg hostio.Value) (Func, error) {
 
 func (c *funcNoCache) Compile() (grapheval.CompiledFunc, error) {
 	return c.Build(nil, nil)
-}
-
-// Infer returns an error: inferring the values of generic parameters is only supported
-// by backends compiling graphs.
-func (c *funcNoCache) Infer(args []hostio.Value) ([]hostio.Value, error) {
-	_, err := c.Build(nil, nil)
-	return nil, err
 }
 
 // Run evaluates the function eagerly.

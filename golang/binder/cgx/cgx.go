@@ -119,6 +119,12 @@ struct cgx_function_spec_result {
 	cgx_error error;
 };
 
+// cgx_function_infer_result is the return value for cgx_function_infer().
+struct cgx_function_infer_result {
+	cgx_function function;
+	cgx_error error;
+};
+
 // cgx_function_run_result is the return value for cgx_function_run().
 struct cgx_function_run_result {
 	cgx_value* values;
@@ -638,6 +644,33 @@ func cgx_function_spec(cgxFunction C.cgx_function, genArgCount C.int, cgxGenArgs
 		}
 	}
 	return C.struct_cgx_function_spec_result{function: (C.cgx_function)(wrap[core.Func](function))}
+}
+
+// cgx_function_infer returns a new function with the values of the generic parameters of a
+// function not set by cgx_function_spec inferred from the values of its arguments.
+// The function is not modified so that it can be specialised with other values.
+// The new function is then run with cgx_function_run given the arguments only.
+//
+//export cgx_function_infer
+func cgx_function_infer(cgxFunction C.cgx_function, argCount C.int, args *C.cgx_value) C.struct_cgx_function_infer_result {
+	function, cErr := unwrap[core.Func]("cgx_function_infer: function", cgxFunction)
+	if cErr != 0 {
+		return C.struct_cgx_function_infer_result{error: cErr}
+	}
+	argValues, cErr := unwrapValues("cgx_function_infer: args", argCount, args)
+	if cErr != 0 {
+		return C.struct_cgx_function_infer_result{error: cErr}
+	}
+	genValues, err := function.Infer(argValues)
+	if err != nil {
+		return C.struct_cgx_function_infer_result{error: (C.cgx_error)(wrap[error](err))}
+	}
+	for _, genValue := range genValues {
+		if function, err = function.BuildGen(genValue); err != nil {
+			return C.struct_cgx_function_infer_result{error: (C.cgx_error)(wrap[error](err))}
+		}
+	}
+	return C.struct_cgx_function_infer_result{function: (C.cgx_function)(wrap[core.Func](function))}
 }
 
 //export cgx_function_run

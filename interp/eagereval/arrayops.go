@@ -450,11 +450,7 @@ func (f inputFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, er
 
 func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
 	if ao.fType != nil && slices.Contains(ao.fType.GenParams.Fields.Fields(), field) {
-		array, isArray := val.(hostio.Array)
-		if !isArray {
-			return val, nil
-		}
-		return interp.HostArrayToElement(ao, ev, field, array)
+		return interp.HostValueToElement(ao, ev, field, val)
 	}
 	tev, err := cast.To[ir.TypeEval](ev)
 	if err != nil {

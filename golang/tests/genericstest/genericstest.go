@@ -373,6 +373,24 @@ func TestAddVecF32Funcs(t *testing.T) {
 	}
 }
 
+// TestAddPair checks calling a function with a generic parameter of a structure type.
+func TestAddPair(t *testing.T) {
+	pair := generics.Types.NewPair()
+	pair.A = types.Int(1)
+	pair.B = types.Int(2)
+	addPair, err := generics.GFuncs.AddPair.Spec(pair)
+	if err != nil {
+		t.Fatalf("AddPair.Spec({1 2}) failed: %+v", err)
+	}
+	sum, err := addPair()
+	if err != nil {
+		t.Fatalf("AddPair({1 2})() failed: %+v", err)
+	}
+	if got, want := gxtesting.FetchAtom(t, sum), 3; got != want {
+		t.Errorf("AddPair({1 2})(): got %v but want %v", got, want)
+	}
+}
+
 func setupTest(dev *api.Device) error {
 	var err error
 	generics, err = generics_go_gx.BuildHandleFor(dev)

@@ -24,7 +24,9 @@ import (
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir/generics"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/grapheval"
 	"github.com/gx-org/gx/interp"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -80,6 +82,23 @@ func paramName(param *ir.Field) string {
 	return param.Name.Name
 }
 
+// argType returns the type of an argument used to infer the values of generic parameters.
+// The type of an argument with an unknown type but a shape, for example a Python array,
+// is the array type given by its shape.
+func argType(arg hostio.Value) ir.Type {
+	typ := arg.Type()
+	shaper, isShaper := arg.(engine.EvalShaper)
+	if !ir.IsUnknown(typ) || !isShaper {
+		return typ
+	}
+	shape, err := shaper.EvalShape()
+	if err != nil {
+		// The argument is not an array.
+		return typ
+	}
+	return ir.NewArrayType(&ast.ArrayType{}, ir.TypeFromKind(irkind.Kind(shape.DType)), ir.NewRank(shape.Dimensions))
+}
+
 // argExprs returns IR expressions typed with the types of the values of the arguments.
 // Only the types of the arguments are used to infer the values of generic parameters.
 func argExprs(params []*ir.Field, args []hostio.Value) ([]ir.Expr, error) {
@@ -93,7 +112,7 @@ func argExprs(params []*ir.Field, args []hostio.Value) ([]ir.Expr, error) {
 		if name == nil {
 			name = &ast.Ident{Name: "_"}
 		}
-		exprs[i] = ir.NewIdent(&ir.LocalVarStorage{Src: name, Typ: arg.Type()})
+		exprs[i] = ir.NewIdent(&ir.LocalVarStorage{Src: name, Typ: argType(arg)})
 	}
 	return exprs, nil
 }
@@ -136,7 +155,7 @@ func (c coreFunc) evalGenValues(fetcher *inferFetcher, values []ir.GenericValue,
 
 // infer returns the values of the generic parameters of the function not set yet
 // inferred from the values of its arguments, as elements evaluated at compile time.
-func (c *funcCache) infer(fe *grapheval.FuncEval, args []hostio.Value) ([]hostio.Value, error) {
+func (c coreFunc) infer(fe *grapheval.FuncEval, args []hostio.Value) ([]hostio.Value, error) {
 	params := c.ftype.Params.Fields()
 	if len(args) != len(params) {
 		return nil, errors.Errorf("cannot infer the generic parameters of %s: got %d argument(s) but want %d", c.fn.Name(), len(args), len(params))

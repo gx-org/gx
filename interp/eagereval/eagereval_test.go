@@ -275,6 +275,56 @@ func GenericFn[N int, Shape []int](x [Shape...]float32) [Shape...]float32 { retu
 	}
 }
 
+// TestElementFromArgValueStructGenericParam checks that the arrays stored in the value
+// of a generic parameter of a structure type are converted into constants.
+func TestElementFromArgValueStructGenericParam(t *testing.T) {
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(`package testpkg
+
+type Pair struct {
+	A, B int
+}
+
+func AddPair[P Pair]() int { return P.A + P.B }`); err != nil {
+		t.Fatal(err)
+	}
+	fn := pkg.IR().FindFunc("AddPair").(*ir.FuncDecl)
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fn.FType)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fitp, err := itp.ForFile(pkg.IR().File(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairType := pkg.IR().Decls.TypeByName("Pair")
+	fields := make(map[string]ir.Element)
+	for name, val := range map[string]int64{"A": 1, "B": 2} {
+		arr, err := hostio.NewHostArrayFromFlat(ir.IntType(), []int64{val})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields[name] = arr
+	}
+	pairStruct, err := elements.NewStruct(pairType.Underlying.Val().(*ir.StructType), fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairEl, err := ops.ElementFromArgValue(fitp, fn.FType.GenParams.Fields.Fields()[0], 0, elements.NewNamedType(pairType, pairStruct))
+	if err != nil {
+		t.Fatalf("ElementFromArgValue(P) failed: %v", err)
+	}
+	expr, err := ir.ToSingleExpr(fitp, nil, pairEl)
+	if err != nil {
+		t.Fatalf("ToSingleExpr(P) failed: %v", err)
+	}
+	if got, want := expr.SourceString(nil), "testpkg.Pair{\n\tA: 1,\n\tB: 2,\n}"; got != want {
+		t.Errorf("ToSingleExpr(P) = %q, want %q", got, want)
+	}
+}
+
 func TestConcatDynamicShape(t *testing.T) {
 	bld := builder.New()
 	pkg := gxtest.BuildPackage(t, bld, `package testpkg`)
