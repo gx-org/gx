@@ -29,6 +29,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/togo"
+	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -232,19 +233,67 @@ func (n *Slice) SetAt(index ir.Element, val ir.Element) error {
 	return nil
 }
 
+func (n *Slice) hasScalarElementType() bool {
+	sliceType, ok := ir.Underlying(n.typ).(*ir.SliceType)
+	if !ok {
+		return false
+	}
+	elt, ok := sliceType.ElementType()
+	if !ok {
+		return false
+	}
+	k := ir.Underlying(elt).Kind()
+	return k != irkind.Invalid && irkind.IsConcrete(k)
+}
+
+func (n *Slice) elementLength(el ir.Element, scalarElts bool) (int, error) {
+	core, err := coreiface.ToCore(el)
+	if err != nil {
+		return 0, err
+	}
+	if core.Type().Kind() == irkind.Tuple {
+		tuple, err := cast.ToIfDef[*Tuple](core)
+		if err != nil {
+			return 0, err
+		}
+		return len(tuple.Elements()), nil
+	}
+	if !ir.IsUnknown(core.Type()) || !scalarElts {
+		return 1, nil
+	}
+	shaper, err := cast.ToIfDef[engine.EvalShaper](core)
+	if err != nil {
+		return 0, err
+	}
+	sh, err := shaper.EvalShape()
+	if err != nil {
+		return 0, err
+	}
+	if !sh.Ok() {
+		return 0, undef.Err()
+	}
+	if len(sh.Dimensions) == 0 {
+		return 1, nil
+	}
+	if len(sh.Dimensions) != 1 {
+		return 0, errors.Errorf("cannot determine length of %s element in %s", sh, n.typ.ReferString(nil))
+	}
+	if sh.Dimensions[0] < 0 {
+		return 0, undef.Err()
+	}
+	return sh.Dimensions[0], nil
+}
+
 // Length returns the value corresponding to calling the built-in len.
 func (n *Slice) Length(ev ir.Evaluator) (int, error) {
 	l := 0
+	scalarElts := n.hasScalarElementType()
 	for _, el := range n.Elements() {
-		if el.Type().Kind() != irkind.Tuple {
-			l++
-			continue
-		}
-		tuple, err := cast.ToIfDef[*Tuple](el)
+		elLen, err := n.elementLength(el, scalarElts)
 		if err != nil {
 			return -1, err
 		}
-		l += len(tuple.Elements())
+		l += elLen
 	}
 	return l, nil
 }

@@ -2,10 +2,16 @@ package elements_test
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/pkg/errors"
+	"github.com/gomlx/compute/dtypes"
+	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
+	"github.com/gx-org/gx/interp/engine"
 )
 
 type testInt int32
@@ -114,5 +120,74 @@ func TestSliceConcreteType(t *testing.T) {
 	}
 	if s.Type() != origType {
 		t.Errorf("s.Type() was mutated to %v, want %v", s.Type(), origType)
+	}
+}
+
+type fakeUnknownShaper struct {
+	sh  shapes.Shape
+	err error
+}
+
+func (fakeUnknownShaper) Type() ir.Type                      { return ir.UnknownType() }
+func (f fakeUnknownShaper) EvalShape() (shapes.Shape, error) { return f.sh, f.err }
+
+type fakeUnknownNoShaper struct{}
+
+func (fakeUnknownNoShaper) Type() ir.Type { return ir.UnknownType() }
+
+func TestSliceLengthUnknownShape(t *testing.T) {
+	anySlice := &ir.SliceType{DType: ir.TypeExpr(nil, ir.AnyType()), Rank: 1}
+	dynShape := shapes.Shape{DType: dtypes.Int32, Dimensions: []int{shapes.DynamicDim}}
+	evalErr := errors.New("eval shape failed")
+	cases := []struct {
+		name      string
+		sliceType ir.Type
+		elts      []ir.Element
+		want      int
+		wantUndef bool
+		wantErr   string
+	}{
+		{name: "scalar_tf_shape_zero_axes", elts: []ir.Element{fakeUnknownShaper{sh: shapes.Make(dtypes.Int32, 0)}}, want: 0},
+		{name: "known_rank_tf_shape", elts: []ir.Element{fakeUnknownShaper{sh: shapes.Make(dtypes.Int32, 2)}}, want: 2},
+		{name: "prefix_plus_known_rank_tf_shape", elts: []ir.Element{testInt(2), fakeUnknownShaper{sh: shapes.Make(dtypes.Int32, 2)}}, want: 3},
+		{name: "scalar_unknown_element", elts: []ir.Element{fakeUnknownShaper{sh: shapes.Make(dtypes.Int32)}}, want: 1},
+		{name: "interface_slice_keeps_1d_element_as_one", sliceType: anySlice, elts: []ir.Element{fakeUnknownShaper{sh: shapes.Make(dtypes.Float32, 3)}}, want: 1},
+		{name: "dynamic_rank_undef", elts: []ir.Element{fakeUnknownShaper{sh: dynShape}}, wantUndef: true},
+		{name: "invalid_shape_undef", elts: []ir.Element{elements.Unknown()}, wantUndef: true},
+		{name: "missing_eval_shaper_undef", elts: []ir.Element{fakeUnknownNoShaper{}}, wantUndef: true},
+		{name: "eval_shape_error_propagated", elts: []ir.Element{fakeUnknownShaper{err: evalErr}}, wantErr: "eval shape failed"},
+		{name: "non_1d_shape_error", elts: []ir.Element{fakeUnknownShaper{sh: shapes.Make(dtypes.Int32, 2, 3)}}, wantErr: "cannot determine length"},
+	}
+	var _ engine.EvalShaper = fakeUnknownShaper{}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sliceType := tc.sliceType
+			if sliceType == nil {
+				sliceType = ir.IntSliceType()
+			}
+			s, err := elements.NewSlice(sliceType, tc.elts)
+			if err != nil {
+				t.Fatalf("NewSlice() failed: %v", err)
+			}
+			got, err := s.Length(nil)
+			if tc.wantUndef {
+				if !undef.Is(err) {
+					t.Fatalf("Length() = (%d, %v), want undef error", got, err)
+				}
+				return
+			}
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Length() = (%d, %v), want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Length() failed: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("Length() = %d, want %d", got, tc.want)
+			}
+		})
 	}
 }
