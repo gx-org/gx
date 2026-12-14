@@ -72,6 +72,19 @@ func evalBlockStmt(ctx *Interpreter, body *ir.BlockStmt) ([]ir.Element, bool, er
 func evalDeclStmt(fitp *Interpreter, stmt *ir.DeclStmt) error {
 	frame := fitp.Context().CurrentFrame()
 	for _, spec := range stmt.Decls {
+		if spec.Call != nil {
+			vals, err := evalCall(fitp, spec.Call.FuncCall())
+			if err != nil {
+				return err
+			}
+			if len(vals) != len(spec.Exprs) {
+				return fmterr.InternalAt(fitp.File().FileSet(), spec.Src, "call returned %d values, want %d", len(vals), len(spec.Exprs))
+			}
+			for i, vr := range spec.Exprs {
+				frame.Define(vr.VName, vals[i])
+			}
+			continue
+		}
 		vals := make([]ir.Element, len(spec.Exprs))
 		for i, vr := range spec.Exprs {
 			if vr.Val != nil {

@@ -82,3 +82,46 @@ func testInitInferredSelfRef() int {
 	var a, b = 1, a // ERROR undefined: a
 	return a + b
 }
+
+func fTriple() (float32, int32, bool)
+
+func testInitCallTooFewTargets() float32 {
+	var a, b = fTriple() // ERROR assignment mismatch: 2 variable(s) but fTriple() returns 3 values
+	return a
+}
+
+func testInitCallTooManyTargets() float32 {
+	var a, b = fUint32() // ERROR assignment mismatch: 2 variable(s) but fUint32() returns 1 values
+	return float32(a + b)
+}
+
+func testInitCallVoid() float32 {
+	var a, b = fVoid() // ERROR assignment mismatch: 2 variable(s) but fVoid() returns 0 values
+	return a + b
+}
+
+func testInitCallTypeCast() float32 {
+	var a, b = float32(1) // ERROR assignment mismatch: 2 variable(s) but 1 value(s)
+	return a + b
+}
+
+func testInitCallExplicitTypeMismatch() float32 {
+	var a, b float32 = fPair() // ERROR cannot use uint32 as float32 value in assignment
+	return a + b
+}
+
+func testInitCallUndefinedNoCascade() float32 {
+	var a, b = fMissing() // ERROR undefined: fMissing
+	return a + b
+}
+
+//gx:compeval
+func fCompevalPairRequire(n int) (int, int) {
+	require(n > 0)
+	return n, n + 1
+}
+
+func testInitCallCompevalErrNoCascade() int {
+	var a, b = fCompevalPairRequire(0) // ERROR condition n > 0 not satisfied
+	return a + b
+}

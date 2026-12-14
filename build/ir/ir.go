@@ -1323,6 +1323,7 @@ type (
 		Src   *ast.ValueSpec
 		TypeV Type
 		Exprs []*VarExpr
+		Call  CallExpr
 	}
 
 	// ConstExpr is a name,expr constant pair.
@@ -1968,7 +1969,7 @@ func (cst *ConstExpr) Visit(f Finder) {
 
 func (*VarSpec) node() {}
 
-// Visit traverses the variable specification, its names, and its declared type.
+// Visit traverses the variable specification, its names, its declared type, and any multi-return initializer call.
 func (s *VarSpec) Visit(f Finder) {
 	s.visitSpec(f, s.Src.Pos(), s.Src.End())
 }
@@ -1981,6 +1982,9 @@ func (s *VarSpec) visitSpec(f Finder, start, end token.Pos) {
 		ve.Visit(f)
 	}
 	visitTypeRef(f, s.TypeV, s.Src.Type)
+	if s.Call != nil {
+		s.Call.Visit(f)
+	}
 }
 
 func (*VarExpr) node()    {}

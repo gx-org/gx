@@ -146,7 +146,19 @@ func processDeclStmt(pscope procScope, src *ast.DeclStmt) (stmtNode, bool) {
 		}
 
 		numNames, numValues := len(valueSpec.Names), len(valueSpec.Values)
-		if numValues > 0 && numNames != numValues {
+		vals := make([]exprNode, numValues)
+		for i, expr := range valueSpec.Values {
+			var valOk bool
+			vals[i], valOk = processExpr(pscope, expr)
+			ok = ok && valOk
+		}
+		if numValues == 1 && numNames > 1 {
+			if call, isCall := vals[0].(*callExpr); isCall {
+				vs.call = call
+				vals = nil
+			}
+		}
+		if vs.call == nil && numValues > 0 && numNames != numValues {
 			ok = pscope.Err().Appendf(valueSpec, "assignment mismatch: %d variable(s) but %d value(s)", numNames, numValues)
 		}
 
@@ -159,13 +171,11 @@ func processDeclStmt(pscope procScope, src *ast.DeclStmt) (stmtNode, bool) {
 				}
 				namesInSpec[name.Name] = true
 			}
-			var val ast.Expr
-			if i < numValues {
-				val = valueSpec.Values[i]
+			var val exprNode
+			if i < len(vals) {
+				val = vals[i]
 			}
-			vr, exprOk := vs.processVarExpr(pscope, name, val)
-			ok = ok && exprOk
-			vs.exprs = append(vs.exprs, vr)
+			vs.exprs = append(vs.exprs, &varExpr{spec: vs, name: name, val: val})
 		}
 		n.decls = append(n.decls, vs)
 	}
@@ -207,12 +217,23 @@ func (n *declStmt) buildStmt(scope stmtResolveScope) (ir.Stmt, bool, bool) {
 		if !declOk {
 			declsOk = false
 		}
-		for _, varExpr := range varSpec.Exprs {
-			if declOk && varExpr.Val != nil {
-				declsOk = defineStoreWithValue(scope, varExpr, varExpr.Val) && declsOk
-				continue
+		defined := false
+		if declOk && varSpec.Call != nil {
+			storages := make([]ir.Storage, len(varSpec.Exprs))
+			for i, varExpr := range varSpec.Exprs {
+				storages[i] = varExpr
 			}
-			declsOk = defineVarExpr(scope, varExpr) && declsOk
+			defined = defineStoresFromCall(scope, varSpec.Src, varSpec.Call, storages)
+			declsOk = defined && declsOk
+		}
+		if !defined {
+			for _, varExpr := range varSpec.Exprs {
+				if declOk && varExpr.Val != nil {
+					declsOk = defineStoreWithValue(scope, varExpr, varExpr.Val) && declsOk
+					continue
+				}
+				declsOk = defineVarExpr(scope, varExpr) && declsOk
+			}
 		}
 		decls = append(decls, varSpec)
 	}

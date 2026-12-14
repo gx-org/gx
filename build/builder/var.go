@@ -29,6 +29,7 @@ type varSpec struct {
 	bFile *file
 	exprs []*varExpr
 	typ   typeExprNode
+	call  *callExpr
 }
 
 var _ irb.Node[*pkgResolveScope] = (*varSpec)(nil)
@@ -56,14 +57,11 @@ func processVarSpec(pscope procScope, src *ast.ValueSpec) bool {
 	} else {
 		typeOk = pscope.Err().Appendf(src, "static variable has no type")
 	}
-	exprsOk := true
 	spec.exprs = make([]*varExpr, len(src.Names))
 	for i, name := range src.Names {
-		var exprOk bool
-		spec.exprs[i], exprOk = spec.processVarExpr(pscope, name, nil)
-		exprsOk = exprsOk && exprOk
+		spec.exprs[i] = &varExpr{spec: spec, name: name}
 	}
-	return typeOk && exprsOk && pscope.decls().registerStaticVar(spec)
+	return typeOk && pscope.decls().registerStaticVar(spec)
 }
 
 func (spec *varSpec) Build(ibld irBuilder) (ir.IR, bool) {
@@ -93,14 +91,6 @@ type varExpr struct {
 	spec *varSpec
 	name *ast.Ident
 	val  exprNode
-}
-
-func (spec *varSpec) processVarExpr(pscope procScope, name *ast.Ident, value ast.Expr) (*varExpr, bool) {
-	if value == nil {
-		return &varExpr{spec: spec, name: name}, true
-	}
-	val, ok := processExpr(pscope, value)
-	return &varExpr{spec: spec, name: name, val: val}, ok
 }
 
 func (vr *varExpr) build(ibld irBuilder) (*ir.VarExpr, bool) {
@@ -188,6 +178,11 @@ func (spec *varSpec) buildDecl(scope fnResolveScope) (*ir.VarSpec, bool) {
 		}
 	}
 
+	if spec.call != nil {
+		callOk := spec.buildDeclCall(scope, irSpec, ok)
+		return irSpec, ok && callOk
+	}
+
 	for _, childVarExpr := range spec.exprs {
 		irVar, childOk := childVarExpr.buildLocal(scope, irSpec.TypeV)
 		if !childOk {
@@ -198,4 +193,42 @@ func (spec *varSpec) buildDecl(scope fnResolveScope) (*ir.VarSpec, bool) {
 	}
 
 	return irSpec, ok
+}
+
+func (spec *varSpec) buildDeclCall(scope fnResolveScope, irSpec *ir.VarSpec, typeOk bool) bool {
+	irSpec.Exprs = make([]*ir.VarExpr, len(spec.exprs))
+	for i, childVarExpr := range spec.exprs {
+		irSpec.Exprs[i] = &ir.VarExpr{
+			Decl:  irSpec,
+			VName: childVarExpr.name,
+		}
+	}
+	expr, callOk := spec.call.buildExpr(scope)
+	if !callOk {
+		return false
+	}
+	call, isCall := expr.(ir.CallExpr)
+	if !isCall {
+		return scope.Err().Appendf(spec.src, "assignment mismatch: %d variable(s) but 1 value(s)", len(spec.exprs))
+	}
+	irSpec.Call = call
+	results := call.FuncCall().Callee.FuncType().Results.Fields()
+	if len(spec.exprs) != len(results) {
+		return scope.Err().Appendf(spec.src, "assignment mismatch: %d variable(s) but %s returns %d values", len(spec.exprs), call.SourceString(scope.fileScope().File()), len(results))
+	}
+
+	inferType := spec.typ == nil
+	ok := true
+	for i, irVar := range irSpec.Exprs {
+		resType := results[i].Type()
+		if inferType {
+			if irkind.IsNumber(resType.Kind()) {
+				resType = ir.DefaultNumberType(resType.Kind())
+			}
+			irVar.Typ = resType
+		} else if typeOk && !assignableToAt(scope, spec.call.source(), resType, irSpec.TypeV) {
+			ok = false
+		}
+	}
+	return ok
 }

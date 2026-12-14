@@ -95,6 +95,7 @@ func (v *validator) validate(node ir.IR) {
 		for _, expr := range nodeT.Exprs {
 			v.validate(expr)
 		}
+		v.validate(nodeT.Call)
 	case *ir.VarExpr:
 		v.validate(nodeT.Type())
 		v.validate(nodeT.Val)
