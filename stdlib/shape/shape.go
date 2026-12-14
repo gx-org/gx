@@ -42,6 +42,7 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("Pad", evalPad),
 		builtin.ImplementBuiltin("PadShape", padShape),
 		builtin.ImplementBuiltin("Split", evalSplit),
+		builtin.ImplementBuiltin("reduceSum", evalReduceSum),
 		builtin.ImplementBuiltin("Broadcast", evalBroadcast),
 		builtin.ImplementBuiltin("BroadcastInDim", evalBroadcastInDim),
 		builtin.ImplementBuiltin("BroadcastInDimShape", broadcastInDimShape),

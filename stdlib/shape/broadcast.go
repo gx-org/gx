@@ -122,3 +122,23 @@ func evalBroadcast(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genA
 	}
 	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
 }
+
+func evalReduceSum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	axisIndices, err := elements.Map(elements.IntFromElement, genArgs[0])
+	if err != nil {
+		return nil, err
+	}
+	if len(axisIndices) == 0 {
+		return []ir.Element{args[0]}, nil
+	}
+	mat := builtin.Materialiser(env)
+	x, err := materialise.Element(mat, args[0])
+	if err != nil {
+		return nil, err
+	}
+	op, err := env.Engine().Graph().ReduceSum(x, axisIndices...)
+	if err != nil {
+		return nil, err
+	}
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+}

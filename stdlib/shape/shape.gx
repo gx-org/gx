@@ -17,6 +17,7 @@ package shape
 import (
 	"cperrors"
 	"dtype"
+	"math/grad"
 )
 
 // DType is the datatype of an array.
@@ -54,7 +55,34 @@ func CheckBroadcast(s1, s2 []int) []int {
 	return s2
 }
 
+// gx:compeval
+func broadcastedAxes(src, dst []int) []int {
+	axes := []int{}
+	for i, s := range src {
+		if s == 1 && dst[i] != 1 {
+			axes = append(axes, i)
+		}
+	}
+	return axes
+}
+
+func reduceSum[Axes []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [ReduceAxes(Shape, Axes...)...]DType
+
+func vjpBroadcast[Dst []int, DT dtype.Nums, Src []int](x [Src...]DT) (
+	[CheckBroadcast(Src, Dst)...]DT,
+	func(res [CheckBroadcast(Src, Dst)...]DT) [Src...]DT,
+) {
+	fwd := Broadcast[Dst](x)
+	vjp := func(res [CheckBroadcast(Src, Dst)...]DT) [Src...]DT {
+		reduced := reduceSum[broadcastedAxes(Src, Dst)](res)
+		return [Src...]DT(reduced)
+	}
+	return fwd, vjp
+}
+
 // Broadcast a shape to another.
+//
+// gx:@grad.SetVJP(vjpBroadcast)
 func Broadcast[Dst []int, DT dtype.Nums, Src []int](x [Src...]DT) [CheckBroadcast(Src, Dst)...]DT
 
 // BroadcastInDimShape validates BroadcastInDim shapes and axes and returns Dst.
