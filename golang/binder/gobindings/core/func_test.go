@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"github.com/gomlx/compute"
-	"github.com/gomlx/compute/notimplemented"
+	"github.com/gomlx/compute/gobackend"
 	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/builder"
@@ -31,8 +31,9 @@ import (
 )
 
 // eagerBackend is a backend only supporting eager evaluation.
+// The graphs evaluating the values of generic parameters are built by the embedded backend.
 type eagerBackend struct {
-	notimplemented.Backend
+	compute.Backend
 }
 
 var _ eagereval.EagerBackend = (*eagerBackend)(nil)
@@ -49,7 +50,12 @@ func Zeros[N int]() [N]float32 {
 	return [N]float32{}
 }
 `)
-	dev, err := api.NewRuntime(&eagerBackend{}, bld).Device(0)
+	goBackend, err := gobackend.New("")
+	if err != nil {
+		t.Fatalf("gobackend.New() failed: %v", err)
+	}
+	t.Cleanup(goBackend.Finalize)
+	dev, err := api.NewRuntime(&eagerBackend{Backend: goBackend}, bld).Device(0)
 	if err != nil {
 		t.Fatalf("Device(0) failed: %v", err)
 	}
@@ -57,11 +63,18 @@ func Zeros[N int]() [N]float32 {
 	if err != nil {
 		t.Fatalf("NewFunc(%q, %q) failed: %v", "", "Zeros", err)
 	}
-	// Eager backends cannot compile graphs, so a generic function cannot be built
-	// ahead of time for the values of its generic parameters.
-	_, err = fn.BuildGen(types.Int(3).Bridge().GXValue())
+	// Eager backends cannot compile graphs: a generic function is specialised for the values
+	// of its generic parameters but cannot be compiled ahead of time.
+	spec, err := fn.BuildGen(types.Int(3).Bridge().GXValue())
+	if err != nil {
+		t.Fatalf("BuildGen(N=3) failed: %v", err)
+	}
+	if got := spec.FuncType().GenParams.Fields.Len(); got != 0 {
+		t.Errorf("BuildGen(N=3).FuncType() has %d generic parameter(s), want 0", got)
+	}
+	_, err = spec.Compile()
 	if want := "does not support graph compilation"; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("BuildGen(N=3) returned error %v, want an error containing %q", err, want)
+		t.Errorf("BuildGen(N=3).Compile() returned error %v, want an error containing %q", err, want)
 	}
 }
 
