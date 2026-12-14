@@ -44,6 +44,8 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("Split", evalSplit),
 		builtin.ImplementBuiltin("Broadcast", evalBroadcast),
 		builtin.ImplementBuiltin("Transpose", evalTranspose),
+		builtin.ImplementBuiltin("TransposeAxes", evalTransposeAxes),
+		builtin.ImplementBuiltin("TransposeAxesShape", transposeAxesShape),
 		builtin.ImplementBuiltin("Concat", evalConcat),
 		builtin.ImplementBuiltin("Slice", evalSlice),
 		builtin.ImplementBuiltin("ConcatAxis", concatAxis),

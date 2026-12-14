@@ -75,6 +75,15 @@ func Concat[Axis int, Shapes [][]int, DType dtype.Nums](x ...[varargsindex(Shape
 // Transpose an array.
 func Transpose[Shape []int, DType dtype.Nums](x [Shape...]DType) [ReverseAxes(Shape)...]DType
 
+// TransposeAxesShape computes the output shape of a TransposeAxes operation.
+//
+// gx:compeval
+func TransposeAxesShape(shape, perm []int) []int
+
+// TransposeAxes permutes the axes of x according to Perm.
+// Output axis i has length Shape[Perm[i]].
+func TransposeAxes[Perm []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [TransposeAxesShape(Shape, Perm)...]DType
+
 // GatherAxis computes the shape of a gather operation.
 //
 // gx:compeval
