@@ -41,5 +41,15 @@ func Const42() int32 {
 func CallConst42() int32 {
 	return Const42()
 }
+
+// Scale is a typed constant used to test imported package constants.
+const Scale = float32(2)
+
+const localOffset = float32(1)
+
+// ScaleOffset scales x after adding a package-private constant offset.
+func ScaleOffset(x float32) float32 {
+	return (x + localOffset) * Scale
+}
 `,
 }

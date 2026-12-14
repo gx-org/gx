@@ -1,0 +1,29 @@
+package const05
+
+import "math/grad"
+
+const c = [2]float32{2, 3}
+
+func f(x [2]float32) [2]float32 {
+	return c * x
+}
+
+func TestTypedArrayConst() ([2]float32, [2]float32) {
+	vjp := grad.Reverse(f)
+	trace(vjp)
+	y, bck := vjp([2]float32{1, 2})
+	return y, bck([2]float32{4, 5})
+	// Want:
+	// 0: [2]float32{2, 6}
+	// 1: [2]float32{8, 15}
+	// Trace:
+	// const05.gx:0
+	// 	func(x [2]float32) ([2]float32, func(res [2]float32) [2]float32) {
+	// 		fwd0 := c * x
+	// 		selfVJPFunc := func(res [2]float32) [2]float32 {
+	// 			bck0y := c * res
+	// 			return bck0y
+	// 		}
+	// 		return fwd0, selfVJPFunc
+	// 	}
+}

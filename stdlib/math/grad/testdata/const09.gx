@@ -1,0 +1,27 @@
+package const09
+
+import (
+	"math/grad"
+	"pkg1"
+)
+
+func TestImportedFuncWithConst() (float32, float32) {
+	vjp := grad.Reverse(pkg1.ScaleOffset)
+	trace(vjp)
+	y, bck := vjp(3)
+	return y, bck(1)
+	// Want:
+	// 0: float32(8)
+	// 1: float32(2)
+	// Trace:
+	// const09.gx:0
+	// 	func(x float32) (float32, func(res float32) float32) {
+	// 		fwd0 := x + pkg1.localOffset
+	// 		fwd1 := fwd0 * pkg1.Scale
+	// 		selfVJPFunc := func(res float32) float32 {
+	// 			bck1x := res * pkg1.Scale
+	// 			return bck1x
+	// 		}
+	// 		return fwd1, selfVJPFunc
+	// 	}
+}

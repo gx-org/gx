@@ -1,0 +1,29 @@
+package const02
+
+import "math/grad"
+
+const c float32 = 2
+
+func f(x float32) float32 {
+	return c * x
+}
+
+func TestTypedConst() (float32, float32) {
+	vjp := grad.Reverse(f)
+	trace(vjp)
+	y, bck := vjp(3)
+	return y, bck(1)
+	// Want:
+	// 0: float32(6)
+	// 1: float32(2)
+	// Trace:
+	// const02.gx:0
+	// 	func(x float32) (float32, func(res float32) float32) {
+	// 		fwd0 := c * x
+	// 		selfVJPFunc := func(res float32) float32 {
+	// 			bck0y := c * res
+	// 			return bck0y
+	// 		}
+	// 		return fwd0, selfVJPFunc
+	// 	}
+}

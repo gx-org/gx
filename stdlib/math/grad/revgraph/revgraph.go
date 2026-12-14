@@ -97,9 +97,20 @@ func New(macro *elements.MacroCall, fn ir.Func) (*Graph, error) {
 	fType := g.fn.FuncType()
 	// Register all names to avoid duplicates.
 	nameFields(g.unames, "recv", fType.Receiver)
-	g.nResults = nameFields(g.unames, "res", fType.Results)
 	g.nParams = nameFields(g.unames, "par", fType.Params)
 	g.unames.RegisterFieldNames(fType.GenParams.Fields)
+	file := g.fn.File()
+	for _, imp := range file.Imports {
+		g.unames.Register(imp.Name())
+	}
+	for _, spec := range file.Package.Decls.Consts {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				g.unames.Register(expr.VName.Name)
+			}
+		}
+	}
+	g.nResults = nameFields(g.unames, "res", fType.Results)
 	// Build the VJP params and function signatures.
 	var err error
 	g.wrts, err = wrt.Build(fType, g.nResults.fields)

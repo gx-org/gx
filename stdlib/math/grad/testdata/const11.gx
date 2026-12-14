@@ -1,0 +1,27 @@
+package const11
+
+import "math/grad"
+
+const c float32 = 2
+
+func f(x float32) float32 {
+	return x / c
+}
+
+// gx:=grad.Func(f, "x")
+func fGrad()
+
+func TestFuncGradWithTypedConst() (float32, float32) {
+	trace(fGrad)
+	return fGrad(6)
+	// Want:
+	// 0: float32(3)
+	// 1: float32(0.5)
+	// Trace:
+	// const11.gx:0
+	// 	func fGrad(x float32) (float32, float32) {
+	// 		y, xVJP := grad.Reverse(f)(x)
+	// 		res := float32(1)
+	// 		return y, xVJP(res)
+	// 	}
+}

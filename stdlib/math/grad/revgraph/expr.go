@@ -490,6 +490,30 @@ func (n *numberCastExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (
 	return special.ZeroExpr(), true
 }
 
+type constRef struct {
+	node[ir.Expr]
+}
+
+func (n *constRef) dependsOn(bckstmts *astOutWRT) bool {
+	return false
+}
+
+func (n *constRef) fieldPath() []*ir.Field {
+	return nil
+}
+
+func (n *constRef) buildForward(astmts *fwdStmts) ([]ast.Expr, bool) {
+	return []ast.Expr{n.irnode.Refer(astmts.graph.fn.File())}, true
+}
+
+func (n *constRef) forwardValue() (*special.Expr, bool) {
+	return special.New(n.irnode.Refer(n.graph.fn.File())), true
+}
+
+func (n *constRef) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
+	return special.ZeroExpr(), true
+}
+
 type fieldRef struct {
 	*ident
 	field *ir.Field
@@ -525,6 +549,11 @@ type ident struct {
 }
 
 func (p *processor) processIdent(isrc *ir.Ident) (expr, bool) {
+	if _, isConst := isrc.Stor.(*ir.ConstExpr); isConst {
+		return &constRef{
+			node: newNodeNoID[ir.Expr](p, isrc),
+		}, true
+	}
 	return &ident{
 		node: newNodeNoID[*ir.Ident](p, isrc),
 	}, true
@@ -755,18 +784,23 @@ type selectorExpr struct {
 	fwd          ast.SelectorExpr
 }
 
-func (p *processor) processSelectorExpr(isrc *ir.SelectorExpr) (*selectorExpr, bool) {
-	fieldStorage, isFieldStorage := isrc.Store().(*ir.FieldStorage)
-	if !isFieldStorage {
+func (p *processor) processSelectorExpr(isrc *ir.SelectorExpr) (expr, bool) {
+	switch stor := isrc.Store().(type) {
+	case *ir.ConstExpr:
+		return &constRef{
+			node: newNodeNoID[ir.Expr](p, isrc),
+		}, true
+	case *ir.FieldStorage:
+		x, xOk := p.processExpr(isrc.X)
+		return &selectorExpr{
+			fwd:          *isrc.Src,
+			fieldStorage: stor,
+			node:         newNodeNoID[*ir.SelectorExpr](p, isrc),
+			x:            x,
+		}, xOk
+	default:
 		return nil, p.fetcher.Err().Appendf(isrc.Src, "reverse of type %T not supported", isrc.Store())
 	}
-	x, xOk := p.processExpr(isrc.X)
-	return &selectorExpr{
-		fwd:          *isrc.Src,
-		fieldStorage: fieldStorage,
-		node:         newNodeNoID[*ir.SelectorExpr](p, isrc),
-		x:            x,
-	}, xOk
 }
 
 func (n *selectorExpr) dependsOn(bckstmts *astOutWRT) bool {
