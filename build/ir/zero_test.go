@@ -65,6 +65,8 @@ func TestNamedTypeArrayZero(t *testing.T) {
 		{newNamedType("A", irhelper.ArrayType(ir.Int32Type(), 2, 3)), "ir_test.A([2][3]int32(0))"},
 		// Named type defined from another named type.
 		{newNamedType("B", newNamedType("A", ir.Float64Type())), "0"},
+		{newNamedType("A", ir.BoolType()), "ir_test.A(false)"},
+		{newNamedType("A", irhelper.ArrayType(ir.BoolType(), 2)), "ir_test.A([2]bool(false))"},
 	} {
 		zero := testCase.named.Zero()
 		if zero == nil {
@@ -75,6 +77,26 @@ func TestNamedTypeArrayZero(t *testing.T) {
 		}
 		if got := zero.SourceString(nil); got != testCase.want {
 			t.Errorf("got %s, but want %s.Zero() = %s", got, testCase.named.Name(), testCase.want)
+		}
+	}
+}
+
+func TestArrayZero(t *testing.T) {
+	for _, testCase := range []struct {
+		typ  ir.ArrayType
+		want string
+	}{
+		{ir.Float32Type(), "0"},
+		{ir.BoolType(), "false"},
+		{irhelper.ArrayType(ir.Int32Type(), 2, 3), "[2][3]int32(0)"},
+		{irhelper.ArrayType(ir.BoolType(), 2, 3), "[2][3]bool(false)"},
+	} {
+		zero := testCase.typ.Zero()
+		if zero == nil {
+			t.Fatalf("got nil, but want %s.Zero() to return an expression", testCase.typ.ReferString(nil))
+		}
+		if got := zero.SourceString(nil); got != testCase.want {
+			t.Errorf("got %s, but want %s.Zero() = %s", got, testCase.typ.ReferString(nil), testCase.want)
 		}
 	}
 }

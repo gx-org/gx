@@ -1141,17 +1141,14 @@ func (s *arrayType) ArrayType() ast.Expr {
 
 // Zero returns a zero literal of this type
 func (s *arrayType) Zero() Expr {
-	cst := &NumberCastExpr{
-		X:   zero,
-		Typ: s.DataType(),
-	}
+	scalar := scalarZero(s.DataType())
 	if s.RankF.IsAtomic() {
-		return cst
+		return scalar
 	}
 	return &CastExpr{
 		Src: &ast.CallExpr{},
 		Typ: s,
-		X:   cst,
+		X:   scalar,
 	}
 }
 
