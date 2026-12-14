@@ -15,10 +15,8 @@
 package types
 
 import (
-	"fmt"
 	"slices"
 
-	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/dtypes/gotype"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
@@ -45,13 +43,9 @@ var _ Array[int64] = (*DeviceArray[int64])(nil)
 
 // NewDeviceArray returns a new Go array given a device value managed by GX.
 func NewDeviceArray[T gotype.Supported](val *hostio.DeviceArray) *DeviceArray[T] {
+	validateDeviceValue[T](val, deviceArrayBinding)
 	array := &DeviceArray[T]{}
 	array.baseBridge = newBaseBridge(array, val)
-	dtypeGot := val.Shape().DType
-	dtypeWant := dtypes.FromGenericsType[T]()
-	if dtypeGot != dtypeWant {
-		panic(fmt.Sprintf("assigning GX device value of shape %s to a Go binding array of data type %s", dtypeGot.String(), dtypeWant.String()))
-	}
 	return array
 }
 

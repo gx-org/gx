@@ -18,6 +18,7 @@ package types
 import (
 	"fmt"
 
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/dtypes/gotype"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api"
@@ -145,4 +146,36 @@ func NewArray[T gotype.Supported](arr hostio.Array) Array[T] {
 		return NewDeviceArray[T](deviceValue)
 	}
 	panic(fmt.Sprintf("cannot cast %T to a host or device GX array value", arr))
+}
+
+type deviceBindingKind uint8
+
+const (
+	deviceArrayBinding deviceBindingKind = iota
+	deviceAtomBinding
+)
+
+func validateDeviceValue[T gotype.Supported](val *hostio.DeviceArray, kind deviceBindingKind) {
+	dtypeWant := dtypes.FromGenericsType[T]()
+	shapeGot := val.Shape()
+	var dtypeGot dtypes.DType
+	var isScalar bool
+	if shapeGot.Ok() {
+		dtypeGot = shapeGot.DType
+		isScalar = shapeGot.IsScalar()
+	} else if arrayType, ok := ir.Underlying(val.Type()).(ir.ArrayType); ok {
+		dtypeGot = arrayType.DataType().Kind().DType()
+		isScalar = arrayType.Rank().IsAtomic()
+	}
+	if dtypeGot == dtypeWant && (kind != deviceAtomBinding || isScalar) {
+		return
+	}
+	got := "shape " + shapeGot.String()
+	if !shapeGot.Ok() {
+		got = "type " + val.Type().ReferString(nil)
+	}
+	if kind == deviceAtomBinding {
+		panic(fmt.Sprintf("assigning GX device value of %s to a Go binding atom of type %s", got, dtypeWant.String()))
+	}
+	panic(fmt.Sprintf("assigning GX device value of %s to a Go binding array of data type %s", got, dtypeWant.String()))
 }
