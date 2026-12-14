@@ -67,6 +67,9 @@ func extractGraphNodes(ao materialise.Materialiser, els []ir.Element) ([]compute
 
 // Compile a function that will be run on a device given some inputs.
 func Compile(dev *api.Device, fn ir.Func, p *processor.Processor, ao materialise.Materialiser, bld compute.Builder, outs []ir.Element) (*CompiledFunc, error) {
+	if dev.Backend().IsFinalized() {
+		return nil, errors.WithStack(compute.ErrBackendFinalized)
+	}
 	cg := &CompiledFunc{
 		fn:      fn,
 		process: p,
