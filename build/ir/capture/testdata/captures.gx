@@ -1,0 +1,198 @@
+package captures
+
+const factor = float32(4)
+
+var Bias float32
+
+//gx:unroll
+func unrollList() []int32 {
+	return []int32{7, 8}
+}
+
+func pair(x float32) (float32, float32) {
+	return x + 1, x * 2
+}
+
+func NoCapturesParamsAndOwnLocals(x float32) float32 {
+	fn := func(a float32) (res float32) {
+		local := a * 2
+		var declLocal float32
+		declLocal = 3
+		res = local + a + declLocal
+		return res
+	}
+	return fn(x)
+}
+
+func OwnRangeAndUnrollLoopVarsNotCaptured(xs [2]float32) float32 {
+	fn := func(a float32, arr [2]float32) float32 {
+		acc := a
+		for i, v := range arr {
+			acc += float32(i) + v
+		}
+		for i, v := range unrollList() {
+			acc += float32(i) + float32(v)
+		}
+		return acc
+	}
+	return fn(1, xs)
+}
+
+func SingleAssignLocalCapture(x float32) float32 {
+	k := x + 1
+	fn := func(a float32) float32 {
+		return a + k + k
+	}
+	return fn(x)
+}
+
+func ReassignedLocalAndMultiAssignCallResult(x float32) float32 {
+	k := x
+	k = k + 3
+	u, v := pair(x)
+	_, w := pair(u)
+	fn := func(a float32) float32 {
+		return a + k + u + v + w
+	}
+	return fn(x)
+}
+
+func WriteOnlyAssignAndCallReassignments(x float32) float32 {
+	k := x + 1
+	m := x + 2
+	n := x + 3
+	fn := func(a float32) float32 {
+		k = a + 2
+		m, _ = pair(a)
+		n += a
+		_ = a
+		return a
+	}
+	return fn(x) + k + m + n
+}
+
+func WriteOnlyRangeLoopVarReassignment(xs [2]float32) float32 {
+	acc := float32(0)
+	for _, v := range xs {
+		fn := func(a float32) float32 {
+			v = a + 2
+			return a
+		}
+		acc += fn(1) + v
+	}
+	return acc
+}
+
+func RangeLoopKeyAndValueCaptures(xs [2]float32) float32 {
+	acc := float32(0)
+	for i, v := range xs {
+		fn := func(a float32) float32 {
+			return a + float32(i) + v
+		}
+		acc += fn(v)
+	}
+	return acc
+}
+
+func UnrollLoopKeyAndValueCaptures(x float32) float32 {
+	acc := float32(0)
+	for i, v := range unrollList() {
+		fn := func(a float32) float32 {
+			return a + float32(i) + float32(v)
+		}
+		acc += fn(x)
+	}
+	return acc
+}
+
+func NestedFuncLitCapturesOuterCallerLocal(x float32) float32 {
+	outer := x + 2
+	fn := func(a float32) float32 {
+		mid := a * 3
+		inner := func(b float32) float32 {
+			return b + mid + outer
+		}
+		return inner(a)
+	}
+	return fn(x)
+}
+
+func NestedFuncLitInnerCapturesBothCallerAndEnclosingLocal(x float32) float32 {
+	outer := x + 2
+	fn := func(a float32) float32 {
+		mid := a * 3
+		inner := func(b float32) float32 {
+			return b + mid + outer
+		}
+		return inner(a)
+	}
+	return fn(x)
+}
+
+func NestedFuncLitUsesOuterParamNotCapturedByOuter(x float32) float32 {
+	fn := func(a float32) float32 {
+		inner := func(b float32) float32 {
+			return b + a
+		}
+		return inner(a)
+	}
+	return fn(x)
+}
+
+func IfInitLocalAndOpassignInChildBlock(x float32) float32 {
+	base := x + 1
+	fn := func(a float32) float32 {
+		y := base + a
+		if shadow := float32(5); true {
+			y += shadow
+		}
+		return a
+	}
+	return fn(x)
+}
+
+func IfInitSiblingShadowing(x float32) float32 {
+	if shadow := x + 2; true {
+		_ = shadow
+	}
+	base := x + 1
+	fn := func(a float32) float32 {
+		y := base + a
+		if shadow := float32(5); true {
+			y += shadow
+		}
+		if shadow := float32(6); true {
+			y += shadow
+		}
+		return y
+	}
+	return fn(x)
+}
+
+func IfInitCapturedByFuncLit(x float32) float32 {
+	if shadow := x + 1; true {
+		fn := func(a float32) float32 {
+			return a + shadow
+		}
+		return fn(x)
+	}
+	return x
+}
+
+func OpassignPreservesFirstReferenceOrder(x float32) float32 {
+	m := x + 1
+	k := x + 2
+	fn := func(a float32) float32 {
+		m += k
+		return a
+	}
+	return fn(x) + m
+}
+
+func PackageConstAndStaticVarAreNotCaptured(x float32) float32 {
+	k := x + 1
+	fn := func(a float32) float32 {
+		return a*factor + Bias + k
+	}
+	return fn(x)
+}
