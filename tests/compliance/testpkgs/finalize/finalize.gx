@@ -1,0 +1,24 @@
+// Package finalize provides GX functions for Finalize backend compliance tests.
+package finalize
+
+// Add computes x + x on a 4-element float32 vector.
+//
+// Upstream: Finalize/PostFinalizeErrors
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/finalize.go#L27-L149
+//
+// Intent: compiled and run via Go bindings before backend finalization, then
+// invoked again after Backend.Finalize to verify ErrBackendFinalized propagation.
+func Add(x [4]float32) [4]float32 {
+	return x + x
+}
+
+// ConcurrentAdd computes x + x on a 256-element float32 vector.
+//
+// Upstream: Finalize/ConcurrentExecuteAndFinalize
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/finalize.go#L151-L262
+//
+// Intent: executed concurrently across goroutines while Backend.Finalize runs
+// to verify thread-safe execution and ErrBackendFinalized reporting.
+func ConcurrentAdd(x [256]float32) [256]float32 {
+	return x + x
+}

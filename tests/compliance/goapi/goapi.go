@@ -16,6 +16,14 @@ var tests = []struct {
 			TestExecCompileAndExecute(t)
 		},
 	},
+	{
+		name: "TestFinalizePostFinalizeErrors",
+		test: TestFinalizePostFinalizeErrors,
+	},
+	{
+		name: "TestFinalizeConcurrentExecuteAndFinalize",
+		test: TestFinalizeConcurrentExecuteAndFinalize,
+	},
 }
 
 // Run executes all Go API compliance tests on dev using newRuntime to create fresh runtimes when needed.

@@ -206,6 +206,17 @@ Ops missing on the Go backend of the vendored `gomlx/compute` v0.1.33 include
   compliance tests run a single function invocation rather than comparing
   separate backend executions)
 - `Functions/Capabilities` (`function.go:16-21`; GX code cannot query backend capabilities)
+- `Finalize/PostFinalizeErrors` (`Builder.Compile`, `finalize.go:59-72,111-114`;
+  GX does not expose an uncompiled `compute.Builder` separately from tracing,
+  and tracing an uncompiled function after `Backend.Finalize()` panics on XLA
+  PJRT because `xla.Backend.Builder` returns `nil`)
+- `Finalize/PostFinalizeErrors` (`HasSharedBuffers`, `NewSharedBuffer`,
+  `sharedBuf.Data`, `sharedBuf.Finalize`,
+  `finalize.go:85-92,105-109,129-133,142-146`; GX does not expose shared-buffer
+  allocation or direct buffer data access)
+- `Finalize/PostFinalizeErrors` (`exec.Finalize`, `finalize.go:147-148`; GX Go
+  bindings manage compiled executables internally and do not expose
+  `Executable.Finalize`)
 
 ### Compiler and scheduling barriers
 
