@@ -9,6 +9,7 @@ import (
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
+	"github.com/gx-org/gx/internal/interp/coreiface"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/interp/engine"
@@ -115,10 +116,127 @@ type nodeElementsEngine interface {
 	ElementsFromNodes(ev ir.Evaluator, nodes []compute.Value, types []ir.Type) ([]ir.Element, error)
 }
 
-// BinaryOp is not supported yet.
+func convertOperandDType(gr compute.Function, val compute.Value, have, want dtypes.DType) (compute.Value, error) {
+	if want == dtypes.InvalidDType || have == want {
+		return val, nil
+	}
+	return gr.ConvertDType(val, want)
+}
+
+type binaryGraphOp struct {
+	fn    func(compute.Function, compute.Value, compute.Value) (compute.Value, error)
+	isCmp bool
+}
+
+var binaryGraphOps = map[token.Token]binaryGraphOp{
+	token.ADD: {fn: compute.Function.Add},
+	token.SUB: {fn: compute.Function.Sub},
+	token.MUL: {fn: compute.Function.Mul},
+	token.QUO: {fn: compute.Function.Div},
+	token.REM: {fn: compute.Function.Rem},
+	token.EQL: {fn: compute.Function.Equal, isCmp: true},
+	token.NEQ: {fn: compute.Function.NotEqual, isCmp: true},
+	token.LSS: {fn: compute.Function.LessThan, isCmp: true},
+	token.LEQ: {fn: compute.Function.LessOrEqual, isCmp: true},
+	token.GTR: {fn: compute.Function.GreaterThan, isCmp: true},
+	token.GEQ: {fn: compute.Function.GreaterOrEqual, isCmp: true},
+	token.SHL: {fn: compute.Function.ShiftLeft},
+	token.SHR: {fn: compute.Function.ShiftRightArithmetic},
+	token.AND: {fn: compute.Function.BitwiseAnd},
+	token.OR:  {fn: compute.Function.BitwiseOr},
+	token.XOR: {fn: compute.Function.BitwiseXor},
+}
+
+func dynamicOperandValue(el engine.NumericalElement) (compute.Value, error) {
+	core, err := coreiface.ToCore(el)
+	if err != nil {
+		return nil, err
+	}
+	if dyn, ok := core.(engine.DynamicDimensioner); ok {
+		spec := dyn.DynamicDimensionSpec()
+		if spec.Value == nil {
+			return nil, errors.Errorf("dynamic axis length %s has no runtime value", spec.Name)
+		}
+		return spec.Value, nil
+	}
+	if node, ok := core.(interface{ Value() compute.Value }); ok {
+		if val := node.Value(); val != nil {
+			return val, nil
+		}
+	}
+	return nil, errors.Errorf("cannot use %T in dynamic binary operation: no backend value", el)
+}
+
+func resolveBinaryDType(xDType, yDType dtypes.DType, typ ir.Type, isCmp bool) dtypes.DType {
+	if !isCmp {
+		if arr := ir.ToArrayType(typ); arr != nil {
+			if target := arr.DataType().Kind().DType(); target != dtypes.InvalidDType {
+				return target
+			}
+		}
+	}
+	if xDType == yDType {
+		return xDType
+	}
+	if xDType == dtypes.Int64 || yDType == dtypes.Int64 {
+		return dtypes.Int64
+	}
+	return xDType
+}
+
+// DynamicBinaryOp evaluates a binary expression involving a dynamic axis length
+// on the runtime backend values and wraps the result as a runtime element.
+func DynamicBinaryOp(env *engine.Env, expr *ir.BinaryExpr, x, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	spec, ok := binaryGraphOps[expr.Src.Op]
+	if !ok {
+		return nil, errors.Errorf("binary operator %s on dynamic axis length not supported", expr.Src.Op)
+	}
+	dynEng, ok := env.Engine().(engine.DynamicShapesEngine)
+	if !ok || !dynEng.Capabilities().HasDynamicShapes() {
+		return nil, errors.Errorf("dynamic shapes are not supported by engine %T", env.Engine())
+	}
+	creator, ok := env.Engine().(nodeElementsEngine)
+	if !ok {
+		return nil, errors.Errorf("engine %T does not support runtime scalar elements", env.Engine())
+	}
+	gr := env.Engine().Graph()
+	xVal, err := dynamicOperandValue(x)
+	if err != nil {
+		return nil, err
+	}
+	yVal, err := dynamicOperandValue(y)
+	if err != nil {
+		return nil, err
+	}
+	xSh, err := gr.Builder().OpShape(xVal)
+	if err != nil {
+		return nil, err
+	}
+	ySh, err := gr.Builder().OpShape(yVal)
+	if err != nil {
+		return nil, err
+	}
+	opDType := resolveBinaryDType(xSh.DType, ySh.DType, typ, spec.isCmp)
+	if xVal, err = convertOperandDType(gr, xVal, xSh.DType, opDType); err != nil {
+		return nil, err
+	}
+	if yVal, err = convertOperandDType(gr, yVal, ySh.DType, opDType); err != nil {
+		return nil, err
+	}
+	resVal, err := spec.fn(gr, xVal, yVal)
+	if err != nil {
+		return nil, err
+	}
+	els, err := creator.ElementsFromNodes(env.ExprEval(), []compute.Value{resVal}, []ir.Type{typ})
+	if err != nil {
+		return nil, err
+	}
+	return ToNumericalElement(els[0])
+}
+
+// BinaryOp evaluates binary arithmetic on the runtime dimension value when supported.
 func (d *DynamicAxis) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
-	// TODO(b/594726324): compute binary operations on the runtime value.
-	return nil, errors.Errorf("binary operator %s on dynamic axis length %s not supported", expr.Src.Op, d.spec.Name)
+	return DynamicBinaryOp(env, expr, d, y, typ)
 }
 
 // Cast the static value of the axis length.

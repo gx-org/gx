@@ -249,3 +249,165 @@ func TestDynamicAxisUnaryOp(t *testing.T) {
 		}
 	})
 }
+
+type underNumElement struct {
+	engine.NumericalElement
+	under ir.Element
+}
+
+func (w underNumElement) Under() (ir.Element, error) { return w.under, nil }
+
+func binExpr(op token.Token) *ir.BinaryExpr {
+	return &ir.BinaryExpr{Src: &gxast.BinaryExpr{Op: op}}
+}
+
+func mustConst(t *testing.T, env *engine.Env, v int) engine.ConstantElement {
+	t.Helper()
+	el, err := env.Engine().ElementFromHostValue(nil, numbers.NewInt(v))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return el
+}
+
+func runBinaryOps(t *testing.T, dimDType, inputDType dtypes.DType, typ ir.Type, wantDType dtypes.DType) {
+	t.Helper()
+	bck, bld, env, batch := setupGoDynamicEnv(t, dimDType)
+	fn := bld.Main()
+	if inputDType != dtypes.InvalidDType {
+		val, err := fn.ConvertDType(batch.DynamicDimensionSpec().Value, inputDType)
+		if err != nil {
+			t.Fatalf("ConvertDType(%s) failed: %v", inputDType, err)
+		}
+		batch = elements.NewDynamicAxis("batch", val)
+	}
+	wrapped := underNumElement{NumericalElement: batch, under: batch}
+	ten := mustConst(t, env, 10)
+
+	specs := []struct {
+		op      token.Token
+		lhsDyn  bool
+		rhs     engine.NumericalElement
+		resType ir.Type
+		wantInt func(int64) int64
+		wantCmp func(int64) bool
+	}{
+		{op: token.ADD, lhsDyn: true, rhs: mustConst(t, env, 3), resType: typ, wantInt: func(b int64) int64 { return b + 3 }},
+		{op: token.SUB, lhsDyn: false, rhs: batch, resType: typ, wantInt: func(b int64) int64 { return 10 - b }},
+		{op: token.ADD, lhsDyn: false, rhs: wrapped, resType: typ, wantInt: func(b int64) int64 { return 10 + b }},
+		{op: token.MUL, lhsDyn: true, rhs: batch, resType: typ, wantInt: func(b int64) int64 { return b * b }},
+		{op: token.QUO, lhsDyn: true, rhs: mustConst(t, env, 2), resType: typ, wantInt: func(b int64) int64 { return b / 2 }},
+		{op: token.REM, lhsDyn: true, rhs: mustConst(t, env, 3), resType: typ, wantInt: func(b int64) int64 { return b % 3 }},
+		{op: token.SHL, lhsDyn: true, rhs: mustConst(t, env, 1), resType: typ, wantInt: func(b int64) int64 { return b << 1 }},
+		{op: token.SHR, lhsDyn: true, rhs: mustConst(t, env, 1), resType: typ, wantInt: func(b int64) int64 { return b >> 1 }},
+		{op: token.AND, lhsDyn: true, rhs: mustConst(t, env, 3), resType: typ, wantInt: func(b int64) int64 { return b & 3 }},
+		{op: token.OR, lhsDyn: true, rhs: mustConst(t, env, 1), resType: typ, wantInt: func(b int64) int64 { return b | 1 }},
+		{op: token.XOR, lhsDyn: true, rhs: mustConst(t, env, 3), resType: typ, wantInt: func(b int64) int64 { return b ^ 3 }},
+		{op: token.EQL, lhsDyn: true, rhs: mustConst(t, env, 6), resType: ir.BoolType(), wantCmp: func(b int64) bool { return b == 6 }},
+		{op: token.NEQ, lhsDyn: true, rhs: mustConst(t, env, 6), resType: ir.BoolType(), wantCmp: func(b int64) bool { return b != 6 }},
+		{op: token.LSS, lhsDyn: true, rhs: mustConst(t, env, 8), resType: ir.BoolType(), wantCmp: func(b int64) bool { return b < 8 }},
+		{op: token.LEQ, lhsDyn: false, rhs: batch, resType: ir.BoolType(), wantCmp: func(b int64) bool { return 10 <= b }},
+		{op: token.GTR, lhsDyn: true, rhs: mustConst(t, env, 6), resType: ir.BoolType(), wantCmp: func(b int64) bool { return b > 6 }},
+		{op: token.GEQ, lhsDyn: true, rhs: mustConst(t, env, 7), resType: ir.BoolType(), wantCmp: func(b int64) bool { return b >= 7 }},
+	}
+
+	outs := make([]compute.Value, len(specs))
+	for i, s := range specs {
+		var el engine.NumericalElement
+		var err error
+		if s.lhsDyn {
+			el, err = batch.BinaryOp(env, binExpr(s.op), s.rhs, s.resType)
+		} else {
+			el, err = elements.DynamicBinaryOp(env, binExpr(s.op), ten, s.rhs, s.resType)
+		}
+		if err != nil {
+			t.Fatalf("op %s failed: %v", s.op, err)
+		}
+		if _, isConst := el.(engine.ConstantElement); isConst {
+			t.Fatalf("op %s returned ConstantElement %T, want runtime scalar", s.op, el)
+		}
+		wantOutDType := wantDType
+		if s.wantCmp != nil {
+			wantOutDType = dtypes.Bool
+		}
+		if sh, err := elements.ShapeFromElement(el); err != nil || !sh.IsScalar() || sh.DType != wantOutDType {
+			t.Fatalf("op %s EvalShape() = (%s, %v), want scalar %s", s.op, sh, err, wantOutDType)
+		}
+		outs[i] = el.(*testGoNode).Value()
+	}
+	if err := fn.Return(outs, nil); err != nil {
+		t.Fatalf("Return() failed: %v", err)
+	}
+	exec, err := bld.Compile()
+	if err != nil {
+		t.Fatalf("Compile() failed: %v", err)
+	}
+	defer exec.Finalize()
+
+	for _, batchSize := range []int{6, 10} {
+		buf, err := bck.BufferFromFlatData(0, make([]float32, batchSize*3), shapes.Make(dtypes.Float32, batchSize, 3))
+		if err != nil {
+			t.Fatalf("BufferFromFlatData(%d) failed: %v", batchSize, err)
+		}
+		res, err := exec.Execute([]compute.Buffer{buf}, []bool{false}, 0)
+		if err != nil {
+			t.Fatalf("Execute(%d) failed: %v", batchSize, err)
+		}
+		b := int64(batchSize)
+		for i, s := range specs {
+			if s.wantInt != nil {
+				if got := readScalarInt64(t, res[i], wantDType); got != s.wantInt(b) {
+					t.Errorf("batch=%d op %s = %d, want %d", batchSize, s.op, got, s.wantInt(b))
+				}
+				continue
+			}
+			got := []bool{false}
+			if err := res[i].ToFlatData(got); err != nil {
+				t.Fatalf("ToFlatData(bool) failed: %v", err)
+			}
+			if got[0] != s.wantCmp(b) {
+				t.Errorf("batch=%d cmp %s = %v, want %v", batchSize, s.op, got[0], s.wantCmp(b))
+			}
+		}
+	}
+}
+
+func TestDynamicAxisBinaryOp(t *testing.T) {
+	t.Run("int64", func(t *testing.T) {
+		runBinaryOps(t, dtypes.InvalidDType, dtypes.InvalidDType, ir.IntType(), dtypes.Int64)
+	})
+	t.Run("int32_to_int64", func(t *testing.T) {
+		runBinaryOps(t, dtypes.Int32, dtypes.Int32, ir.IntType(), dtypes.Int64)
+	})
+	t.Run("int32", func(t *testing.T) {
+		runBinaryOps(t, dtypes.Int32, dtypes.Int32, ir.Int32Type(), dtypes.Int32)
+	})
+	t.Run("errors", func(t *testing.T) {
+		_, bld, env, batch := setupGoDynamicEnv(t, dtypes.InvalidDType)
+		caps := env.Engine().(engine.DynamicShapesEngine).Capabilities()
+		nilAxis := elements.NewDynamicAxis("unresolved", nil)
+		one := mustConst(t, env, 1)
+		staticEnv := engine.NewEnv(nil, nil, func(*engine.Env) ir.Evaluator { return nil }, &goNoNodesEngine{fn: bld.Main()})
+		noCapsEnv := engine.NewEnv(nil, nil, func(*engine.Env) ir.Evaluator { return nil }, &goStaticEngine{fn: bld.Main()})
+		noNodesEnv := engine.NewEnv(nil, nil, func(*engine.Env) ir.Evaluator { return nil }, &goNoNodesEngine{fn: bld.Main(), caps: caps})
+		for _, tc := range []struct {
+			name    string
+			env     *engine.Env
+			op      token.Token
+			x, y    engine.NumericalElement
+			wantErr string
+		}{
+			{"unsupported_op", env, token.ARROW, batch, one, "not supported"},
+			{"nil_lhs_value", env, token.ADD, nilAxis, one, "has no runtime value"},
+			{"nil_rhs_value", env, token.ADD, batch, nilAxis, "has no runtime value"},
+			{"nil_rhs_element", env, token.ADD, batch, nil, "no backend value"},
+			{"static_engine", staticEnv, token.ADD, batch, one, "dynamic shapes are not supported"},
+			{"non_dynamic_engine", noCapsEnv, token.ADD, batch, one, "dynamic shapes are not supported"},
+			{"missing_elements_from_nodes", noNodesEnv, token.ADD, batch, one, "does not support runtime scalar elements"},
+		} {
+			if _, err := tc.x.BinaryOp(tc.env, binExpr(tc.op), tc.y, ir.IntType()); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%s: error = %v, want substring %q", tc.name, err, tc.wantErr)
+			}
+		}
+	})
+}
