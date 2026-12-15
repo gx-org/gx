@@ -477,3 +477,25 @@ func TestGenericTupleReturn() ([4]float32, [4]float64) {
 	// 0: [4]float32{5, 7, 9, 11}
 	// 1: [4]float64{5, 7, 9, 11}
 }
+
+func (b Box[N, T]) scale(s T) [N]T {
+	return b.val*s + b.opt
+}
+
+func (b Box[N, T]) scaleAndShift[M int](y [M]T, shift T) ([N]T, [M]T) {
+	return b.val * shift, y + b.opt
+}
+
+func callBoxMethods[N, M int, T dtype.Floats](v [N]T, y [M]T, opt, s T) ([N]T, [N]T, [M]T) {
+	box := Box[N, T]{val: v, opt: opt}
+	a, b := box.scaleAndShift[M](y, s)
+	return box.scale(s), a, b
+}
+
+func TestGenericMethodReceivers() ([2]float32, [2]float32, [3]float32) {
+	return callBoxMethods[2, 3, float32]([2]float32{1, 2}, [3]float32{5, 6, 7}, 10, 2)
+	// Want:
+	// 0: [2]float32{12, 14}
+	// 1: [2]float32{2, 4}
+	// 2: [3]float32{15, 16, 17}
+}

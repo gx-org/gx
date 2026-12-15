@@ -352,6 +352,9 @@ func concreteSliceType(fr ir.Evaluator, st *ir.SliceType, done concretized) (*ir
 }
 
 func concreteVarArgsType(fr ir.Evaluator, vt *ir.VarArgsType, done concretized) (*ir.VarArgsType, error) {
+	if vt == nil {
+		return nil, nil
+	}
 	sliceType, err := concreteSliceType(fr, vt.Typ, done)
 	if err != nil {
 		return nil, err
@@ -399,6 +402,10 @@ func concreteTupleType(fr ir.Evaluator, tt *ir.TupleType, done concretized) (*ir
 }
 
 func concreteFuncType(fr ir.Evaluator, ft *ir.FuncType, done concretized) (*ir.FuncType, error) {
+	receiver, err := concreteFieldList(fr, ft.Receiver, done)
+	if err != nil {
+		return nil, err
+	}
 	params, err := concreteFieldList(fr, ft.Params, done)
 	if err != nil {
 		return nil, err
@@ -407,12 +414,18 @@ func concreteFuncType(fr ir.Evaluator, ft *ir.FuncType, done concretized) (*ir.F
 	if err != nil {
 		return nil, err
 	}
-	if params == ft.Params && results == ft.Results {
+	varArgs, err := concreteVarArgsType(fr, ft.VarArgs, done)
+	if err != nil {
+		return nil, err
+	}
+	if receiver == ft.Receiver && params == ft.Params && results == ft.Results && varArgs == ft.VarArgs {
 		return ft, nil
 	}
 	cFunc := *ft
+	cFunc.Receiver = receiver
 	cFunc.Params = params
 	cFunc.Results = results
+	cFunc.VarArgs = varArgs
 	return &cFunc, nil
 }
 
@@ -435,7 +448,7 @@ func concrete(fr ir.Evaluator, tp ir.Type, done concretized) (ir.Type, error) {
 	case *ir.FuncType:
 		return concreteFuncType(fr, tpT, done)
 	}
-	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || tp.Kind() == irkind.Interface || ir.IsUnknown(tp) {
+	if irkind.IsConcrete(tp.Kind()) || tp.Kind() == irkind.String || tp.Kind() == irkind.Interface || tp.Kind() == irkind.Builtin || ir.IsUnknown(tp) {
 		return tp, nil
 	}
 	return tp, fmterr.Internalf("cannot compute the concrete atomic type of %s:%T: not supported", tp.ReferString(fr.File()), tp)

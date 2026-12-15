@@ -1579,3 +1579,62 @@ func Slice() []int32 { return []int32{1, 2} }
 		})
 	}
 }
+
+func TestConcreteFuncTypeAndBuiltin(t *testing.T) {
+	const src = `package testpkg
+type floats interface { float32 | float64 }
+type Box[A int, T floats] struct { v [A]T }
+func (b Box[A, T]) scale(s T) [A]T { return b.v * s }
+type ConcreteBox struct { v [2]float32 }
+func (b ConcreteBox) scale(s float32) [2]float32 { return b.v * s }
+func collectVar[A int, T floats](xs ...[A]T) [][A]T { return xs }
+func collectConcrete(xs ...float32) []float32 { return xs }
+`
+	bld := builder.New()
+	pkg := bld.NewIncrementalPackage("testpkg")
+	if err := pkg.Build(src); err != nil {
+		t.Fatalf("pkg.Build failed: %v", err)
+	}
+	file := pkg.IR().File("")
+	concreteDecl := pkg.IR().FindFunc("collectConcrete").(*ir.FuncDecl)
+	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, concreteDecl.FType)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatalf("interp.New failed: %v", err)
+	}
+	fitp, err := itp.ForFile(file)
+	if err != nil {
+		t.Fatalf("itp.ForFile failed: %v", err)
+	}
+	aEl, err := fitp.EvalExpr(irhelper.IntNumberAs(4, ir.IntType()))
+	if err != nil {
+		t.Fatalf("EvalExpr(4) failed: %v", err)
+	}
+	subFitp, err := fitp.SubInterp(nil, map[string]ir.Element{"A": aEl, "T": elements.NewGenType(ir.Float32Type())})
+	if err != nil {
+		t.Fatalf("SubInterp failed: %v", err)
+	}
+	for _, tc := range []struct {
+		name, gotStr, origStr string
+		concreteFT, genericFT *ir.FuncType
+		extract               func(*ir.FuncType) string
+	}{
+		{"VarArgs", "[][4]float32", "[][A]T", concreteDecl.FType, pkg.IR().FindFunc("collectVar").(*ir.FuncDecl).FType, func(ft *ir.FuncType) string { return ft.VarArgs.Typ.ReferString(file) }},
+		{"Receiver", "Box[4, float32]", "Box[A, T]", pkg.IR().Decls.TypeByName("ConcreteBox").Meths[0].FuncType(), pkg.IR().Decls.TypeByName("Box").Meths[0].FuncType(), func(ft *ir.FuncType) string { return ft.Receiver.Fields()[0].Type().ReferString(file) }},
+	} {
+		if got, err := concrete.Concrete(fitp, tc.concreteFT); err != nil || got != tc.concreteFT {
+			t.Errorf("%s concrete.Concrete = (%p, %v), want (%p, nil)", tc.name, got, err, tc.concreteFT)
+		}
+		got, err := concrete.Concrete(subFitp, tc.genericFT)
+		if err != nil {
+			t.Fatalf("%s concrete.Concrete(generic) failed: %v", tc.name, err)
+		}
+		if gotFT := got.(*ir.FuncType); gotFT == tc.genericFT || tc.extract(gotFT) != tc.gotStr || tc.extract(tc.genericFT) != tc.origStr {
+			t.Errorf("%s got=%q orig=%q same=%v, want (%q, %q, false)", tc.name, tc.extract(gotFT), tc.extract(tc.genericFT), gotFT == tc.genericFT, tc.gotStr, tc.origStr)
+		}
+	}
+	bt := &ir.BuiltinType{}
+	if got, err := concrete.Concrete(fitp, bt); err != nil || got != bt {
+		t.Errorf("concrete.Concrete(BuiltinType) = (%p, %v), want (%p, nil)", got, err, bt)
+	}
+}
