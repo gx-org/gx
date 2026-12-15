@@ -82,7 +82,7 @@ type DeviceArray struct {
 var (
 	_ Array               = (*DeviceArray)(nil)
 	_ coreiface.Finalizer = (*DeviceArray)(nil)
-	_ toHoster            = (*DeviceArray)(nil)
+	_ ToHoster            = (*DeviceArray)(nil)
 )
 
 // NewDeviceArray returns a new array managed by GX.
@@ -99,11 +99,6 @@ func NewDeviceArray(typ ir.Type, handle compute.Buffer) (*DeviceArray, error) {
 		baseArray: base,
 		handle:    handle,
 	}, nil
-}
-
-// ToHost transfers the value to the host.
-func (a *DeviceArray) ToHost() (ir.Element, error) {
-	return a.ToHostArray()
 }
 
 // Finalize releases the device buffer.
@@ -186,7 +181,7 @@ func (a *DeviceArray) ToDevice(bck compute.Backend, dev compute.DeviceNum) (*Dev
 
 // SourceString returns the GX source code of the implementation.
 func (a *DeviceArray) SourceString(from *ir.File) string {
-	host, err := a.ToHost()
+	host, err := a.ToHostArray()
 	var hostS string
 	if err != nil {
 		hostS = err.Error()
@@ -242,7 +237,10 @@ type HostArray struct {
 	data hostData
 }
 
-var _ Array = (*HostArray)(nil)
+var (
+	_ Array    = (*HostArray)(nil)
+	_ ToHoster = (*HostArray)(nil)
+)
 
 // NewHostArrayFromData returns a new host array from a HostData structure.
 func NewHostArrayFromData[T gotype.Supported](typ ir.Type, data *HostData[T]) (*HostArray, error) {

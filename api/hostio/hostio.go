@@ -67,17 +67,18 @@ func AtomIntegerValue[T gotype.Integer](typ ir.Type, val T) (*HostArray, error) 
 	return NewHostArrayFromFlat(typ, []T{val})
 }
 
-type toHoster interface {
-	ToHost() (ir.Element, error)
+// ToHoster is a value that can be transferred to a host array.
+type ToHoster interface {
+	ToHostArray() (*HostArray, error)
 }
 
 func toHost(el ir.Element) (ir.Element, error) {
 	return elements.Transform(func(leaf ir.Element) (ir.Element, error) {
-		v, ok := leaf.(toHoster)
+		v, ok := leaf.(ToHoster)
 		if !ok {
 			return leaf, nil
 		}
-		return v.ToHost()
+		return v.ToHostArray()
 	}, el)
 }
 
