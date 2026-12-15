@@ -52,6 +52,13 @@ type (
 		EvalCond(ctx ir.Evaluator, el ir.Element) (bool, error)
 	}
 
+	// DynamicShapesEngine is an optional interface implemented by engines whose
+	// backend reports capabilities for dynamic shapes and compute.DynamicOps.
+	DynamicShapesEngine interface {
+		Engine
+		Capabilities() compute.Capabilities
+	}
+
 	// DynamicDimensioner is implemented by an axis-length element backed by a
 	// runtime backend scalar Value alongside its static DynamicDim (-1) sentinel.
 	DynamicDimensioner interface {

@@ -1,8 +1,11 @@
 package elements
 
 import (
+	"go/token"
+
 	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
@@ -64,10 +67,52 @@ func (d *DynamicAxis) Type() ir.Type {
 	return dynamicDim.Type()
 }
 
-// UnaryOp is not supported yet.
+// UnaryOp evaluates unary arithmetic on the runtime dimension value when supported.
 func (d *DynamicAxis) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (engine.NumericalElement, error) {
-	// TODO(b/594726324): compute unary operations on the runtime value.
-	return nil, errors.Errorf("unary operator %s on dynamic axis length %s not supported", expr.Src.Op, d.spec.Name)
+	if expr.Src.Op == token.ADD {
+		return d, nil
+	}
+	if expr.Src.Op != token.SUB {
+		return nil, errors.Errorf("unary operator %s on dynamic axis length %s not supported", expr.Src.Op, d.spec.Name)
+	}
+	dynEng, ok := env.Engine().(engine.DynamicShapesEngine)
+	if !ok || !dynEng.Capabilities().HasDynamicShapes() {
+		return nil, errors.Errorf("dynamic shapes are not supported by engine %T", env.Engine())
+	}
+	creator, ok := env.Engine().(nodeElementsEngine)
+	if !ok {
+		return nil, errors.Errorf("engine %T does not support runtime scalar elements", env.Engine())
+	}
+	if d.spec.Value == nil {
+		return nil, errors.Errorf("dynamic axis length %s has no runtime value", d.spec.Name)
+	}
+	gr := env.Engine().Graph()
+	negVal, err := gr.Neg(d.spec.Value)
+	if err != nil {
+		return nil, err
+	}
+	if arr := ir.ToArrayType(typ); arr != nil {
+		if targetDType := arr.DataType().Kind().DType(); targetDType != dtypes.InvalidDType {
+			sh, err := gr.Builder().OpShape(negVal)
+			if err != nil {
+				return nil, err
+			}
+			if sh.DType != targetDType {
+				if negVal, err = gr.ConvertDType(negVal, targetDType); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	els, err := creator.ElementsFromNodes(env.ExprEval(), []compute.Value{negVal}, []ir.Type{typ})
+	if err != nil {
+		return nil, err
+	}
+	return ToNumericalElement(els[0])
+}
+
+type nodeElementsEngine interface {
+	ElementsFromNodes(ev ir.Evaluator, nodes []compute.Value, types []ir.Type) ([]ir.Element, error)
 }
 
 // BinaryOp is not supported yet.
