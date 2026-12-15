@@ -158,3 +158,38 @@ func TestNames(t *testing.T) {
 		}
 	}
 }
+
+func TestHas(t *testing.T) {
+	unames := uname.New()
+	if unames.Has("a") {
+		t.Errorf("Has(%q) = true before Register, want false", "a")
+	}
+
+	unames.Register("a")
+	if !unames.Has("a") {
+		t.Errorf("Has(%q) = false after Register, want true", "a")
+	}
+	if unames.Has("b") {
+		t.Errorf("Has(%q) = true before registration, want false", "b")
+	}
+
+	for _, tc := range []struct {
+		root string
+		want string
+	}{
+		{root: "x", want: "x"},
+		{root: "x", want: "x1"},
+		{root: "x1", want: "x1_1"},
+	} {
+		got := unames.Name(tc.root)
+		if got != tc.want {
+			t.Fatalf("Name(%q) = %q, want %q", tc.root, got, tc.want)
+		}
+		if !unames.Has(got) {
+			t.Errorf("Has(%q) = false after Name(%q), want true", got, tc.root)
+		}
+	}
+	if unames.Has("x2") {
+		t.Errorf("Has(%q) = true for unused name, want false", "x2")
+	}
+}

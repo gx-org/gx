@@ -112,6 +112,23 @@ func New(macro *elements.MacroCall, fn ir.Func) (*Graph, error) {
 			}
 		}
 	}
+	for _, tp := range file.Package.Decls.Types {
+		if ir.ValidName(tp.Name()) {
+			g.unames.Register(tp.Name())
+		}
+	}
+	for _, fn := range file.Package.Decls.Funcs {
+		if ir.ValidName(fn.Name()) {
+			g.unames.Register(fn.Name())
+		}
+	}
+	for _, spec := range file.Package.Decls.Vars {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				g.unames.Register(expr.VName.Name)
+			}
+		}
+	}
 	g.nResults = nameFields(g.unames, "res", fType.Results)
 	// Build the VJP params and function signatures.
 	var err error
