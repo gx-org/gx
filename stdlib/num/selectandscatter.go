@@ -46,7 +46,7 @@ func makeSelectAndScatterShape(paramName string, el ir.Element) (shapes.Shape, e
 	return shapes.Make(dtypes.Float32, dims...), nil
 }
 
-func evalSelectAndScatterShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalSelectAndScatterShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	operandShape, err := makeSelectAndScatterShape("operand", args[0])
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func evalSelectAndScatterShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.E
 type selectAndScatterFunc = func(operand, source compute.Value, windowDimensions, windowStrides []int, paddings [][2]int) (compute.Value, error)
 
 func buildSelectAndScatter(name string, f func(compute.Function) selectAndScatterFunc) builtin.Builder {
-	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 		p, err := parseSelectAndScatterParams(genArgs[:3])
 		if err != nil {
 			return nil, err
@@ -90,6 +90,6 @@ func buildSelectAndScatter(name string, f func(compute.Function) selectAndScatte
 		if err != nil {
 			return nil, err
 		}
-		return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+		return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 	})
 }

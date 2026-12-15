@@ -68,7 +68,7 @@ type toHostArrayer interface {
 	ToHostArray() (*hostio.HostArray, error)
 }
 
-func evalWhile(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalWhile(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	if _, ok := env.Engine().(*eagereval.Ops); ok {
 		return evalWhileHost(env, call, args)
 	}
@@ -114,7 +114,11 @@ func evalWhileHost(env *engine.Env, call *ir.FuncCallExpr, args []ir.Element) ([
 
 	state := args[0]
 	for {
-		condOuts, err := condFn.Call(env, call, nil, []ir.Element{state})
+		condType, err := cast.To[*ir.FuncType](condFn.Type())
+		if err != nil {
+			return nil, err
+		}
+		condOuts, err := condFn.Call(env, call, condType, nil, []ir.Element{state})
 		if err != nil {
 			return nil, err
 		}
@@ -128,7 +132,11 @@ func evalWhileHost(env *engine.Env, call *ir.FuncCallExpr, args []ir.Element) ([
 		if !keepGoing {
 			return []ir.Element{state}, nil
 		}
-		bodyOuts, err := bodyFn.Call(env, call, nil, []ir.Element{state})
+		bodyType, err := cast.To[*ir.FuncType](bodyFn.Type())
+		if err != nil {
+			return nil, err
+		}
+		bodyOuts, err := bodyFn.Call(env, call, bodyType, nil, []ir.Element{state})
 		if err != nil {
 			return nil, err
 		}

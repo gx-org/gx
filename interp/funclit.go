@@ -55,12 +55,12 @@ func (sg *funcLit) Recv() *engine.Receiver {
 
 // Call the function literal given its set of arguments,
 // effectively inlining the function in the parent graph.
-func (sg *funcLit) Call(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return env.Runners().FuncLit(sg.lit, env, sg.ctx, call, args)
+func (sg *funcLit) Call(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return env.Runners().FuncLit(sg.lit, env, sg.ctx, call, fType, args)
 }
 
 // FuncLit runs a function literal.
-func (runners) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
+func (runners) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, call *ir.FuncCallExpr, _ *ir.FuncType, args []ir.Element) ([]ir.Element, error) {
 	funcFrame := ctx.PushBlockFrame()
 	defer ctx.PopFrame()
 	fType := lit.FuncType()

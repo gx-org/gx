@@ -39,7 +39,7 @@ type (
 	Func interface {
 		ir.FuncElement
 		Recv() *Receiver
-		Call(env *Env, call *ir.FuncCallExpr, genArgs, args []ir.Element) ([]ir.Element, error)
+		Call(env *Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element) ([]ir.Element, error)
 	}
 
 	// Selector selects a field given its index.
@@ -51,12 +51,12 @@ type (
 	// Runners provides implementations to run functions.
 	Runners interface {
 		// FuncDecl runs a function implemented in GX.
-		FuncDecl(fDecl *ir.FuncDecl, env *Env, call *ir.FuncCallExpr, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
+		FuncDecl(fDecl *ir.FuncDecl, env *Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
 		// FuncLit runs a function literal.
-		FuncLit(lit *ir.FuncLit, env *Env, ctx *context.Context, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error)
+		FuncLit(lit *ir.FuncLit, env *Env, ctx *context.Context, call *ir.FuncCallExpr, fType *ir.FuncType, args []ir.Element) ([]ir.Element, error)
 		// Builtin runs a function provided by a backend.
-		Builtin(fn *ir.FuncBuiltin, env *Env, call *ir.FuncCallExpr, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
+		Builtin(fn *ir.FuncBuiltin, env *Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
 		// Keyword runs a keyword in GX.
-		Keyword(fn *ir.FuncKeyword, env *Env, call *ir.FuncCallExpr, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
+		Keyword(fn *ir.FuncKeyword, env *Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
 	}
 )

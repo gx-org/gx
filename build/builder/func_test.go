@@ -348,7 +348,7 @@ func findBuiltin(t *testing.T, fns []ir.PkgFunc, name string) *ir.FuncBuiltin {
 func newShapeStubImpl(name string, calls *int) *testFuncImpl {
 	return &testFuncImpl{
 		name: name,
-		impl: func(env *engine.Env, _ *ir.FuncCallExpr, _ ir.Element, _, args []ir.Element) ([]ir.Element, error) {
+		impl: func(env *engine.Env, _ *ir.FuncCallExpr, _ *ir.FuncType, _ ir.Element, _, args []ir.Element) ([]ir.Element, error) {
 			*calls++
 			if _, err := args[0].(elements.ISlice).Length(env.ExprEval()); err != nil {
 				return nil, err

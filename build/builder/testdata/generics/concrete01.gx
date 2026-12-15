@@ -3,6 +3,9 @@ package concrete01
 import (
 	"control"
 	"dtype"
+	"math"
+	"num"
+	"rand"
 	"reflect"
 	"shape"
 	"testcpundef"
@@ -498,4 +501,43 @@ func TestGenericMethodReceivers() ([2]float32, [2]float32, [3]float32) {
 	// 0: [2]float32{12, 14}
 	// 1: [2]float32{2, 4}
 	// 2: [3]float32{15, 16, 17}
+}
+
+func reinterpretGeneric[Out, In dtype.Nums, S []int](x [S...]In) [S...]Out {
+	return dtype.Reinterpret[Out](x)
+}
+
+func mathShapeGeneric[N int, T dtype.Floats](x [N]T) ([N]T, [N + 1]T, [2][N]T) {
+	n := N
+	absX := math.Abs(x)
+	zero := [1]T{0}
+	cat := shape.Concat[0](absX, zero)
+	bcast := shape.Broadcast[[]int{2, n}](([1][N]T)(absX))
+	return absX, cat, bcast
+}
+
+func iotaAndRandGeneric[N int, T dtype.Nums](seed [2]uint64) ([N]T, [N]uint32) {
+	n := N
+	seq := num.IotaFull[[]int{n}, T]()
+	_, rngVals := rand.NewThreeFry(seed).Uint32[[]int{n}]()
+	return seq, rngVals
+}
+
+func TestGenericBuiltins() ([2]int32, [2]float32, [2]float64, [3]float64, [2][2]float64, [4]int32, [4]uint32) {
+	bits := reinterpretGeneric[int32, float32]([2]float32{1, -2})
+	floats := reinterpretGeneric[float32, int32]([2]int32{1065353216, -1073741824})
+	absX, cat, bcast := mathShapeGeneric([2]float64{-1, 2})
+	seq, rngVals := iotaAndRandGeneric[4, int32]([2]uint64{0x0123456789abcdef, 0})
+	return bits, floats, absX, cat, bcast, seq, rngVals
+	// Want:
+	// 0: [2]int32{1065353216, -1073741824}
+	// 1: [2]float32{1, -2}
+	// 2: [2]float64{1, 2}
+	// 3: [3]float64{1, 2, 0}
+	// 4: [2][2]float64{
+	// 	{1, 2},
+	// 	{1, 2},
+	// }
+	// 5: [4]int32{0, 1, 2, 3}
+	// 6: [4]uint32{2862930057, 1798685940, 1973758215, 3554510355}
 }

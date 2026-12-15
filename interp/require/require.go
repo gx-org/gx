@@ -24,7 +24,7 @@ import (
 )
 
 // Impl is the implementation of the require builtin.
-func Impl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func Impl(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	val, err := env.Engine().EvalCond(env.ExprEval(), args[0])
 	if val || err != nil {
 		return nil, err

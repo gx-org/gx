@@ -33,28 +33,28 @@ func Runner() engine.Runners {
 }
 
 // FuncDecl runs a function implemented in GX.
-func (runner) FuncDecl(fDecl *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+func (runner) FuncDecl(fDecl *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
 	if fDecl.FuncType().Nature.CompEval {
-		return interp.Runners().FuncDecl(fDecl, env, call, recv, genArgs, args)
+		return interp.Runners().FuncDecl(fDecl, env, call, fType, recv, genArgs, args)
 	}
-	return surrogates.Call(call)
+	return surrogates.Call(call, fType)
 }
 
 // FuncLit runs a function literal.
-func (runner) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
-	return surrogates.Call(call)
+func (runner) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, call *ir.FuncCallExpr, fType *ir.FuncType, args []ir.Element) ([]ir.Element, error) {
+	return surrogates.Call(call, fType)
 }
 
 // Keyword runs a keyword in GX.
-func (runner) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return interp.Runners().Keyword(fn, env, call, recv, genArgs, args)
+func (runner) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return interp.Runners().Keyword(fn, env, call, fType, recv, genArgs, args)
 }
 
 // Builtin runs a function builtin in GX or provided by a backend.
-func (runner) Builtin(fn *ir.FuncBuiltin, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
-	fType := fn.FuncType()
-	if fType != nil && fType.Nature.CompEval {
-		return interp.Runners().Builtin(fn, env, call, recv, genArgs, args)
+func (runner) Builtin(fn *ir.FuncBuiltin, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+	fnType := fn.FuncType()
+	if fnType != nil && fnType.Nature.CompEval {
+		return interp.Runners().Builtin(fn, env, call, fType, recv, genArgs, args)
 	}
-	return surrogates.Call(call)
+	return surrogates.Call(call, fType)
 }

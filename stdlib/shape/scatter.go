@@ -97,7 +97,7 @@ func validateScatter(operandShape, indicesShape, updatesShape shapes.Shape, cfg 
 	return nil
 }
 
-func checkScatterShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func checkScatterShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	cfg, err := parseScatterConfig(args[3], args[4], args[5], args[6])
 	if err != nil {
 		return nil, err
@@ -121,7 +121,7 @@ func checkScatterShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, 
 }
 
 func evalScatter(scatterFn func(compute.Function) scatterFunc) elements.FuncBuiltin {
-	return func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 		cfg, err := parseScatterConfig(genArgs[0], genArgs[1], genArgs[2], genArgs[3])
 		if err != nil {
 			return nil, err
@@ -164,6 +164,6 @@ func evalScatter(scatterFn func(compute.Function) scatterFunc) elements.FuncBuil
 		if err != nil {
 			return nil, err
 		}
-		return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+		return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 	}
 }

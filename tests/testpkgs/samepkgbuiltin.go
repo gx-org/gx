@@ -46,7 +46,7 @@ func (sameShapeImpl) BuildFuncType(_ ir.TypeEval, call *ir.FuncCallExpr) (*ir.Fu
 	return call.Callee.Func().FuncType(), nil
 }
 func (sameShapeImpl) Implementation() any {
-	return elements.FuncBuiltin(func(env *engine.Env, _ *ir.FuncCallExpr, _ ir.Element, _, args []ir.Element) ([]ir.Element, error) {
+	return elements.FuncBuiltin(func(env *engine.Env, _ *ir.FuncCallExpr, _ *ir.FuncType, _ ir.Element, _, args []ir.Element) ([]ir.Element, error) {
 		_, err := args[0].(elements.ISlice).Length(env.ExprEval())
 		return []ir.Element{args[0]}, err
 	})

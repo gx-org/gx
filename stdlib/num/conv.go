@@ -165,7 +165,7 @@ func validateConvGeneral(inputRank, kernelRank int, cfg convGeneralConfig) error
 	return nil
 }
 
-func evalConvGeneralShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalConvGeneralShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	inputSlice, err := coreiface.CastIfDef[*elements.Slice](args[0])
 	if err != nil {
 		return nil, err
@@ -232,7 +232,7 @@ func evalConvGeneralShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Elemen
 	return builtin.ToShapeResult(outDims...)
 }
 
-func evalConvGeneral(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalConvGeneral(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	cfg, err := parseConvGeneralConfig(genArgs[:9])
 	if err != nil {
 		return nil, err
@@ -264,5 +264,5 @@ func evalConvGeneral(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, ge
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

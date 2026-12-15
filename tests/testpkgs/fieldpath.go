@@ -56,7 +56,7 @@ func (s *pathImpl) Implementation() any {
 	return elements.FuncBuiltin(evalPath)
 }
 
-func evalPath(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalPath(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	if len(genArgs) != 2 {
 		return nil, errors.Errorf("incorrect number of generic arguments: got %d but want 2", len(genArgs))
 	}
@@ -98,7 +98,7 @@ func evalPath(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, 
 		curPath = storepath.NewSelect(curPath, field)
 		curType = field.Type()
 	}
-	slice, err := elements.NewSlice(call.Type(), paths)
+	slice, err := elements.NewSlice(fType.Results.Type(), paths)
 	if err != nil {
 		return nil, err
 	}

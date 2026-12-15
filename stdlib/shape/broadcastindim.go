@@ -26,7 +26,7 @@ func dimValue(el ir.Element, axis int, kind string) (int, bool, error) {
 	return dim, true, nil
 }
 
-func broadcastInDimShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func broadcastInDimShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	srcSlice, err := coreiface.CastIfDef[*elements.Slice](args[0])
 	if err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func broadcastInDimShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element
 	return builtin.ToShapeResult(dstElts...)
 }
 
-func evalBroadcastInDim(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalBroadcastInDim(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	dstDims, err := elements.AxesFromElement(genArgs[0])
 	if err != nil {
 		return nil, err
@@ -142,5 +142,5 @@ func evalBroadcastInDim(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element,
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

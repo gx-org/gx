@@ -12,7 +12,7 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func sliceShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func sliceShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	shapeSlice, err := coreiface.CastIfDef[*elements.Slice](args[0])
 	if err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ func sliceShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	return builtin.ToShapeResult(outDims...)
 }
 
-func evalSlice(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalSlice(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	starts, err := elements.Map(elements.IntFromElement, genArgs[0])
 	if err != nil {
 		return nil, err
@@ -142,5 +142,5 @@ func evalSlice(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs,
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

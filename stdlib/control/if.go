@@ -70,7 +70,7 @@ func (f ifFunc) BuildFuncType(_ ir.TypeEval, call *ir.FuncCallExpr) (*ir.FuncTyp
 	}, nil
 }
 
-func evalIf(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalIf(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	if _, ok := env.Engine().(*eagereval.Ops); ok {
 		return evalIfHost(env, call, args)
 	}
@@ -114,8 +114,13 @@ func evalIfHost(env *engine.Env, call *ir.FuncCallExpr, args []ir.Element) ([]ir
 	if err != nil {
 		return nil, fmt.Errorf("cannot evaluate control.If condition on the host: %w", err)
 	}
+	branchFn := falseFn
 	if pred {
-		return trueFn.Call(env, call, nil, nil)
+		branchFn = trueFn
 	}
-	return falseFn.Call(env, call, nil, nil)
+	branchType, err := cast.To[*ir.FuncType](branchFn.Type())
+	if err != nil {
+		return nil, err
+	}
+	return branchFn.Call(env, call, branchType, nil, nil)
 }

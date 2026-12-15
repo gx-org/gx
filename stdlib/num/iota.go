@@ -39,7 +39,7 @@ func targetShape(genArgs []ir.Element) (shapes.Shape, error) {
 	}, nil
 }
 
-func evalIota(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalIota(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	targetShape, err := targetShape(genArgs)
 	if err != nil {
 		return nil, err
@@ -54,10 +54,10 @@ func evalIota(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, 
 		return nil, err
 	}
 	mat := builtin.Materialiser(env)
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
-func evalIotaFull(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalIotaFull(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	targetShape, err := targetShape(genArgs)
 	if err != nil {
 		return nil, err
@@ -75,5 +75,5 @@ func evalIotaFull(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genAr
 		return nil, err
 	}
 	mat := builtin.Materialiser(env)
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func checkReverseAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func checkReverseAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	axesSlice, err := coreiface.CastIfDef[*elements.Slice](args[1])
 	if err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ func checkReverseAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, g
 	return []ir.Element{args[0]}, nil
 }
 
-func evalReverse(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalReverse(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	axes, err := elements.Map(elements.IntFromElement, genArgs[0])
 	if err != nil {
 		return nil, err
@@ -54,5 +54,5 @@ func evalReverse(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArg
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

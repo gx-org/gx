@@ -67,7 +67,7 @@ var Package = builtin.PackageBuilder{
 	},
 }
 
-func evalTranspose(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalTranspose(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	argNode, argShape, err := materialise.ElementWithShape(mat, args[0])
 	if err != nil {
@@ -84,7 +84,7 @@ func evalTranspose(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genA
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
 func outOfBoundAxis(env *engine.Env, call *ir.FuncCallExpr, axes *elements.Slice, idx int, name string) error {
@@ -92,7 +92,7 @@ func outOfBoundAxis(env *engine.Env, call *ir.FuncCallExpr, axes *elements.Slice
 	return ir.CompileErrorF("%s axis %d out of bound for array with %d axes (with axis lengths: %s)", name, idx, axes.Len(), shapeS)
 }
 
-func reverseAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func reverseAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	axes, err := elements.SliceFromElement(args[0])
 	if err != nil {
 		return nil, err
@@ -106,7 +106,7 @@ func reverseAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArg
 	return []ir.Element{revAxes}, nil
 }
 
-func reduceAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func reduceAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	under, err := coreiface.Underlying(args[0])
 	if err != nil {
 		return nil, err
@@ -145,7 +145,7 @@ func reduceAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	return []ir.Element{out}, err
 }
 
-func sameSlice(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func sameSlice(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("cannot call fmt.SameSlice: %w", err)

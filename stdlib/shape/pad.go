@@ -43,7 +43,7 @@ func padAxisFromRow(axis int, rowEl ir.Element) (compute.PadAxis, bool, error) {
 	return cfg, hasUndef, nil
 }
 
-func padShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func padShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	shapeSlice, err := coreiface.CastIfDef[*elements.Slice](args[0])
 	if err != nil {
 		return nil, err
@@ -111,7 +111,7 @@ func padShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, 
 	return builtin.ToShapeResult(outDims...)
 }
 
-func evalPad(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalPad(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	configSlice, err := coreiface.CastIfDef[*elements.Slice](genArgs[0])
 	if err != nil {
 		return nil, err
@@ -141,5 +141,5 @@ func evalPad(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, a
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

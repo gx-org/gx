@@ -54,8 +54,8 @@ func (f *Function) Recv() *engine.Receiver {
 }
 
 // Call the surrogate function.
-func (f *Function) Call(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return Call(call)
+func (f *Function) Call(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return Call(call, fType)
 }
 
 // Type of the function.

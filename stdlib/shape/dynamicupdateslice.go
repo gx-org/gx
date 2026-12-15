@@ -21,7 +21,7 @@ func validateDynamicUpdateSliceShapes(operandDims, updateDims []int) error {
 	return nil
 }
 
-func checkDynamicUpdateSliceShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func checkDynamicUpdateSliceShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	operandDims, err := elements.AxesFromElement(args[0])
 	if err != nil {
 		return nil, err
@@ -36,7 +36,7 @@ func checkDynamicUpdateSliceShape(env *engine.Env, call *ir.FuncCallExpr, recv i
 	return []ir.Element{args[0]}, nil
 }
 
-func evalDynamicUpdateSlice(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalDynamicUpdateSlice(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	materialiser := builtin.Materialiser(env)
 	operandNode, operandShape, err := materialise.ElementWithShape(materialiser, args[0])
 	if err != nil {
@@ -64,5 +64,5 @@ func evalDynamicUpdateSlice(env *engine.Env, call *ir.FuncCallExpr, recv ir.Elem
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), materialiser, resultNode, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), materialiser, resultNode, fType.Results.Type())
 }

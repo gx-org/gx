@@ -73,7 +73,7 @@ func evalDeclStmt(fitp *Interpreter, stmt *ir.DeclStmt) error {
 	frame := fitp.Context().CurrentFrame()
 	for _, spec := range stmt.Decls {
 		if spec.Call != nil {
-			vals, err := evalCall(fitp, spec.Call.FuncCall())
+			vals, _, err := evalCall(fitp, spec.Call.FuncCall())
 			if err != nil {
 				return err
 			}
@@ -366,7 +366,7 @@ func evalAssignExprStmt(fitp *Interpreter, stmt *ir.AssignExprStmt) error {
 }
 
 func evalAssignCallStmt(fitp *Interpreter, stmt *ir.AssignCallStmt) error {
-	nodes, err := evalCall(fitp, stmt.Call.FuncCall())
+	nodes, _, err := evalCall(fitp, stmt.Call.FuncCall())
 	if err != nil {
 		return err
 	}
@@ -930,7 +930,7 @@ func evalCallee(fitp *Interpreter, callee ir.Callee) (engine.Func, []ir.Element,
 }
 
 func evalCallExpr(fitp *Interpreter, expr *ir.FuncCallExpr) (ir.Element, error) {
-	outs, err := evalCall(fitp, expr)
+	outs, ftype, err := evalCall(fitp, expr)
 	if err != nil {
 		return nil, err
 	}
@@ -940,11 +940,7 @@ func evalCallExpr(fitp *Interpreter, expr *ir.FuncCallExpr) (ir.Element, error) 
 	case 1:
 		return outs[0], nil
 	default:
-		typ, err := concretizeType(fitp, expr, expr.Type())
-		if err != nil {
-			return nil, err
-		}
-		tupleType, err := cast.To[*ir.TupleType](typ)
+		tupleType, err := cast.To[*ir.TupleType](ftype.Results.Type())
 		if err != nil {
 			return nil, err
 		}
@@ -965,18 +961,25 @@ func evalTypeArgumentExprs(fitp *Interpreter, callee *ir.FuncValExpr) ([]ir.Elem
 	return tpArgs, nil
 }
 
-func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, error) {
+func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, *ir.FuncType, error) {
 	callee, genArgs, err := evalCallee(fitp, expr.Callee)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ftype := expr.Callee.FuncType()
+	cType, err := concretizeType(fitp, expr, expr.Callee.FuncType())
+	if err != nil {
+		return nil, nil, err
+	}
+	ftype, err := cast.To[*ir.FuncType](cType)
+	if err != nil {
+		return nil, nil, err
+	}
 	var args, varargs []ir.Element
 	// Evaluate the arguments to pass to the function.
 	for i, arg := range expr.Args {
 		el, err := evalExpr(fitp, arg)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if tuple, isTuple := el.(*elements.Tuple); isTuple {
 			// Expanding the last argument: add all the elements and we are done.
@@ -992,17 +995,14 @@ func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, error) {
 		args = append(args, el)
 	}
 	if ftype.VarArgs != nil {
-		varargsType, err := concretizeType(fitp, expr, ftype.VarArgs.Typ)
+		varargsSlice, err := elements.NewSlice(ftype.VarArgs.Typ, varargs)
 		if err != nil {
-			return nil, err
-		}
-		varargsSlice, err := elements.NewSlice(varargsType, varargs)
-		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		args = append(args, varargsSlice)
 	}
-	return callee.Call(fitp.env, expr, genArgs, args)
+	outs, err := callee.Call(fitp.env, expr, ftype, genArgs, args)
+	return outs, ftype, err
 }
 
 func set(fitp *Interpreter, tok token.Token, dest ir.Storage, value ir.Element) error {

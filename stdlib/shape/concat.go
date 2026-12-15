@@ -81,7 +81,7 @@ func irAdd(env *engine.Env, src ast.Expr, x, y engine.NumericalElement) (engine.
 	)
 }
 
-func concatAxis(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func concatAxis(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	idx, err := elements.IntFromElement(args[0])
 	if err != nil {
 		return nil, err
@@ -127,7 +127,7 @@ func concatAxis(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	return []ir.Element{finalShape}, nil
 }
 
-func evalConcat(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalConcat(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	axis, err := elements.IntFromElement(genArgs[0])
 	if err != nil {
 		return nil, err
@@ -146,5 +146,5 @@ func evalConcat(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

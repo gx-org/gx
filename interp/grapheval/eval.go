@@ -82,7 +82,7 @@ func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, arg
 		}
 	}
 	subEnv := env.Sub(subReg, subOps)
-	outElts, err := fn.Call(subEnv, call, nil, subArgs)
+	outElts, err := fn.Call(subEnv, call, fType, nil, subArgs)
 	if err != nil {
 		return nil, nil, err
 	}

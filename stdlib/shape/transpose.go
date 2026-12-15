@@ -9,7 +9,7 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func transposeAxesShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func transposeAxesShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	shapeSlice, err := coreiface.CastIfDef[*elements.Slice](args[0])
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func transposeAxesShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element,
 	return builtin.ToShapeResult(outDims...)
 }
 
-func evalTransposeAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalTransposeAxes(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	perm, err := elements.Map(elements.IntFromElement, genArgs[0])
 	if err != nil {
 		return nil, err
@@ -63,5 +63,5 @@ func evalTransposeAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, 
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

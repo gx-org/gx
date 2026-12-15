@@ -41,31 +41,31 @@ import (
 //
 //	0: x [XShape...]T
 //	1: y [YShape...]T
-func evalEinsum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{})
+func evalEinsum(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalEinsumWithConfig(env, call, fType, genArgs, args, compute.DotGeneralConfig{})
 }
 
-func evalEinsumAcc(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalEinsumAcc(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	accumulatorDType, err := elements.DTypeFromElement(genArgs[4])
 	if err != nil {
 		return nil, err
 	}
-	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{
+	return evalEinsumWithConfig(env, call, fType, genArgs, args, compute.DotGeneralConfig{
 		AccumulatorDType: accumulatorDType,
 	})
 }
 
-func evalEinsumOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalEinsumOut(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	outputDType, err := elements.DTypeFromElement(genArgs[4])
 	if err != nil {
 		return nil, err
 	}
-	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{
+	return evalEinsumWithConfig(env, call, fType, genArgs, args, compute.DotGeneralConfig{
 		OutputDType: outputDType,
 	})
 }
 
-func evalEinsumAccOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalEinsumAccOut(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	accumulatorDType, err := elements.DTypeFromElement(genArgs[4])
 	if err != nil {
 		return nil, err
@@ -74,13 +74,13 @@ func evalEinsumAccOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, g
 	if err != nil {
 		return nil, err
 	}
-	return evalEinsumWithConfig(env, call, genArgs, args, compute.DotGeneralConfig{
+	return evalEinsumWithConfig(env, call, fType, genArgs, args, compute.DotGeneralConfig{
 		AccumulatorDType: accumulatorDType,
 		OutputDType:      outputDType,
 	})
 }
 
-func evalEinsumWithConfig(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element, config compute.DotGeneralConfig) ([]ir.Element, error) {
+func evalEinsumWithConfig(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element, config compute.DotGeneralConfig) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	left, leftShape, err := materialise.ElementWithShape(mat, args[0])
 	if err != nil {
@@ -112,7 +112,7 @@ func evalEinsumWithConfig(env *engine.Env, call *ir.FuncCallExpr, genArgs, args 
 	if err != nil {
 		return nil, fmt.Errorf("\nlhsContractingAxes: %v\nlhsBatchAxes: %v\nrhsContractingAxes: %v\nrhsBatchAxes: %v\nleft: %v\nright: %v\nconfig: %+v: %w", lhsContractingAxes, lhsBatchAxes, rhsContractingAxes, rhsBatchAxes, leftShape, rightShape, config, err)
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
 func validateAxisExpr(env *engine.Env, call *ir.FuncCallExpr, arg ir.Element, maxRank int, seen map[int]bool) ([]int, error) {
@@ -147,7 +147,7 @@ func validateAxisExpr(env *engine.Env, call *ir.FuncCallExpr, arg ir.Element, ma
 // and rhs[rhsContractingAxes[n]]) on the other.
 //
 // The batch axes specify a batch dimension.
-func evalEinsumAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalEinsumAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	leftDims, err := elements.SliceFromElement(args[0])
 	if err != nil {
 		return nil, err

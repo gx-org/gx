@@ -28,6 +28,7 @@ import (
 func evalRNGBitGenerator(
 	env *engine.Env,
 	call *ir.FuncCallExpr,
+	fType *ir.FuncType,
 	recv ir.Element,
 	genArgs, args []ir.Element,
 	algorithm compute.RNGAlgorithm,
@@ -67,7 +68,7 @@ func evalRNGBitGenerator(
 	if err != nil {
 		return nil, err
 	}
-	valuesElement, err := materialise.ElementFromNode(env.ExprEval(), mat, values, call.ExprFromResult(1).Type())
+	valuesElement, err := materialise.ElementFromNode(env.ExprEval(), mat, values, fType.Results.Fields()[1].Type())
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +86,7 @@ func evalRNGBitGenerator(
 }
 
 func buildRNGBitGenerator(name string, algorithm compute.RNGAlgorithm, dtype dtypes.DType) builtin.Builder {
-	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-		return evalRNGBitGenerator(env, call, recv, genArgs, args, algorithm, dtype)
+	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+		return evalRNGBitGenerator(env, call, fType, recv, genArgs, args, algorithm, dtype)
 	})
 }

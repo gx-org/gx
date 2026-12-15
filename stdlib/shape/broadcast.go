@@ -98,7 +98,7 @@ func (f broadcast) BuildFuncType(tpcmp ir.TypeEval, call *ir.FuncCallExpr) (*ir.
 	}, nil
 }
 
-func evalBroadcast(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalBroadcast(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	targetAxes, err := elements.AxesFromElement(genArgs[0])
 	if err != nil {
 		return nil, err
@@ -120,10 +120,10 @@ func evalBroadcast(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genA
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
-func evalReduceSum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalReduceSum(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	axisIndices, err := elements.Map(elements.IntFromElement, genArgs[0])
 	if err != nil {
 		return nil, err
@@ -140,5 +140,5 @@ func evalReduceSum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genA
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

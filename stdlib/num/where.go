@@ -25,7 +25,7 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func evalWhereShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalWhereShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	var shape ir.Element
 	var shapeSlice *elements.Slice
 	hasUnresolved := false
@@ -71,7 +71,7 @@ func evalWhereShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, gen
 	return []ir.Element{shape}, nil
 }
 
-func evalWhere(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalWhere(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	cond, err := materialise.Element(mat, args[0])
 	if err != nil {
@@ -89,5 +89,5 @@ func evalWhere(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs,
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
