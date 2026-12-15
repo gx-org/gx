@@ -37,6 +37,8 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `UnaryOps/BitCount` (`int8` case; `uint64` case ported in `unary/bits.gx`)
 - `UnaryOps/Clz` (`int8` case; `uint64` case ported in `unary/bits.gx`)
 - `SpecialOps/Where` (`uint8` scalar-cond case)
+- `SpecialOps/Clamp/int8_bounds` (`int8`; `special.go:138-174`)
+- `SpecialOps/Clamp/uint8_bounds` (`uint8`; `special.go:138-174`)
 - `SpecialOps/ReduceBitwise` (`uint8` `ReduceBitwiseOr` case)
 - `SpecialOps/Iota` (`int8` case)
 - `SpecialOps/Concatenate` (`int8` rank-2 axis-0 case)
