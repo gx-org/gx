@@ -250,9 +250,16 @@ func (p *processor) processAssignExprStmt(isrc *ir.AssignExprStmt) (*assignExprS
 
 type assignedExpr struct {
 	expr
-	typ  ir.Type
-	name string
-	fwd  *ast.Ident
+	typ         ir.Type
+	name        string
+	fwd         *ast.Ident
+	activeCache leafCache
+}
+
+func (n *assignedExpr) activeLeaves() leafSet {
+	return n.activeCache.getOrCompute(func() leafSet {
+		return n.expr.activeLeaves()
+	})
 }
 
 func (n *assignedExpr) buildForward(astmts *fwdStmts) ([]ast.Expr, bool) {

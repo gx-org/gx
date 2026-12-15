@@ -194,13 +194,21 @@ func (a *astOut) newStmt() *fwdStmts {
 
 type astOutWRT struct {
 	*astOut
-	wrt      wrt.WRT
-	whole    *special.Expr
-	adjoints map[*assignedExpr][]*special.Expr
-	depends  map[*assignedExpr]bool
+	wrt    wrt.WRT
+	leaves leafSet
+	// TODO(b/594341933): Remove exact-path matching once struct cotangents accumulate per leaf instead of re-walking per field.
+	exactPath bool
+	whole     *special.Expr
+	adjoints  map[*assignedExpr][]*special.Expr
+	depends   map[*assignedExpr]bool
 }
 
 func (a *astOutCore) newASTOutWRT(w wrt.WRT) *astOutWRT {
+	var leaves leafSet
+	arr, isArray := w.(*wrt.Array)
+	if isArray && !special.IsBoolType(arr.Type()) {
+		leaves = leafSet{arr: true}
+	}
 	return &astOutWRT{
 		astOut: &astOut{
 			astOutCore: &astOutCore{
@@ -209,11 +217,20 @@ func (a *astOutCore) newASTOutWRT(w wrt.WRT) *astOutWRT {
 				uroot:   "bck",
 			},
 		},
-		wrt:      w,
-		whole:    special.ZeroExpr(),
-		adjoints: make(map[*assignedExpr][]*special.Expr),
-		depends:  make(map[*assignedExpr]bool),
+		wrt:       w,
+		leaves:    leaves,
+		exactPath: !isArray,
+		whole:     special.ZeroExpr(),
+		adjoints:  make(map[*assignedExpr][]*special.Expr),
+		depends:   make(map[*assignedExpr]bool),
 	}
+}
+
+func (a *astOutWRT) dependsOn(x expr) bool {
+	if !a.exactPath {
+		return x.activeLeaves().intersects(a.leaves)
+	}
+	return x.dependsOn(a)
 }
 
 func (a *astOutWRT) addAdjoint(assigned *assignedExpr, expr *special.Expr) {
@@ -283,10 +300,11 @@ func (a *astOutWRTStruct) newASTOutFromField(whole *special.Expr, field *ir.Fiel
 		return nil, err
 	}
 	return &astOutWRT{
-		astOut:   a.astOut,
-		wrt:      wrtField,
-		whole:    whole.Select(field.Name),
-		adjoints: make(map[*assignedExpr][]*special.Expr),
-		depends:  make(map[*assignedExpr]bool),
+		astOut:    a.astOut,
+		wrt:       wrtField,
+		exactPath: true,
+		whole:     whole.Select(field.Name),
+		adjoints:  make(map[*assignedExpr][]*special.Expr),
+		depends:   make(map[*assignedExpr]bool),
 	}, nil
 }

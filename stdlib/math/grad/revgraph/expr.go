@@ -29,6 +29,7 @@ type (
 		forwardValue() (*special.Expr, bool)
 		buildForward(astmts *fwdStmts) ([]ast.Expr, bool)
 		buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool)
+		activeLeaves() leafSet
 		dependsOn(bckstmts *astOutWRT) bool
 		fieldPath() []*ir.Field
 		String() string
@@ -78,7 +79,7 @@ func buildSingleForward(astmts *fwdStmts, node expr) (ast.Expr, bool) {
 }
 
 func buildBackward(bckstmts *astOutWRT, bck *special.Expr, x expr) (*special.Expr, bool) {
-	if !x.dependsOn(bckstmts) || bck.IsZero() {
+	if !bckstmts.dependsOn(x) || bck.IsZero() {
 		return special.ZeroExpr(), true
 	}
 	return x.buildBackward(bckstmts, bck)
@@ -226,6 +227,19 @@ func (n *funcCallExpr) forwardValue() (*special.Expr, bool) {
 	return special.New(n.fwds[0]), true
 }
 
+func (n *funcCallExpr) activeLeaves() leafSet {
+	if special.IsBoolType(n.irnode.Type()) {
+		return nil
+	}
+	return n.activeCache.getOrCompute(func() leafSet {
+		var leaves leafSet
+		for _, arg := range n.args {
+			leaves = leaves.union(arg.activeLeaves())
+		}
+		return leaves
+	})
+}
+
 func (n *funcCallExpr) dependsOn(bckstmts *astOutWRT) bool {
 	if special.IsBoolType(n.irnode.Type()) {
 		return false
@@ -250,14 +264,14 @@ func paramSuffix(n int, name *ast.Ident) string {
 }
 
 func (n *funcCallExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
-	if !n.dependsOn(bckstmts) {
+	if !bckstmts.dependsOn(n) {
 		return special.ZeroExpr(), true
 	}
 	ftype := n.irnode.Callee.FuncType()
 	calleeParams := append(ftype.Receiver.Fields(), ftype.Params.Fields()...)
 	backwardIdents := make([]*special.Expr, len(calleeParams))
 	for i, calleeParam := range calleeParams {
-		if !n.args[i].dependsOn(bckstmts) {
+		if !bckstmts.dependsOn(n.args[i]) {
 			continue
 		}
 		vjpCall := &ast.CallExpr{
@@ -299,6 +313,15 @@ func (p *processor) processUnaryExpr(isrc *ir.UnaryExpr) (*unaryExpr, bool) {
 		node: newNode[*ir.UnaryExpr](p, isrc),
 		x:    x,
 	}, ok
+}
+
+func (n *unaryExpr) activeLeaves() leafSet {
+	if special.IsBoolType(n.irnode.Type()) {
+		return nil
+	}
+	return n.activeCache.getOrCompute(func() leafSet {
+		return n.x.activeLeaves()
+	})
 }
 
 func (n *unaryExpr) dependsOn(bckstmts *astOutWRT) bool {
@@ -358,6 +381,15 @@ func (p *processor) processBinaryExpr(isrc *ir.BinaryExpr) (*binaryExpr, bool) {
 	}, xOk && yOk
 }
 
+func (n *binaryExpr) activeLeaves() leafSet {
+	if special.IsBoolType(n.irnode.Type()) {
+		return nil
+	}
+	return n.activeCache.getOrCompute(func() leafSet {
+		return n.x.activeLeaves().union(n.y.activeLeaves())
+	})
+}
+
 func (n *binaryExpr) dependsOn(bckstmts *astOutWRT) bool {
 	if special.IsBoolType(n.irnode.Type()) {
 		return false
@@ -413,11 +445,11 @@ func (n *binaryExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*spe
 	default:
 		return nil, bckstmts.err().Appendf(n.irnode.Src, "gradient of binary operator %s not supported", n.irnode.Src.Op)
 	}
-	if yres != bck && n.y.dependsOn(bckstmts) {
+	if yres != bck && bckstmts.dependsOn(n.y) {
 		yres = bckstmts.assignSpecialExprSuffix(n.id, yres, "y")
 	}
 	ybck, yok := buildBackward(bckstmts, yres, n.y)
-	if xres != bck && n.x.dependsOn(bckstmts) {
+	if xres != bck && bckstmts.dependsOn(n.x) {
 		xres = bckstmts.assignSpecialExprSuffix(n.id, xres, "x")
 	}
 	xbck, xok := buildBackward(bckstmts, xres, n.x)
@@ -437,6 +469,15 @@ func (p *processor) processCastExpr(isrc *ir.CastExpr) (*castExpr, bool) {
 		node: newNode[*ir.CastExpr](p, isrc),
 		x:    x,
 	}, ok
+}
+
+func (n *castExpr) activeLeaves() leafSet {
+	if special.IsBoolType(n.irnode.Typ) {
+		return nil
+	}
+	return n.activeCache.getOrCompute(func() leafSet {
+		return n.x.activeLeaves()
+	})
 }
 
 func (n *castExpr) dependsOn(bckstmts *astOutWRT) bool {
@@ -464,7 +505,7 @@ func (n *castExpr) forwardValue() (*special.Expr, bool) {
 }
 
 func (n *castExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
-	if !n.dependsOn(bckstmts) {
+	if !bckstmts.dependsOn(n) {
 		return special.ZeroExpr(), true
 	}
 	xbck := bck.Cast(n.irnode.X.Type())
@@ -480,6 +521,10 @@ func (p *processor) processNumberCastExpr(isrc *ir.NumberCastExpr) (*numberCastE
 	return &numberCastExpr{
 		node: newNodeNoID[*ir.NumberCastExpr](p, isrc),
 	}, true
+}
+
+func (n *numberCastExpr) activeLeaves() leafSet {
+	return nil
 }
 
 func (n *numberCastExpr) dependsOn(bckstmts *astOutWRT) bool {
@@ -504,6 +549,10 @@ func (n *numberCastExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (
 
 type constRef struct {
 	node[ir.Expr]
+}
+
+func (n *constRef) activeLeaves() leafSet {
+	return nil
 }
 
 func (n *constRef) dependsOn(bckstmts *astOutWRT) bool {
@@ -531,6 +580,13 @@ type fieldRef struct {
 	field *ir.Field
 }
 
+func (n *fieldRef) activeLeaves() leafSet {
+	if special.IsBoolType(n.field.Type()) {
+		return nil
+	}
+	return n.graph.leavesForPath(n.fieldPath())
+}
+
 func (n *fieldRef) dependsOn(bckstmts *astOutWRT) bool {
 	if special.IsBoolType(n.field.Type()) {
 		return false
@@ -551,7 +607,7 @@ func (n *fieldRef) forwardValue() (*special.Expr, bool) {
 }
 
 func (n *fieldRef) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
-	if !n.dependsOn(bckstmts) {
+	if !bckstmts.dependsOn(n) {
 		return special.ZeroExpr(), true
 	}
 	return bck, true
@@ -572,6 +628,12 @@ func (p *processor) processIdent(isrc *ir.Ident) (expr, bool) {
 	return &ident{
 		node: newNodeNoID[*ir.Ident](p, isrc),
 	}, true
+}
+
+func (n *ident) activeLeaves() leafSet {
+	return n.activeCache.getOrCompute(func() leafSet {
+		return n.fwd.activeLeaves()
+	})
 }
 
 func (n *ident) dependsOn(bckstmts *astOutWRT) bool {
@@ -628,6 +690,12 @@ func (p *processor) processParenExpr(isrc *ir.ParenExpr) (*parenExpr, bool) {
 	}, ok
 }
 
+func (n *parenExpr) activeLeaves() leafSet {
+	return n.activeCache.getOrCompute(func() leafSet {
+		return n.x.activeLeaves()
+	})
+}
+
 func (n *parenExpr) dependsOn(bckstmts *astOutWRT) bool {
 	return n.x.dependsOn(bckstmts)
 }
@@ -672,6 +740,19 @@ func (p *processor) processArrayLitExpr(isrc *ir.ArrayLitExpr) (*arrayLitExpr, b
 		node: newNodeNoID[*ir.ArrayLitExpr](p, isrc),
 		xs:   xs,
 	}, ok
+}
+
+func (n *arrayLitExpr) activeLeaves() leafSet {
+	if special.IsBoolType(n.irnode.Type()) {
+		return nil
+	}
+	return n.activeCache.getOrCompute(func() leafSet {
+		var leaves leafSet
+		for _, x := range n.xs {
+			leaves = leaves.union(x.activeLeaves())
+		}
+		return leaves
+	})
 }
 
 func (n *arrayLitExpr) dependsOn(bckstmts *astOutWRT) bool {
@@ -743,6 +824,16 @@ func (p *processor) processStructLitExpr(isrc *ir.StructLitExpr) (*structLitExpr
 		fields: fields,
 		xs:     xs,
 	}, ok
+}
+
+func (n *structLitExpr) activeLeaves() leafSet {
+	return n.activeCache.getOrCompute(func() leafSet {
+		var leaves leafSet
+		for _, x := range n.xs {
+			leaves = leaves.union(x.activeLeaves())
+		}
+		return leaves
+	})
 }
 
 func (n *structLitExpr) dependsOn(bckstmts *astOutWRT) bool {
@@ -818,6 +909,15 @@ func (p *processor) processSelectorExpr(isrc *ir.SelectorExpr) (expr, bool) {
 	}
 }
 
+func (n *selectorExpr) activeLeaves() leafSet {
+	if special.IsBoolType(n.irnode.Type()) {
+		return nil
+	}
+	return n.activeCache.getOrCompute(func() leafSet {
+		return n.graph.leavesForPath(n.fieldPath())
+	})
+}
+
 func (n *selectorExpr) dependsOn(bckstmts *astOutWRT) bool {
 	if special.IsBoolType(n.irnode.Type()) {
 		return false
@@ -840,7 +940,7 @@ func (n *selectorExpr) forwardValue() (*special.Expr, bool) {
 }
 
 func (n *selectorExpr) buildBackward(bckstmts *astOutWRT, bck *special.Expr) (*special.Expr, bool) {
-	if !n.dependsOn(bckstmts) {
+	if !bckstmts.dependsOn(n) {
 		return special.ZeroExpr(), true
 	}
 	return bck, true

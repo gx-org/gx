@@ -35,10 +35,11 @@ type (
 	nodeID int
 
 	node[T ir.Node] struct {
-		graph   *Graph
-		fetcher ir.Fetcher
-		id      nodeID
-		irnode  T
+		graph       *Graph
+		fetcher     ir.Fetcher
+		id          nodeID
+		irnode      T
+		activeCache leafCache
 	}
 )
 
@@ -82,6 +83,7 @@ type Graph struct {
 	nextID int
 
 	wrts           wrt.WRTs
+	leafRoot       *leafNode
 	nResults       *namedFields
 	nParams        *namedFields
 	typeParamsExpr []ast.Expr
@@ -117,6 +119,7 @@ func New(macro *elements.MacroCall, fn ir.Func) (*Graph, error) {
 	if err != nil {
 		return nil, err
 	}
+	g.leafRoot = buildLeafTree(fType, g.wrts)
 	return g, nil
 }
 
