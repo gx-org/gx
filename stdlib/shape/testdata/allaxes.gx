@@ -1,0 +1,52 @@
+package allaxes
+
+import "shape"
+
+// No runtime test function
+
+//gx:compeval
+func TestEmpty() []int {
+	return shape.AllAxes([]int{})
+	// Want:
+	// []int{}
+}
+
+//gx:compeval
+func TestOne() []int {
+	return shape.AllAxes([]int{4})
+	// Want:
+	// []int{0}
+}
+
+//gx:compeval
+func TestMulti() []int {
+	return shape.AllAxes([]int{2, 3, 5})
+	// Want:
+	// []int{0, 1, 2}
+}
+
+//gx:compeval
+func TestAxLengthsArray() []int {
+	return shape.AllAxes(axlengths([2][3]float32{}))
+	// Want:
+	// []int{0, 1}
+}
+
+//gx:compeval
+func allAxesOf[S []int](x [S...]float32) []int {
+	return shape.AllAxes(axlengths(x))
+}
+
+//gx:compeval
+func TestUnpackedScalar() []int {
+	return allAxesOf[[]int{}](float32(1))
+	// Want:
+	// []int{}
+}
+
+//gx:compeval
+func TestUnpacked() []int {
+	return allAxesOf([2][3]float32{})
+	// Want:
+	// []int{0, 1}
+}

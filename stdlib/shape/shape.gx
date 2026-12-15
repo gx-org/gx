@@ -68,6 +68,11 @@ func AxisSlice(axes []int, axis int) []int {
 // gx:compeval
 func ReverseAxes(axes []int) []int
 
+// AllAxes returns [0, 1, ..., len(s)-1] covering every axis of shape s.
+//
+// gx:compeval
+func AllAxes(s []int) []int
+
 // SameSlice returns true if the x and y are the same.
 // gx:compeval
 func SameSlice(x, y []int) bool

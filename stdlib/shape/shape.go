@@ -23,7 +23,9 @@ import (
 	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/interp/coreiface"
+	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
@@ -57,6 +59,7 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("SameSlice", sameSlice),
 		builtin.ImplementBuiltin("ReduceAxes", reduceAxes),
 		builtin.ImplementBuiltin("ReverseAxes", reverseAxes),
+		builtin.ImplementBuiltin("AllAxes", allAxes),
 		builtin.ImplementBuiltin("SplitAxis", splitAxis),
 		builtin.ImplementBuiltin("checkDynamicUpdateSliceShape", checkDynamicUpdateSliceShape),
 		builtin.ImplementBuiltin("DynamicUpdateSlice", evalDynamicUpdateSlice),
@@ -178,4 +181,23 @@ ret:
 		return nil, errors.Errorf("cannot create bool value in fmt.SameSlice")
 	}
 	return []ir.Element{boolValue}, nil
+}
+
+func allAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	axes, err := coreiface.CastIfDef[*elements.Slice](args[0])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ir.Element, axes.Len())
+	for i, elt := range axes.Elements() {
+		if elt.Type().Kind() != irkind.Int {
+			return nil, undef.Err()
+		}
+		el, err := numbers.NewElement(env, ir.IntType(), i)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = el
+	}
+	return builtin.ToShapeResult(out...)
 }
