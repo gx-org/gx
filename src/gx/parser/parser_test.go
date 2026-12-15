@@ -44,7 +44,7 @@ func nameFilter(filename string) bool {
 func dirFilter(f fs.FileInfo) bool { return nameFilter(f.Name()) }
 
 func TestParseFile(t *testing.T) {
-	src := "package p\nvar _=s[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]"
+	src := "package p\nvar _=s[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]"
 	_, err := ParseFile(token.NewFileSet(), "", src, 0)
 	if err == nil {
 		t.Errorf("ParseFile(%s) succeeded unexpectedly", src)
@@ -52,7 +52,7 @@ func TestParseFile(t *testing.T) {
 }
 
 func TestParseExprFrom(t *testing.T) {
-	src := "s[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]+\ns[::]"
+	src := "s[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]+\ns[]"
 	_, err := ParseExprFrom(token.NewFileSet(), "", src, 0)
 	if err == nil {
 		t.Errorf("ParseExprFrom(%s) succeeded unexpectedly", src)
@@ -995,5 +995,70 @@ const _ = ` + stringlit + ` ;
 	})
 	if count != 3 {
 		t.Errorf("found %d BasicLit, want 3", count)
+	}
+}
+
+func TestSlice3Omitted(t *testing.T) {
+	tests := []struct {
+		src    string
+		low    bool
+		high   bool
+		max    bool
+		slice3 bool
+	}{
+		{src: "s[1::2]", low: true, high: false, max: true, slice3: true},
+		{src: "s[::2]", low: false, high: false, max: true, slice3: true},
+		{src: "s[:4:2]", low: false, high: true, max: true, slice3: true},
+		{src: "s[1:4:]", low: true, high: true, max: false, slice3: true},
+		{src: "s[1::]", low: true, high: false, max: false, slice3: true},
+		{src: "s[:4:]", low: false, high: true, max: false, slice3: true},
+		{src: "s[::]", low: false, high: false, max: false, slice3: true},
+		{src: "s[1:4:2]", low: true, high: true, max: true, slice3: true},
+		{src: "s[:]", low: false, high: false, max: false, slice3: false},
+		{src: "s[1:4]", low: true, high: true, max: false, slice3: false},
+	}
+
+	for _, test := range tests {
+		expr, err := ParseExpr(test.src)
+		if err != nil {
+			t.Errorf("ParseExpr(%q) failed: %v", test.src, err)
+			continue
+		}
+		sliceExpr, ok := expr.(*ast.SliceExpr)
+		if !ok {
+			t.Errorf("ParseExpr(%q) = %T, want *ast.SliceExpr", test.src, expr)
+			continue
+		}
+		if got := sliceExpr.Low != nil; got != test.low {
+			t.Errorf("%s: Low != nil is %v, want %v", test.src, got, test.low)
+		}
+		if got := sliceExpr.High != nil; got != test.high {
+			t.Errorf("%s: High != nil is %v, want %v", test.src, got, test.high)
+		}
+		if got := sliceExpr.Max != nil; got != test.max {
+			t.Errorf("%s: Max != nil is %v, want %v", test.src, got, test.max)
+		}
+		if sliceExpr.Slice3 != test.slice3 {
+			t.Errorf("%s: Slice3 = %v, want %v", test.src, sliceExpr.Slice3, test.slice3)
+		}
+	}
+
+	expr, err := ParseExpr("a[1::2][:4:]")
+	if err != nil {
+		t.Fatalf("ParseExpr(chained) failed: %v", err)
+	}
+	outer, ok := expr.(*ast.SliceExpr)
+	if !ok {
+		t.Fatalf("outer = %T, want *ast.SliceExpr", expr)
+	}
+	if !outer.Slice3 || outer.Low != nil || outer.High == nil || outer.Max != nil {
+		t.Errorf("outer SliceExpr mismatch: Slice3=%v Low=%v High=%v Max=%v", outer.Slice3, outer.Low, outer.High, outer.Max)
+	}
+	inner, ok := outer.X.(*ast.SliceExpr)
+	if !ok {
+		t.Fatalf("inner = %T, want *ast.SliceExpr", outer.X)
+	}
+	if !inner.Slice3 || inner.Low == nil || inner.High != nil || inner.Max == nil {
+		t.Errorf("inner SliceExpr mismatch: Slice3=%v Low=%v High=%v Max=%v", inner.Slice3, inner.Low, inner.High, inner.Max)
 	}
 }

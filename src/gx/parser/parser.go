@@ -22,6 +22,8 @@
 //   - Array length specifications allow a trailing ellipsis ([expr...]T, e.g.,
 //     [S...]float32 or [F()...]float32) to unpack an expression (such as a
 //     shape slice or function call) into multiple array dimensions.
+//   - 3-index slice expressions allow omitted middle and final indices
+//     (e.g., x[1::2], x[::2], x[1:4:], x[::]).
 //
 // Applications that need to parse one or more complete packages of Go
 // source code may find it more convenient not to interact directly
@@ -1586,7 +1588,6 @@ func (p *parser) parseIndexOrSliceOrInstance(x ast.Expr) ast.Expr {
 	const N = 3 // change the 3 to 2 to disable 3-index slices
 	var args []ast.Expr
 	var index [N]ast.Expr
-	var colons [N - 1]token.Pos
 	if p.tok != token.COLON {
 		// We can't know if we have an index expression or a type instantiation;
 		// so even if we see a (named) type we are not going to be in type context.
@@ -1596,8 +1597,7 @@ func (p *parser) parseIndexOrSliceOrInstance(x ast.Expr) ast.Expr {
 	switch p.tok {
 	case token.COLON:
 		// slice expression
-		for p.tok == token.COLON && ncolons < len(colons) {
-			colons[ncolons] = p.pos
+		for p.tok == token.COLON && ncolons < N-1 {
 			ncolons++
 			p.next()
 			if p.tok != token.COLON && p.tok != token.RBRACK && p.tok != token.EOF {
@@ -1620,22 +1620,8 @@ func (p *parser) parseIndexOrSliceOrInstance(x ast.Expr) ast.Expr {
 	rbrack := p.expect(token.RBRACK)
 
 	if ncolons > 0 {
-		// slice expression
-		slice3 := false
-		if ncolons == 2 {
-			slice3 = true
-			// Check presence of middle and final index here rather than during type-checking
-			// to prevent erroneous programs from passing through gofmt (was go.dev/issue/7305).
-			if index[1] == nil {
-				p.error(colons[0], "middle index required in 3-index slice")
-				index[1] = &ast.BadExpr{From: colons[0] + 1, To: colons[1]}
-			}
-			if index[2] == nil {
-				p.error(colons[1], "final index required in 3-index slice")
-				index[2] = &ast.BadExpr{From: colons[1] + 1, To: rbrack}
-			}
-		}
-		return &ast.SliceExpr{X: x, Lbrack: lbrack, Low: index[0], High: index[1], Max: index[2], Slice3: slice3, Rbrack: rbrack}
+		// slice expression; GX allows omitted middle and final indices when ncolons == 2
+		return &ast.SliceExpr{X: x, Lbrack: lbrack, Low: index[0], High: index[1], Max: index[2], Slice3: ncolons == 2, Rbrack: rbrack}
 	}
 
 	if len(args) == 0 {

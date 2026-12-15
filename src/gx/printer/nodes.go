@@ -938,7 +938,7 @@ func (p *printer) expr1(expr ast.Expr, prec1, depth int) {
 		p.setPos(x.Lbrack)
 		p.print(token.LBRACK)
 		indices := []ast.Expr{x.Low, x.High}
-		if x.Max != nil {
+		if x.Slice3 {
 			indices = append(indices, x.Max)
 		}
 		// determine if we need extra blanks around ':'

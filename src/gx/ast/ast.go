@@ -15,6 +15,10 @@
 //     [F()...]float32, or []int{A...}) to unpack an expression (such as a
 //     shape slice or function call), represented by an [Ellipsis] node with
 //     [Ellipsis.Elt] set to expr.
+//   - 3-index slice expressions (x[begin:end:stride]) allow omitted middle and
+//     final indices (e.g., x[1::2], x[::2], x[1:4:], x[::]), represented by
+//     [SliceExpr] with [SliceExpr.Slice3] set to true and [SliceExpr.High]
+//     and/or [SliceExpr.Max] set to nil.
 package ast
 
 import (
@@ -382,7 +386,7 @@ type (
 		Lbrack token.Pos // position of "["
 		Low    Expr      // begin of slice range; or nil
 		High   Expr      // end of slice range; or nil
-		Max    Expr      // maximum capacity of slice; or nil
+		Max    Expr      // stride in GX (or maximum capacity in Go); may be nil even when Slice3 is true
 		Slice3 bool      // true if 3-index slice (2 colons present)
 		Rbrack token.Pos // position of "]"
 	}
