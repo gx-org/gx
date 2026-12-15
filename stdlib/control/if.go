@@ -1,10 +1,15 @@
 package control
 
 import (
+	"fmt"
+
 	"github.com/pkg/errors"
 	"github.com/gx-org/gx/build/builtins"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/internal/interp/coreiface"
+	"github.com/gx-org/gx/interp/eagereval"
+	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/grapheval"
 	"github.com/gx-org/gx/interp/materialise"
@@ -66,11 +71,17 @@ func (f ifFunc) BuildFuncType(_ ir.TypeEval, call *ir.FuncCallExpr) (*ir.FuncTyp
 }
 
 func evalIf(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	// TODO(degris): support eagereval host execution.
+	if _, ok := env.Engine().(*eagereval.Ops); ok {
+		return evalIfHost(env, call, args)
+	}
 	ev, err := cast.To[*grapheval.Ops](env.Engine())
 	if err != nil {
 		return nil, err
 	}
+	return evalIfGraph(env, ev, call, args)
+}
+
+func evalIfGraph(env *engine.Env, ev *grapheval.Ops, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
 	trueFn, outElts, err := grapheval.GraphFromElement(env, call, args[1], nil)
 	if err != nil {
 		return nil, err
@@ -88,4 +99,23 @@ func evalIf(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, ar
 		return nil, err
 	}
 	return ev.ElementsFromTuple(outNodes, outElts)
+}
+
+func evalIfHost(env *engine.Env, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
+	trueFn, err := coreiface.Cast[engine.Func](args[1])
+	if err != nil {
+		return nil, fmt.Errorf("control.If true branch: %w", err)
+	}
+	falseFn, err := coreiface.Cast[engine.Func](args[2])
+	if err != nil {
+		return nil, fmt.Errorf("control.If false branch: %w", err)
+	}
+	pred, err := elements.BoolFromElement(args[0])
+	if err != nil {
+		return nil, fmt.Errorf("cannot evaluate control.If condition on the host: %w", err)
+	}
+	if pred {
+		return trueFn.Call(env, call, nil, nil)
+	}
+	return falseFn.Call(env, call, nil, nil)
 }

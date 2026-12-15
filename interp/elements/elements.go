@@ -52,6 +52,30 @@ func Int64FromElement(el ir.Element) (int64, error) {
 	return constants.Convert(constants.CInt64, el)
 }
 
+type toAtomer interface {
+	ToAtom() (any, error)
+}
+
+// BoolFromElement converts an element to a bool.
+func BoolFromElement(el ir.Element) (bool, error) {
+	coreEl, err := coreiface.ToCore(el)
+	if err != nil {
+		return false, err
+	}
+	if val, ok := constants.ConvertOk(constants.CBool, coreEl); ok {
+		return val, nil
+	}
+	atomEl, err := cast.To[toAtomer](coreEl)
+	if err != nil {
+		return false, err
+	}
+	atom, err := atomEl.ToAtom()
+	if err != nil {
+		return false, err
+	}
+	return cast.To[bool](atom)
+}
+
 // AxesFromElement returns a shape from a state element.
 // An error is returned if a concrete shape cannot be returned.
 func AxesFromElement(el ir.Element) ([]int, error) {
