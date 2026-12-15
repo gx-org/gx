@@ -1,0 +1,12 @@
+package broadcastindim
+
+import "shape"
+
+// Upstream: SpecialOps/BroadcastInDim/Scalar
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1677-L1687
+func TestBroadcastInDimScalar() [2]bfloat16 {
+	x := bfloat16([1]bfloat16{42})
+	return shape.BroadcastInDim[[]int{2}, []int{}](x)
+	// Want:
+	// [2]bfloat16{42, 42}
+}

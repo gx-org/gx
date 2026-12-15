@@ -26,6 +26,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
   `1D_with_kernel_dilation`, `1D_with_feature_groups`, `1D_with_batch_groups`,
   `2D`, `3D`, `2D_convolution_with_transposed_output`, `1D_ChannelsLast`,
   `2D_ChannelsLast`, `2D_ChannelsLast_VJP_wrt_Kernel`)
+- `SpecialOps/BroadcastInDim/Interspaced` (`special.go:1699-1711`)
 - *(See also `DataDependentOps/NonZero/Float16` under dynamic and data-dependent shapes, and `SpecialOps/CumMax/1D_Float16` and `SpecialOps/CumSum/1D_Float16` under XLA PJRT CPU.)*
 
 ### `int8`, `uint8`, `int16`, and `uint16`
@@ -39,6 +40,7 @@ subtest path; patterns such as `*/Float16` are used where appropriate.
 - `SpecialOps/ReduceBitwise` (`uint8` `ReduceBitwiseOr` case)
 - `SpecialOps/Iota` (`int8` case)
 - `SpecialOps/Concatenate` (`int8` rank-2 axis-0 case)
+- `SpecialOps/BroadcastInDim/Prefix` (`int8`; `special.go:1689-1697`)
 - `SpecialOps/Scatter` (`uint8` indices in `ScatterMax` case 0 and `ScatterSum` case 1; `special.go:1845-1886`)
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint8[6]` (`uint8`)
 - `SpecialOps/RNGBitsGenerator/Algorithm/philox/Philox/Uint16[6]` (`uint16`)
