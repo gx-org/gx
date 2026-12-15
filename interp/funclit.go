@@ -20,7 +20,26 @@ import (
 	"github.com/gx-org/gx/interp/context"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
+	"github.com/gx-org/gx/src/gx/ast"
 )
+
+// CapturedValue pairs a captured variable identifier with a bound element.
+type CapturedValue struct {
+	Ident *ast.Ident
+	Value ir.Element
+}
+
+// FuncLit is an interpreted function literal with an enclosing captured scope.
+type FuncLit interface {
+	engine.Func
+	// Lit returns the underlying IR function literal.
+	Lit() *ir.FuncLit
+	// CapturedValue returns the element bound to id in the function literal's captured scope.
+	CapturedValue(id *ast.Ident) (ir.Element, error)
+	// CallWithCaptures evaluates the function literal in a cloned context with
+	// captured variables bound to captures.
+	CallWithCaptures(env *engine.Env, args []ir.Element, captures []CapturedValue) ([]ir.Element, error)
+}
 
 // funcLit is a function represented as a subgraph.
 type funcLit struct {
@@ -30,7 +49,7 @@ type funcLit struct {
 }
 
 var (
-	_ engine.Func         = (*funcLit)(nil)
+	_ FuncLit             = (*funcLit)(nil)
 	_ flatten.Unflattener = (*funcLit)(nil)
 )
 
@@ -57,6 +76,27 @@ func (sg *funcLit) Recv() *engine.Receiver {
 // effectively inlining the function in the parent graph.
 func (sg *funcLit) Call(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element) ([]ir.Element, error) {
 	return env.Runners().FuncLit(sg.lit, env, sg.ctx, call, fType, args)
+}
+
+// Lit returns the underlying IR function literal.
+func (sg *funcLit) Lit() *ir.FuncLit {
+	return sg.lit
+}
+
+// CapturedValue returns the element bound to id in the function literal's captured scope.
+func (sg *funcLit) CapturedValue(id *ast.Ident) (ir.Element, error) {
+	return sg.ctx.CurrentFrame().Find(id)
+}
+
+// CallWithCaptures evaluates the function literal in a fresh cloned context with
+// captured variables bound to captures.
+func (sg *funcLit) CallWithCaptures(env *engine.Env, args []ir.Element, captures []CapturedValue) ([]ir.Element, error) {
+	ctx := sg.ctx.Clone()
+	frame := ctx.CurrentFrame()
+	for _, capVal := range captures {
+		frame.Define(capVal.Ident, engine.Copy(capVal.Value))
+	}
+	return env.Runners().FuncLit(sg.lit, env, ctx, nil, sg.fType, args)
 }
 
 // FuncLit runs a function literal.
