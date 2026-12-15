@@ -8,7 +8,12 @@ func Reverse(fn any) any
 // gx:irmacro
 func Func(fn any, wrtArg string) any
 
-// Set the gradient of a GX function.
+// Set registers gradF as the gradient rule of a single-parameter GX function, where gradF returns
+// the elementwise partial derivative with respect to that parameter.
+// During reverse-mode differentiation, the VJP is computed as res * gradF(args...), where res is
+// the output cotangent. This is only valid for elementwise or scalar functions (diagonal Jacobian).
+// SetVJP must be used for functions whose Jacobian is not diagonal (such as reductions, matrix
+// multiplications, or shape changes).
 // gx:funcAnnotator
 func Set(gradF any) any
 
@@ -16,7 +21,12 @@ func Set(gradF any) any
 // gx:fieldAnnotator
 func Label(s string) any
 
-// SetFor sets the gradient of a GX function with respect to a specific parameter, identified by its name.
+// SetFor registers gradF as the gradient rule of a GX function with respect to the named parameter,
+// where gradF returns the elementwise partial derivative with respect to that parameter.
+// During reverse-mode differentiation, the VJP for that parameter is computed as
+// res * gradF(args...), where res is the output cotangent. This is only valid for elementwise or
+// scalar functions (diagonal Jacobian). SetVJP must be used for functions whose Jacobian is not
+// diagonal (such as reductions, matrix multiplications, or shape changes).
 // gx:funcAnnotator
 func SetFor(parameter string, gradF any) any
 
