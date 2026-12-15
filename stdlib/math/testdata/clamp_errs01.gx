@@ -1,0 +1,39 @@
+package clamp_errs01
+
+import "math"
+
+func testClampMinShapeMismatch() [3]float32 {
+	return math.Clamp([2]float32{0, 1}, [3]float32{1, 2, 3}, float32(5)) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testClampMaxShapeMismatch() [2]float32 {
+	return math.Clamp(float32(0), [2]float32{1, 2}, [3]float32{1, 2, 3}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testClampMinMaxMismatchScalarX() [2]float32 {
+	return math.Clamp([2]float32{0, 1}, float32(1), [3]float32{1, 2, 3}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testClampRankMismatch() [2]float32 {
+	return math.Clamp([2][1]float32{{0}, {1}}, [2]float32{1, 2}, float32(5)) // ERROR cannot use array of shape []int{2, 1} as scalar or array of shape []int{2} (expect same shape)
+}
+
+func testClampSymbolicShapeMismatch[dimA, dimB int](min, x [dimA]float32, max [dimB]float32) [dimA]float32 {
+	return math.Clamp(min, x, max) // ERROR cannot use array of shape []int{dimA} as scalar or array of shape []int{dimB} (expect same shape)
+}
+
+func testClampDTypeMismatch() [2]float32 {
+	return math.Clamp(
+		float32(0),
+		[2]int32{1, 2}, // ERROR type int32 does not match type float32 for T
+		float32(3),
+	)
+}
+
+func testClampBool() [2]bool {
+	return math.Clamp(
+		false,                // ERROR bool does not satisfy dtype.Nums
+		[2]bool{true, false}, // ERROR bool does not satisfy dtype.Nums
+		true,                 // ERROR bool does not satisfy dtype.Nums
+	)
+}
