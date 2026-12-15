@@ -90,6 +90,10 @@ type (
 		ibld irBuilder
 	}
 
+	scheduler struct {
+		funcs []func() bool
+	}
+
 	// pkgResolveScope is a package and its namespace with an error accumulator.
 	// This context is used in the resolve phase.
 	pkgResolveScope struct {
@@ -108,17 +112,18 @@ type (
 		fileScopes map[*file]*fileResolveScope
 
 		// functions to run after function bodies have been built.
-		scheduled []func() bool
+		bodyScheduler *scheduler
 	}
 )
 
 func newPackageResolveScope(pscope *pkgProcScope) (*pkgResolveScope, bool) {
 	s := &pkgResolveScope{
-		pkgProcScope: pscope,
-		funcRunner:   surrogates.Runner(),
-		methods:      ordered.NewMap[*ir.NamedType, *ordered.Map[string, *irFunc]](),
-		state:        &pkgState{dcls: pscope.decls()},
-		fileScopes:   make(map[*file]*fileResolveScope),
+		pkgProcScope:  pscope,
+		funcRunner:    surrogates.Runner(),
+		methods:       ordered.NewMap[*ir.NamedType, *ordered.Map[string, *irFunc]](),
+		state:         &pkgState{dcls: pscope.decls()},
+		fileScopes:    make(map[*file]*fileResolveScope),
+		bodyScheduler: &scheduler{},
 	}
 	pkg := pscope.bpkg.newPackageIR()
 	s.state.ibld = irb.New(s, pkg)
@@ -151,14 +156,14 @@ func newPackageResolveScope(pscope *pkgProcScope) (*pkgResolveScope, bool) {
 }
 
 func (s *pkgResolveScope) schedule(f func() bool) {
-	s.scheduled = append(s.scheduled, f)
+	s.bodyScheduler.funcs = append(s.bodyScheduler.funcs, f)
 }
 
 func (s *pkgResolveScope) runScheduled() bool {
 	ok := true
-	for len(s.scheduled) > 0 {
-		todo := slices.Clone(s.scheduled)
-		s.scheduled = nil
+	for len(s.bodyScheduler.funcs) > 0 {
+		todo := slices.Clone(s.bodyScheduler.funcs)
+		s.bodyScheduler.funcs = nil
 		for _, f := range todo {
 			ok = f() && ok
 		}

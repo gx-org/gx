@@ -15,10 +15,13 @@
 package grad_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gx-org/gx/build/builder/testbuild"
+	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/stdlib/math/grad/testgrad"
+	"github.com/gx-org/gx/tests"
 )
 
 func TestVJPExpressions(t *testing.T) {
@@ -2417,4 +2420,75 @@ func F(x int32) int32 {
 `,
 		},
 	)
+}
+
+func countBuiltVJPMacros(t *testing.T, node any) int {
+	t.Helper()
+	switch n := node.(type) {
+	case *ir.BlockStmt:
+		if n == nil {
+			return 0
+		}
+		calls := 0
+		for _, stmt := range n.List {
+			calls += countBuiltVJPMacros(t, stmt)
+		}
+		return calls
+	case *ir.AssignCallStmt:
+		return countBuiltVJPMacros(t, n.Call)
+	case *ir.FuncCallExpr:
+		return countBuiltVJPMacros(t, n.Callee)
+	case *ir.FuncValExpr:
+		return countBuiltVJPMacros(t, n.X())
+	case *ir.SpecTypeExpr:
+		return countBuiltVJPMacros(t, n.X)
+	case *ir.MacroCallExpr:
+		synDecl := n.F.(*ir.FuncDecl)
+		if synDecl.Body == nil {
+			t.Fatalf("macro call %s has nil Body", n.SourceString(nil))
+		}
+		return 1 + countBuiltVJPMacros(t, synDecl.Body)
+	}
+	return 0
+}
+
+func TestCrossPackageVJP(t *testing.T) {
+	bld := testbuild.NewLocalBuilder(tests.Importers...)
+	bld.Continue(t,
+		testbuild.DeclarePackage{Src: "package mid\nimport (\"gradtarget\"; \"math/grad\")\nfunc Wrap(x float32) float32 { return gradtarget.Apply(x) * 2 }"},
+		testbuild.DeclarePackage{Src: "package badtarget\nimport \"math/grad\"\nfunc noGrad(float32) float32\nfunc CallNoGrad(x float32) float32 { return noGrad(x) }"},
+	)
+	pkg, err := bld.Build("", `
+package caller
+import ("gradtarget"; "math/grad"; "mid")
+func Eval(x float32) (float32, float32) { y, bck := grad.Reverse(gradtarget.Apply)(x); return y, bck(1) }
+//gx:=grad.Reverse(gradtarget.Apply)
+func vjpApply()
+func Method(l gradtarget.Layer[float32, 2], x [2]float32) [2]float32 { y, _, _ := grad.Reverse(l.Apply)(x); return y }
+func useLayer[T gradtarget.Floats, N int](l gradtarget.Layer[T, N], x [N]T) [N]T { return l.Apply(x) }
+func Wrapper(l gradtarget.Layer[float32, 2], x [2]float32) [2]float32 { y, _, _ := grad.Reverse(useLayer)(l, x); return y }
+func Chain(x float32) float32 { y, _ := grad.Reverse(mid.Wrap)(x); return y }
+`)
+	if err != nil {
+		t.Fatalf("Build failed: %+v", err)
+	}
+	for name, minCalls := range map[string]int{"Eval": 2, "vjpApply": 1, "Method": 2, "Wrapper": 3, "Chain": 3} {
+		fn := pkg.IR().FindFunc(name).(*ir.FuncDecl)
+		if fn.Body == nil {
+			t.Fatalf("%s has nil Body", name)
+		}
+		if got := countBuiltVJPMacros(t, fn.Body); got < minCalls {
+			t.Errorf("%s: checked %d macro call(s), want >= %d", name, got, minCalls)
+		}
+	}
+	for name, src := range map[string]string{
+		"expr":      "package caller\nimport (\"badtarget\"; \"math/grad\")\nfunc F(x float32) float32 { y, _ := grad.Reverse(badtarget.CallNoGrad)(x); return y }",
+		"directive": "package caller\nimport (\"badtarget\"; \"math/grad\")\n//gx:=grad.Reverse(badtarget.CallNoGrad)\nfunc vjpBad()",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := bld.Build("", src); err == nil || !strings.Contains(err.Error(), "requires a gradient specification") {
+				t.Fatalf("got err=%v, want requires a gradient specification", err)
+			}
+		})
+	}
 }

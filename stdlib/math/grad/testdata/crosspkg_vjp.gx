@@ -1,0 +1,55 @@
+package crosspkg_vjp
+
+import (
+	"gradtarget"
+	"math/grad"
+)
+
+func TestCrossPackageFuncExpr() (float32, float32) {
+	y, bck := grad.Reverse(gradtarget.Apply)(3)
+	return y, bck(5)
+	// Want:
+	// 0: float32(7)
+	// 1: float32(10)
+}
+
+//gx:=grad.Reverse(gradtarget.Apply)
+func vjpApply()
+
+func TestCrossPackageFuncDirective() (float32, float32) {
+	y, bck := vjpApply(3)
+	return y, bck(5)
+	// Want:
+	// 0: float32(7)
+	// 1: float32(10)
+}
+
+func TestCrossPackageGenericMethodDirect() ([2]float32, gradtarget.Layer[float32, 2], [2]float32) {
+	l := gradtarget.Layer[float32, 2]{Bias: [2]float32{1, -2}}
+	y, bckL, bckX := grad.Reverse(l.Apply)([2]float32{3, 4})
+	cot := [2]float32{5, 6}
+	return y, bckL(cot), bckX(cot)
+	// Want:
+	// 0: [2]float32{7, 6}
+	// 1: gradtarget.Layer[float32, 2]{
+	// 	Bias: [2]float32{5, 6},
+	// }
+	// 2: [2]float32{10, 12}
+}
+
+func useLayer[T gradtarget.Floats, N int](l gradtarget.Layer[T, N], x [N]T) [N]T {
+	return l.Apply(x)
+}
+
+func TestCrossPackageGenericMethodWrapper() ([2]float32, gradtarget.Layer[float32, 2], [2]float32) {
+	l := gradtarget.Layer[float32, 2]{Bias: [2]float32{1, -2}}
+	y, bckL, bckX := grad.Reverse(useLayer)(l, [2]float32{3, 4})
+	cot := [2]float32{5, 6}
+	return y, bckL(cot), bckX(cot)
+	// Want:
+	// 0: [2]float32{7, 6}
+	// 1: gradtarget.Layer[float32, 2]{
+	// 	Bias: [2]float32{5, 6},
+	// }
+	// 2: [2]float32{10, 12}
+}
