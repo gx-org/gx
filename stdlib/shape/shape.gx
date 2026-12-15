@@ -36,9 +36,33 @@ func ReduceAxes(axes []int, i ...int) []int
 func AxesSetOnes(axes []int, is ...int) []int {
 	axes = append([]int{}, axes...)
 	for _, i := range is {
-		axes[i] = 1
+		axes[CheckAxis(axes, i)] = 1
 	}
 	return axes
+}
+
+// CheckAxis verifies that axis is a valid non-negative index into axes and returns axis.
+//
+// gx:compeval
+func CheckAxis(axes []int, axis int) int {
+	require(axis >= 0, "axis %d cannot be negative", axis)
+	require(axis < len(axes), "axis %d out of range for %d axes", axis, len(axes))
+	return axis
+}
+
+// CheckAxisShape verifies that axis is a valid non-negative index into axes and returns axes.
+//
+// gx:compeval
+func CheckAxisShape(axes []int, axis int) []int {
+	_ = CheckAxis(axes, axis)
+	return axes
+}
+
+// AxisSlice validates axis against axes and returns it as a single-element slice.
+//
+// gx:compeval
+func AxisSlice(axes []int, axis int) []int {
+	return []int{CheckAxis(axes, axis)}
 }
 
 // gx:compeval

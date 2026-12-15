@@ -112,6 +112,32 @@ func vjpReduceMax[Axis []int, Shape []int, nums dtype.Nums](x [Shape...]nums) (
 // gx:@grad.SetVJP(vjpReduceMax)
 func ReduceMax[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
+func vjpReduceMaxKeep[Axis int, S []int, T dtype.Nums](x [S...]T) (
+	[shape.CheckAxisShape(S, Axis)...]T,
+	func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T,
+) {
+	fwd := ReduceMaxKeep[Axis](x)
+	vjp := func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T {
+		// Location indicators: 1 where x is equal to its maximum along Axis, 0 elsewhere.
+		locations := [S...]T(x == [S...]T(fwd))
+		axis := shape.AxisSlice(S, Axis)
+		// Split the gradient evenly across tied maximums.
+		counts := Sum[axis](locations)
+		totalRes := Sum[axis]([S...]T(res))
+		d := [shape.AxesSetOnes(S, Axis)...]T(totalRes / counts)
+		return locations * shape.Broadcast[S](d)
+	}
+	return fwd, vjp
+}
+
+// ReduceMaxKeep computes maximums along Axis while keeping the input shape via broadcasting.
+//
+// gx:@grad.SetVJP(vjpReduceMaxKeep)
+func ReduceMaxKeep[Axis int, S []int, T dtype.Nums](x [S...]T) [shape.CheckAxisShape(S, Axis)...]T {
+	m := ReduceMax[shape.AxisSlice(S, Axis)](x)
+	return [shape.CheckAxisShape(S, Axis)...]T(shape.Broadcast[S]([shape.AxesSetOnes(S, Axis)...]T(m)))
+}
+
 // ReduceMin computes minimums along the specified axes.
 func ReduceMin[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
@@ -152,6 +178,25 @@ func vjpSum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) (
 // Sum along axes.
 // gx:@grad.SetVJP(vjpSum)
 func Sum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
+
+func vjpReduceSumKeep[Axis int, S []int, T dtype.Nums](x [S...]T) (
+	[shape.CheckAxisShape(S, Axis)...]T,
+	func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T,
+) {
+	fwd := ReduceSumKeep[Axis](x)
+	vjp := func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T {
+		return [S...]T(ReduceSumKeep[Axis]([S...]T(res)))
+	}
+	return fwd, vjp
+}
+
+// ReduceSumKeep computes sums along Axis while keeping the input shape via broadcasting.
+//
+// gx:@grad.SetVJP(vjpReduceSumKeep)
+func ReduceSumKeep[Axis int, S []int, T dtype.Nums](x [S...]T) [shape.CheckAxisShape(S, Axis)...]T {
+	s := Sum[shape.AxisSlice(S, Axis)](x)
+	return [shape.CheckAxisShape(S, Axis)...]T(shape.Broadcast[S]([shape.AxesSetOnes(S, Axis)...]T(s)))
+}
 
 // Iota generates an array given a shape where elements starts from 0 and are incremented by 1 along a given axis index.
 func Iota[S []int, nums dtype.Nums](ax int) [S...]nums

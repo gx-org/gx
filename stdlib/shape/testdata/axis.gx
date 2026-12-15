@@ -1,0 +1,45 @@
+package axis
+
+import "shape"
+
+// No runtime test function
+
+//gx:compeval
+func TestCheckAxis() (int, int, int) {
+	axes := []int{2, 3, 4}
+	return shape.CheckAxis(axes, 0), shape.CheckAxis(axes, 1), shape.CheckAxis(axes, 2)
+	// Want:
+	// 0: 0
+	// 1: 1
+	// 2: 2
+}
+
+//gx:compeval
+func TestCheckAxisShape() ([]int, []int, []int) {
+	axes := []int{2, 3, 4}
+	return shape.CheckAxisShape(axes, 0), shape.CheckAxisShape(axes, 1), shape.CheckAxisShape(axes, 2)
+	// Want:
+	// 0: []int{2, 3, 4}
+	// 1: []int{2, 3, 4}
+	// 2: []int{2, 3, 4}
+}
+
+//gx:compeval
+func TestAxisSlice() ([]int, []int, []int) {
+	axes := []int{2, 3, 4}
+	return shape.AxisSlice(axes, 0), shape.AxisSlice(axes, 1), shape.AxisSlice(axes, 2)
+	// Want:
+	// 0: []int{0}
+	// 1: []int{1}
+	// 2: []int{2}
+}
+
+//gx:compeval
+func TestAxesSetOnesSingleAxis() ([]int, []int, []int) {
+	axes := []int{2, 3, 4}
+	return shape.AxesSetOnes(axes, 0), shape.AxesSetOnes(axes, 1), shape.AxesSetOnes(axes, 2)
+	// Want:
+	// 0: []int{1, 3, 4}
+	// 1: []int{2, 1, 4}
+	// 2: []int{2, 3, 1}
+}

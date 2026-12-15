@@ -1,0 +1,35 @@
+package reducekeep_errs
+
+import "num"
+
+func testReduceMaxKeepNegativeAxis() [2][3]float32 {
+	return num.ReduceMaxKeep[-1]([2][3]float32{}) // ERROR axis -1 cannot be negative
+}
+
+func testReduceMaxKeepAxisOutOfBounds() [2][3]float32 {
+	return num.ReduceMaxKeep[2]([2][3]float32{}) // ERROR axis 2 out of range for 2 axes
+}
+
+func testReduceMaxKeepScalar() float32 {
+	return num.ReduceMaxKeep[0](float32(1.0)) // ERROR axis 0 out of range for 0 axes
+}
+
+func testReduceMaxKeepBool() [2]bool {
+	return num.ReduceMaxKeep[0]([2]bool{true, false}) // ERROR bool does not satisfy dtype.Nums
+}
+
+func testReduceSumKeepNegativeAxis() [2][3]float32 {
+	return num.ReduceSumKeep[-1]([2][3]float32{}) // ERROR axis -1 cannot be negative
+}
+
+func testReduceSumKeepAxisOutOfBounds() [2][3]float32 {
+	return num.ReduceSumKeep[2]([2][3]float32{}) // ERROR axis 2 out of range for 2 axes
+}
+
+func testReduceSumKeepScalar() float32 {
+	return num.ReduceSumKeep[0](float32(1.0)) // ERROR axis 0 out of range for 0 axes
+}
+
+func testReduceSumKeepBool() [2]bool {
+	return num.ReduceSumKeep[0]([2]bool{true, false}) // ERROR bool does not satisfy dtype.Nums
+}
