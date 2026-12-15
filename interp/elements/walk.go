@@ -15,6 +15,10 @@
 package elements
 
 import (
+	"fmt"
+
+	"github.com/pkg/errors"
+	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
 )
@@ -36,26 +40,44 @@ type walker interface {
 	Slice(*Slice) (ir.Element, error)
 }
 
-// roWalker finalizes the content of the elements it walks through.
+// ErrSkip may be returned by a Walk callback to skip walking the children of
+// the current composite element while continuing with its siblings.
+var ErrSkip = errors.New("skip")
+
+// roWalker walks through an element tree in pre-order without modifying it.
 type roWalker struct {
-	cb func(ir.Element) error
+	visit func(path string, want ir.Type, el ir.Element) error
+	path  string
 }
 
-func (w roWalker) process(el ir.Element) error {
+func (w roWalker) process(want ir.Type, el ir.Element) error {
+	if err := w.visit(w.path, want, el); err != nil {
+		if errors.Is(err, ErrSkip) {
+			return nil
+		}
+		return err
+	}
 	if walkable, canWalk := el.(walkable); canWalk {
 		_, err := walkable.Walk(w)
 		return err
 	}
-	return w.cb(el)
+	return nil
 }
 
-// NamedType finalizes the underlying element of a named type.
+// NamedType walks the underlying element of a named type.
 func (w roWalker) NamedType(n *NamedType) (ir.Element, error) {
+	named, err := cast.To[*ir.NamedType](n.typ)
+	if err != nil {
+		return nil, err
+	}
+	if named.Underlying == nil {
+		return nil, fmterr.Internalf("named type %s has no underlying type", named.ReferString(nil))
+	}
 	under, err := n.Under()
 	if err != nil {
 		return nil, err
 	}
-	return n, w.process(under)
+	return n, w.process(named.Underlying.Val(), under)
 }
 
 // Struct walks the field values of a structure in declaration order.
@@ -64,30 +86,40 @@ func (w roWalker) Struct(s *Struct) (ir.Element, error) {
 		if !ir.ValidIdent(field.Name) {
 			continue
 		}
-		fieldVal, ok := s.fields[field.Name.Name]
-		if !ok {
-			continue
-		}
-		if err := w.process(fieldVal); err != nil {
+		fieldName := field.Name.Name
+		child := roWalker{visit: w.visit, path: w.path + "." + fieldName}
+		if err := child.process(field.Type(), s.fields[fieldName]); err != nil {
 			return nil, err
 		}
 	}
 	return s, nil
 }
 
-// Slice finalizes the elements of a slice.
+// Slice walks the elements of a slice.
 func (w roWalker) Slice(s *Slice) (ir.Element, error) {
-	for _, el := range s.values {
-		if err := w.process(el); err != nil {
+	slicer, err := cast.To[ir.SlicerType](ir.Underlying(s.typ))
+	if err != nil {
+		return nil, err
+	}
+	elemType, ok := slicer.ElementType()
+	if !ok {
+		return nil, fmterr.Internalf("cannot get element type of %s", s.typ.ReferString(nil))
+	}
+	for i, el := range s.values {
+		child := roWalker{visit: w.visit, path: fmt.Sprintf("%s[%d]", w.path, i)}
+		if err := child.process(elemType, el); err != nil {
 			return nil, err
 		}
 	}
 	return s, nil
 }
 
-// Walk calls cb on all the leaves of the element.
-func Walk(cb func(ir.Element) error, el ir.Element) error {
-	return roWalker{cb: cb}.process(el)
+// Walk calls visit on every slot of el in pre-order (parents before children),
+// passing the slot's path relative to the root and the type its parent declares
+// for it (or want for the root). Returning ErrSkip skips the children of the
+// current composite element and continues with its siblings.
+func Walk(visit func(path string, want ir.Type, el ir.Element) error, want ir.Type, el ir.Element) error {
+	return roWalker{visit: visit}.process(want, el)
 }
 
 // Factory creates composite elements when transforming an element tree.

@@ -187,13 +187,16 @@ func ToNumericalElement(el ir.Element) (engine.NumericalElement, error) {
 // Other elements are finalized if they implement Finalizer.
 func Finalize[T ir.Element](els ...T) error {
 	for _, el := range els {
-		err := Walk(func(el ir.Element) error {
+		err := Walk(func(_ string, _ ir.Type, el ir.Element) error {
+			if _, ok := el.(walkable); ok {
+				return nil
+			}
 			f, ok := el.(coreiface.Finalizer)
 			if !ok {
 				return nil
 			}
 			return f.Finalize()
-		}, el)
+		}, nil, el)
 		if err != nil {
 			return err
 		}

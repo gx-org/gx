@@ -532,7 +532,8 @@ func UseWithBlank(w WithBlank) [2]int32 { return w.A }`)
 	validUnnamedFieldStruct := mustStruct(unnamedFieldStructType, map[string]ir.Element{
 		"A": mustInt32HostArray(int32Array2, []int32{7, 8}, 2),
 	})
-	gotUnnamedField, err := ops.ElementFromArgValue(fitp, outerField, 0, validUnnamedFieldStruct)
+	unnamedField := irhelper.Field("u", unnamedFieldStructType, nil)
+	gotUnnamedField, err := ops.ElementFromArgValue(fitp, unnamedField, 0, validUnnamedFieldStruct)
 	if err != nil {
 		t.Fatalf("ElementFromArgValue(validUnnamedFieldStruct) unexpected error: %v", err)
 	}
@@ -586,7 +587,7 @@ func UseWithBlank(w WithBlank) [2]int32 { return w.A }`)
 			name:    "nested struct field mismatch avoids sibling conversion",
 			field:   outerField,
 			val:     makeOuter(mustInt32HostArray(int32Array2, []int32{1, 2}, 2), badInner, validItems()),
-			wantErr: "cannot use [2]int32 as [3]float32 for argument o.B",
+			wantErr: "cannot use [2]int32 as [3]float32 for argument o.Inner.B",
 		},
 		{
 			name:    "nil struct field",
@@ -619,7 +620,13 @@ func UseWithBlank(w WithBlank) [2]int32 { return w.A }`)
 			name:    "wrong slice element type",
 			field:   outerField,
 			val:     makeOuter(&fakeNode{typ: int32Array2}, validInner(), mustSlice(int32SliceType, &fakeNode{typ: ir.Float32Type()})),
-			wantErr: "cannot use float32 as int32 for argument o[0]",
+			wantErr: "cannot use float32 as int32 for argument o.Items[0]",
+		},
+		{
+			name:    "wrong composite type at root",
+			field:   outerField,
+			val:     inInner,
+			wantErr: "cannot use testpkg.Inner as testpkg.Outer for argument o",
 		},
 		{
 			name:    "wrong underlying type for named type",

@@ -460,14 +460,9 @@ func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Val
 	if field.Name != nil {
 		name = field.Name.Name
 	}
-	checkFactory := inputFactory{
-		visit: func(suffix string, want ir.Type, el ir.Element) error {
-			return checkInputElement(tev, strings.TrimPrefix(name+suffix, "."), want, el)
-		},
-	}
-	if _, err := elements.TransformWith(checkFactory, func(leaf ir.Element) (ir.Element, error) {
-		return leaf, nil
-	}, val); err != nil {
+	if err := elements.Walk(func(path string, want ir.Type, el ir.Element) error {
+		return checkInputElement(tev, strings.TrimPrefix(name+path, "."), want, el)
+	}, field.Type(), val); err != nil {
 		return nil, err
 	}
 	opShapeFactory := inputFactory{

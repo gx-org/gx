@@ -501,6 +501,12 @@ func TestCheckType(t *testing.T) {
 		File:       file,
 		Underlying: ir.TypeExpr(nil, sliceHolderStruct),
 	}
+	outerHolderStruct := newAnonymousStruct("Inner", holder)
+	outerHolder := &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("OuterHolder")},
+		File:       file,
+		Underlying: ir.TypeExpr(nil, outerHolderStruct),
+	}
 	mustStruct := func(typ *ir.StructType, fields map[string]ir.Element) *elements.Struct {
 		t.Helper()
 		s, err := elements.NewStruct(typ, fields)
@@ -542,7 +548,9 @@ func TestCheckType(t *testing.T) {
 		{"runtime_struct_unnamed_receiver_field_mismatch", &ir.Field{Group: &ir.FieldGroup{Type: ir.TypeExpr(nil, holder)}}, elements.NewNamedType(holder, mustStruct(holderStruct, map[string]ir.Element{"B": stubValue{typ: box2}})), "cannot use pkg.Box[2] as pkg.SB for argument B"},
 		{"runtime_struct_blank_field", irhelper.Field("h", blankHolder, nil), elements.NewNamedType(blankHolder, mustStruct(blankStruct, map[string]ir.Element{"B": stubValue{typ: sb}})), ""},
 		{"runtime_struct_slice_field_valid", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: sb})})), ""},
-		{"runtime_struct_slice_field_mismatch", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: box2})})), "cannot use pkg.Box[2] as pkg.SB for argument h[0]"},
+		{"runtime_struct_slice_field_mismatch", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: box2})})), "cannot use pkg.Box[2] as pkg.SB for argument h.Items[0]"},
+		{"runtime_nested_struct_field_mismatch", irhelper.Field("h", outerHolder, nil), elements.NewNamedType(outerHolder, mustStruct(outerHolderStruct, map[string]ir.Element{"Inner": elements.NewNamedType(holder, mustStruct(holderStruct, map[string]ir.Element{"B": stubValue{typ: box2}}))})), "cannot use pkg.Box[2] as pkg.SB for argument h.Inner.B"},
+		{"runtime_root_mismatch_before_children", irhelper.Field("h", holder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: box2})})), "cannot use pkg.SliceHolder as pkg.Holder for argument h"},
 		{"runtime_named_underlying_mismatch", irhelper.Field("h", holder, nil), elements.NewNamedType(holder, stubValue{typ: ir.Int32Type()}), "cannot use int32 as struct"},
 		{"unknown_for_pyobj", irhelper.Field("x", pyObj, nil), stubValue{typ: ir.UnknownType()}, ""},
 		{"unknown_for_array", irhelper.Field("x", irhelper.ArrayType(ir.Float32Type(), 2), nil), stubValue{typ: ir.UnknownType()}, ""},
