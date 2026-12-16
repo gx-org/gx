@@ -120,7 +120,7 @@ func (s *FuncType) equal(tpcmp TypeEval, other *FuncType) (bool, error) {
 	if s == other {
 		return true, nil
 	}
-	recvOk, err := s.Receiver.Type().Equal(tpcmp, other.Receiver.Type())
+	recvOk, err := s.Receiver.EqualTypes(tpcmp, other.Receiver)
 	if !recvOk || err != nil {
 		return recvOk, err
 	}
@@ -128,15 +128,11 @@ func (s *FuncType) equal(tpcmp TypeEval, other *FuncType) (bool, error) {
 }
 
 func (s *FuncType) equalParamsResults(tpcmp TypeEval, other *FuncType) (bool, error) {
-	paramsOk, err := s.Params.Type().Equal(tpcmp, other.Params.Type())
-	if err != nil {
-		return false, err
+	paramsOk, err := s.Params.EqualTypes(tpcmp, other.Params)
+	if !paramsOk || err != nil {
+		return paramsOk, err
 	}
-	resultsOk, err := s.Results.Type().Equal(tpcmp, other.Results.Type())
-	if err != nil {
-		return false, err
-	}
-	return paramsOk && resultsOk, nil
+	return s.Results.EqualTypes(tpcmp, other.Results)
 }
 
 // ReceiverField returns a field representing the receiver of the function, or nil if the function has no receiver.

@@ -48,24 +48,7 @@ func (s *StructType) Equal(tpcmp TypeEval, other Type) (bool, error) {
 	if s == otherT {
 		return true, nil
 	}
-	sFields := s.Fields.Fields()
-	oFields := otherT.Fields.Fields()
-	if len(sFields) != len(oFields) {
-		return false, nil
-	}
-	for i, sField := range sFields {
-		oField := oFields[i]
-		sName := sField.Name.Name
-		oName := oField.Name.Name
-		if oName != sName {
-			return false, nil
-		}
-		eq, err := sField.Type().Equal(tpcmp, oField.Type())
-		if !eq || err != nil {
-			return eq, err
-		}
-	}
-	return true, nil
+	return s.Fields.Equal(tpcmp, otherT.Fields)
 }
 
 // AssignableTo reports if the type can be assigned to other.

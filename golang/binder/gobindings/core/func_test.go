@@ -15,6 +15,7 @@
 package core_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -28,6 +29,8 @@ import (
 	"github.com/gx-org/gx/golang/binder/gobindings/types"
 	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/eagereval"
+	"github.com/gx-org/gx/interp/elements"
+	"github.com/gx-org/gx/interp/materialise"
 )
 
 // eagerBackend is a backend only supporting eager evaluation.
@@ -117,5 +120,99 @@ func Add[N int](x, y [N]float32) [N]float32 {
 				t.Errorf("Infer() returned error %v, want an error containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+type tracingEagerBackend struct{ compute.Backend }
+
+func (*tracingEagerBackend) ToElement(val compute.Value, tp ir.Type) (eagereval.NumericalNode, error) {
+	return &tracingEagerNode{typ: tp, val: val}, nil
+}
+
+type tracingEagerNode struct {
+	eagereval.NumericalNode
+	typ ir.Type
+	val compute.Value
+}
+
+func (n *tracingEagerNode) Type() ir.Type        { return n.typ }
+func (n *tracingEagerNode) Value() compute.Value { return n.val }
+func (n *tracingEagerNode) Materialise(materialise.Materialiser) (materialise.Node, error) {
+	return n, nil
+}
+
+type traceFunc func(*ir.File, *ir.FuncCallExpr, []hostio.Value) error
+
+func (f traceFunc) Trace(file *ir.File, call *ir.FuncCallExpr, vals []hostio.Value) error {
+	return f(file, call, vals)
+}
+
+func TestFuncNoCacheRunTracer(t *testing.T) {
+	bld := builder.New()
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg
+
+func TraceScalar() int32 {
+	trace(int32(7))
+	return 7
+}
+
+func TraceGeneric[N int](x [N]float32) [N]float32 {
+	trace("array", x)
+	return x
+}
+`)
+	goBackend, err := gobackend.New("")
+	if err != nil {
+		t.Fatalf("gobackend.New() failed: %v", err)
+	}
+	t.Cleanup(goBackend.Finalize)
+	dev, err := api.NewRuntime(&tracingEagerBackend{Backend: goBackend}, bld).Device(0)
+	if err != nil {
+		t.Fatalf("Device(0) failed: %v", err)
+	}
+	pkgSetup := core.NewDeviceSetup(dev, nil).PackageSetup(pkg)
+	newFn := func(name string) core.Func {
+		t.Helper()
+		fn, err := pkgSetup.NewFunc("", name)
+		if err != nil {
+			t.Fatalf("NewFunc(%q) failed: %v", name, err)
+		}
+		return fn
+	}
+	var calls [][]hostio.Value
+	rec := traceFunc(func(_ *ir.File, _ *ir.FuncCallExpr, vals []hostio.Value) error {
+		calls = append(calls, vals)
+		return nil
+	})
+	if outs, err := newFn("TraceScalar").Run(nil, nil, rec); err != nil || len(outs) != 1 {
+		t.Fatalf("Run() = (%d outs, %v), want (1 out, nil)", len(outs), err)
+	}
+	if len(calls) != 1 || len(calls[0]) != 1 {
+		t.Fatalf("got calls = %v, want 1 scalar trace call", calls)
+	}
+	if n, ok := calls[0][0].(*tracingEagerNode); !ok || n.Type().Kind() != ir.Int32Type().Kind() {
+		t.Errorf("calls[0][0] = %T, want int32 *tracingEagerNode", calls[0][0])
+	}
+	calls = nil
+	spec, err := newFn("TraceGeneric").BuildGen(types.Int(2).Bridge().GXValue())
+	if err != nil {
+		t.Fatalf("BuildGen(N=2) failed: %v", err)
+	}
+	x := types.ArrayFloat32([]float32{1, 2}).Bridge().GXValue()
+	if _, err := spec.Run(nil, []hostio.Value{x}, rec); err != nil {
+		t.Fatalf("spec.Run() failed: %v", err)
+	}
+	if len(calls) != 1 || len(calls[0]) != 2 {
+		t.Fatalf("got calls = %v, want 1 call with 2 values", calls)
+	}
+	if s, ok := calls[0][0].(*elements.String); !ok || s.String() != "array" {
+		t.Errorf("calls[0][0] = %v (%T), want string %q", calls[0][0], calls[0][0], "array")
+	}
+	if _, ok := calls[0][1].(*tracingEagerNode); !ok {
+		t.Errorf("calls[0][1] = %T, want *tracingEagerNode", calls[0][1])
+	}
+	wantErr := errors.New("trace callback failed")
+	if _, err := newFn("TraceScalar").Run(nil, nil, traceFunc(func(*ir.File, *ir.FuncCallExpr, []hostio.Value) error { return wantErr })); !errors.Is(err, wantErr) {
+		t.Fatalf("Run() error = %v, want %v", err, wantErr)
 	}
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
@@ -68,8 +69,12 @@ func newInputVisitor(ev *Ops, fType *ir.FuncType, file *ir.File) *inputVisitor {
 }
 
 // ElementFromReceiverValue converts a function receiver value into an element.
-func (vis *inputVisitor) ElementFromReceiverValue(_ ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
-	return vis.visitReceiver(field, val)
+func (vis *inputVisitor) ElementFromReceiverValue(ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
+	typ, err := concrete.Concrete(ev, field.Type())
+	if err != nil {
+		return nil, err
+	}
+	return vis.newRootArg(field, typ, receiverFetcher{}, val)
 }
 
 // ElementFromArgValue converts a function argument value into an element.
@@ -77,17 +82,16 @@ func (vis *inputVisitor) ElementFromArgValue(ev ir.Evaluator, field *ir.Field, i
 	if slices.Contains(vis.fType.GenParams.Fields.Fields(), field) {
 		return vis.ao.convertToElement(ev, field, val)
 	}
-	return vis.visitArg(field, index, val)
+	typ, err := concrete.Concrete(ev, field.Type())
+	if err != nil {
+		return nil, err
+	}
+	return vis.newRootArg(field, typ, parameterFetcher{paramIndex: index}, val)
 }
 
 // ArgGX represents a GX argument.
 func (vis *inputVisitor) visitArg(field *ir.Field, index int, proxy ir.Element) (ir.Element, error) {
-	return vis.newRootArg(field, parameterFetcher{paramIndex: index}, proxy)
-}
-
-// Receiver represents a GX function call receiver.
-func (vis *inputVisitor) visitReceiver(field *ir.Field, proxy ir.Element) (ir.Element, error) {
-	return vis.newRootArg(field, receiverFetcher{}, proxy)
+	return vis.newRootArg(field, field.Type(), parameterFetcher{paramIndex: index}, proxy)
 }
 
 type (
@@ -108,7 +112,7 @@ type (
 
 var _ parentArgument = (*rootArgument)(nil)
 
-func (vis *inputVisitor) newRootArg(field *ir.Field, fetcher argFetcher, proxy ir.Element) (ir.Element, error) {
+func (vis *inputVisitor) newRootArg(field *ir.Field, typ ir.Type, fetcher argFetcher, proxy ir.Element) (ir.Element, error) {
 	var name string
 	if field.Name != nil {
 		name = field.Name.Name
@@ -117,9 +121,9 @@ func (vis *inputVisitor) newRootArg(field *ir.Field, fetcher argFetcher, proxy i
 		vis:        vis,
 		argFetcher: fetcher,
 		name:       name,
-		typ:        field.Type(),
+		typ:        typ,
 	}
-	return vis.newArg(n, field.Type(), proxy)
+	return vis.newArg(n, typ, proxy)
 }
 
 func (a *rootArgument) Name() string {
@@ -135,6 +139,9 @@ func (a *rootArgument) Ops() *Ops {
 }
 
 func (vis *inputVisitor) newArg(parent parentArgument, typ ir.Type, proxy ir.Element) (ir.Element, error) {
+	if gt, ok := proxy.(*elements.GenericType); ok {
+		return nil, hostio.InputTypeError(parent.Name(), typ, gt)
+	}
 	if proxy.Type().Kind() == irkind.Unknown {
 		if checkIsConcrete(typ) == nil {
 			node, err := cast.To[materialise.Node](proxy)

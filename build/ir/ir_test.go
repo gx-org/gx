@@ -989,3 +989,96 @@ func TestExprSourceString(t *testing.T) {
 		})
 	}
 }
+
+func TestFieldListEqual(t *testing.T) {
+	fetcher, err := newFetcherTesting()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name           string
+		a, b           *ir.FieldList
+		equal, eqTypes bool
+	}{
+		{
+			name:    "nil lists",
+			equal:   true,
+			eqTypes: true,
+		},
+		{
+			name:    "empty and nil lists",
+			a:       irhelper.Fields(),
+			equal:   true,
+			eqTypes: true,
+		},
+		{
+			name:    "same names and types",
+			a:       irhelper.Fields("x", ir.Float32Type(), "y", ir.Int32Type()),
+			b:       irhelper.Fields("x", ir.Float32Type(), "y", ir.Int32Type()),
+			equal:   true,
+			eqTypes: true,
+		},
+		{
+			name:    "grouped and ungrouped fields",
+			a:       irhelper.Fields("x", "y", ir.Float32Type()),
+			b:       irhelper.Fields("x", ir.Float32Type(), "y", ir.Float32Type()),
+			equal:   true,
+			eqTypes: true,
+		},
+		{
+			name:    "different names",
+			a:       irhelper.Fields("x", ir.Float32Type()),
+			b:       irhelper.Fields("y", ir.Float32Type()),
+			eqTypes: true,
+		},
+		{
+			name:    "named and unnamed fields",
+			a:       irhelper.Fields("x", ir.Float32Type()),
+			b:       irhelper.Fields(ir.Float32Type()),
+			eqTypes: true,
+		},
+		{
+			name:    "unnamed fields",
+			a:       irhelper.Fields(ir.Float32Type(), ir.Int32Type()),
+			b:       irhelper.Fields(ir.Float32Type(), ir.Int32Type()),
+			equal:   true,
+			eqTypes: true,
+		},
+		{
+			name: "different types",
+			a:    irhelper.Fields("x", ir.Float32Type()),
+			b:    irhelper.Fields("x", ir.Float64Type()),
+		},
+		{
+			name: "different lengths",
+			a:    irhelper.Fields("x", ir.Float32Type()),
+			b:    irhelper.Fields("x", ir.Float32Type(), "y", ir.Float32Type()),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, dir := range []struct{ x, y *ir.FieldList }{{tc.a, tc.b}, {tc.b, tc.a}} {
+				equal, err := dir.x.Equal(fetcher, dir.y)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if equal != tc.equal {
+					t.Errorf("(%s).Equal(%s) = %v, want %v", fieldListString(dir.x), fieldListString(dir.y), equal, tc.equal)
+				}
+				eqTypes, err := dir.x.EqualTypes(fetcher, dir.y)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if eqTypes != tc.eqTypes {
+					t.Errorf("(%s).EqualTypes(%s) = %v, want %v", fieldListString(dir.x), fieldListString(dir.y), eqTypes, tc.eqTypes)
+				}
+			}
+		})
+	}
+}
+
+func fieldListString(l *ir.FieldList) string {
+	if l == nil {
+		return "<nil>"
+	}
+	return l.SourceString(nil)
+}
