@@ -1,0 +1,55 @@
+package math
+
+import (
+	"dtype"
+	"num"
+	"shape"
+)
+
+func broadcastTo[T dtype.Nums, Src, Dst []int](x [Src...]T) [Dst...]T {
+	return [Dst...]T(shape.BroadcastInDim[Dst, shape.AllAxes(Src)](x))
+}
+
+// Reduce all axes when Target is scalar (AllAxes(Target) is empty); otherwise drop all axes.
+func reduceScalar[T dtype.Nums, Target, Out []int](x [Out...]T) [Target...]T {
+	return [Target...]T(num.Sum[shape.ReduceAxes(shape.AllAxes(Out), shape.AllAxes(Target)...)](x))
+}
+
+func vjpExtremum[T dtype.Nums, S1, S2 []int](
+	fwd [shape.SameOrScalar(S1, S2)...]T,
+	maskX [shape.SameOrScalar(S1, S2)...]bool,
+	maskY [shape.SameOrScalar(S1, S2)...]bool,
+) (
+	[shape.SameOrScalar(S1, S2)...]T,
+	func(res [shape.SameOrScalar(S1, S2)...]T) [S1...]T,
+	func(res [shape.SameOrScalar(S1, S2)...]T) [S2...]T,
+) {
+	// Route cotangents via num.Where rather than 0/1 multiplication so Inf/NaN in unselected lanes yields 0.
+	bckX := func(res [shape.SameOrScalar(S1, S2)...]T) [S1...]T {
+		return reduceScalar[T, S1, shape.SameOrScalar(S1, S2)](num.Where(maskX, res, T(0)))
+	}
+	bckY := func(res [shape.SameOrScalar(S1, S2)...]T) [S2...]T {
+		return reduceScalar[T, S2, shape.SameOrScalar(S1, S2)](num.Where(maskY, res, T(0)))
+	}
+	return fwd, bckX, bckY
+}
+
+func vjpMin[T dtype.Nums, S1, S2 []int](x [S1...]T, y [S2...]T) (
+	[shape.SameOrScalar(S1, S2)...]T,
+	func(res [shape.SameOrScalar(S1, S2)...]T) [S1...]T,
+	func(res [shape.SameOrScalar(S1, S2)...]T) [S2...]T,
+) {
+	xb := broadcastTo[T, S1, shape.SameOrScalar(S1, S2)](x)
+	yb := broadcastTo[T, S2, shape.SameOrScalar(S1, S2)](y)
+	return vjpExtremum[T, S1, S2](Min(x, y), xb <= yb, yb < xb)
+}
+
+func vjpMax[T dtype.Nums, S1, S2 []int](x [S1...]T, y [S2...]T) (
+	[shape.SameOrScalar(S1, S2)...]T,
+	func(res [shape.SameOrScalar(S1, S2)...]T) [S1...]T,
+	func(res [shape.SameOrScalar(S1, S2)...]T) [S2...]T,
+) {
+	xb := broadcastTo[T, S1, shape.SameOrScalar(S1, S2)](x)
+	yb := broadcastTo[T, S2, shape.SameOrScalar(S1, S2)](y)
+	return vjpExtremum[T, S1, S2](Max(x, y), xb >= yb, yb > xb)
+}
