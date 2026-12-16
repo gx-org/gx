@@ -111,10 +111,12 @@ func inverse[T dtype.Nums, S []int](x [S...]T) [S...]T {
 func Log[T dtype.Nums, S []int]([S...]T) [S...]T
 
 // Min returns the minimum value between two arguments.
-func Min[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [shape.SameOrScalar(S1, S2)...]T
+// gx:@grad.SetVJP(vjpMin)
+func Min[T dtype.Nums, S1, S2 []int](x [S1...]T, y [S2...]T) [shape.SameOrScalar(S1, S2)...]T
 
 // Max returns the maximum value between two arguments.
-func Max[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [shape.SameOrScalar(S1, S2)...]T
+// gx:@grad.SetVJP(vjpMax)
+func Max[T dtype.Nums, S1, S2 []int](x [S1...]T, y [S2...]T) [shape.SameOrScalar(S1, S2)...]T
 
 // Pow returns the first argument to the power of the second.
 func Pow[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [shape.SameOrScalar(S1, S2)...]T
