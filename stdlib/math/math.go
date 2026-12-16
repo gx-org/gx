@@ -25,10 +25,6 @@ import (
 	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
-	"github.com/gx-org/gx/internal/interp/compeval/cmp"
-	"github.com/gx-org/gx/internal/interp/coreiface"
-	"github.com/gx-org/gx/internal/undef"
-	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -70,100 +66,7 @@ var Package = builtin.PackageBuilder{
 		buildUnary("Sin", func(g compute.Function) unaryFunc { return g.Sin }),
 		buildUnary("Sqrt", func(g compute.Function) unaryFunc { return g.Sqrt }),
 		buildUnary("Tanh", func(g compute.Function) unaryFunc { return g.Tanh }),
-		builtin.ImplementBuiltin("checkSameOrScalar", checkSameOrScalar),
 	},
-}
-
-func resolveSliceShape(eval ir.Evaluator, arg ir.Element) (elements.ISlice, int, error) {
-	axes, err := coreiface.CastIfDef[elements.ISlice](arg)
-	if err != nil {
-		if undef.Is(err) {
-			return nil, -1, nil
-		}
-		return nil, 0, err
-	}
-	length, err := axes.Length(eval)
-	if err != nil {
-		if undef.Is(err) {
-			// Preserve the unwrapped slice even when its rank is undef so cmp.Equal
-			// can still match identical symbolic shapes such as []int{S...} vs []int{S...}.
-			return axes, -1, nil
-		}
-		return nil, 0, err
-	}
-	return axes, length, nil
-}
-
-func shapeString(eval ir.Evaluator, src ast.Expr, ax elements.ISlice, length int) string {
-	if coreiface.HasUnknown(ax) {
-		return fmt.Sprintf("rank %d", length)
-	}
-	return ir.ExprString(eval, src, ax)
-}
-
-func preferredShape(ax1, ax2 elements.ISlice, len1, len2 int) elements.ISlice {
-	u1, u2 := coreiface.HasUnknown(ax1), coreiface.HasUnknown(ax2)
-	if u1 && !u2 {
-		return ax2
-	}
-	if !u1 && u2 {
-		return ax1
-	}
-	if len1 < 0 && len2 >= 0 {
-		return ax2
-	}
-	return ax1
-}
-
-func shapeMismatchError(eval ir.Evaluator, call *ir.FuncCallExpr, ax1, ax2 elements.ISlice, len1, len2 int) error {
-	ax1S := shapeString(eval, call.Expr(), ax1, len1)
-	ax2S := shapeString(eval, call.Expr(), ax2, len2)
-	return ir.CompileErrorF("cannot use array of shape %s as scalar or array of shape %s (expect same shape)", ax1S, ax2S)
-}
-
-func resolvedOperand(ax elements.ISlice, arg ir.Element) ir.Element {
-	if ax != nil {
-		return ax
-	}
-	return arg
-}
-
-func checkSameOrScalar(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	eval := env.ExprEval()
-	ax1, len1, err := resolveSliceShape(eval, args[0])
-	if err != nil {
-		return nil, err
-	}
-	ax2, len2, err := resolveSliceShape(eval, args[1])
-	if err != nil {
-		return nil, err
-	}
-	if len1 == 0 && len2 == 0 {
-		return []ir.Element{preferredShape(ax1, ax2, len1, len2)}, nil
-	}
-	if len1 == 0 {
-		return []ir.Element{resolvedOperand(ax2, args[1])}, nil
-	}
-	if len2 == 0 {
-		return []ir.Element{resolvedOperand(ax1, args[0])}, nil
-	}
-	if ax1 == nil || ax2 == nil {
-		return nil, undef.Err()
-	}
-	if len1 >= 0 && len2 >= 0 && len1 != len2 {
-		return []ir.Element{args[0]}, shapeMismatchError(eval, call, ax1, ax2, len1, len2)
-	}
-	same, err := cmp.Equal(eval, ax1, ax2)
-	if err != nil {
-		return nil, err
-	}
-	if !same {
-		if len1 < 0 || len2 < 0 {
-			return nil, undef.Err()
-		}
-		return []ir.Element{args[0]}, shapeMismatchError(eval, call, ax1, ax2, len1, len2)
-	}
-	return []ir.Element{preferredShape(ax1, ax2, len1, len2)}, nil
 }
 
 type goFloats interface {

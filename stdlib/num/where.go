@@ -16,60 +16,10 @@ package num
 
 import (
 	"github.com/gx-org/gx/build/ir"
-	"github.com/gx-org/gx/internal/interp/compeval/cmp"
-	"github.com/gx-org/gx/internal/interp/coreiface"
-	"github.com/gx-org/gx/internal/undef"
-	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
 	"github.com/gx-org/gx/stdlib/builtin"
 )
-
-func evalWhereShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	var shape ir.Element
-	var shapeSlice *elements.Slice
-	hasUnresolved := false
-	for _, arg := range args {
-		under, err := coreiface.Underlying(arg)
-		if err != nil {
-			return nil, err
-		}
-		sl, isSlice := under.(*elements.Slice)
-		if isSlice && sl.Len() == 0 {
-			continue
-		}
-		if shape == nil {
-			shape = arg
-			shapeSlice = sl
-			continue
-		}
-		same, err := cmp.Equal(env.ExprEval(), shape, arg)
-		if err != nil {
-			return nil, err
-		}
-		if same {
-			continue
-		}
-		if !isSlice || shapeSlice == nil {
-			hasUnresolved = true
-			if isSlice {
-				shape = arg
-				shapeSlice = sl
-			}
-			continue
-		}
-		shapeStr := ir.ExprString(env.ExprEval(), call.Expr(), shapeSlice)
-		argStr := ir.ExprString(env.ExprEval(), call.Expr(), sl)
-		return nil, ir.CompileErrorF("cannot use array of shape %s as scalar or array of shape %s (expect same shape)", argStr, shapeStr)
-	}
-	if hasUnresolved {
-		return nil, undef.Err()
-	}
-	if shape == nil {
-		return []ir.Element{args[0]}, nil
-	}
-	return []ir.Element{shape}, nil
-}
 
 func evalWhere(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)

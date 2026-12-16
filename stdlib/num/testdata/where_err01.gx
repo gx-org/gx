@@ -19,19 +19,23 @@ func testWhereBoolValues() [2]bool {
 }
 
 func testWhereCondOnTrueShapeMismatch() [2]float32 {
-	return num.Where([2]bool{true, false}, [3]float32{1, 2, 3}, [2]float32{4, 5}) // ERROR cannot use array of shape []int{3} as scalar or array of shape []int{2} (expect same shape)
+	return num.Where([2]bool{true, false}, [3]float32{1, 2, 3}, [2]float32{4, 5}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
 }
 
 func testWhereCondOnFalseShapeMismatch() [2]float32 {
-	return num.Where([2]bool{true, false}, [2]float32{1, 2}, [3]float32{3, 4, 5}) // ERROR cannot use array of shape []int{3} as scalar or array of shape []int{2} (expect same shape)
+	return num.Where([2]bool{true, false}, [2]float32{1, 2}, [3]float32{3, 4, 5}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
 }
 
 func testWhereOnTrueOnFalseShapeMismatch() [2]float32 {
-	return num.Where(true, [2]float32{1, 2}, [3]float32{3, 4, 5}) // ERROR cannot use array of shape []int{3} as scalar or array of shape []int{2} (expect same shape)
+	return num.Where(true, [2]float32{1, 2}, [3]float32{3, 4, 5}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
 }
 
 func testWhereRankMismatch() [2]float32 {
-	return num.Where([2]bool{true, false}, [2][1]float32{{1}, {2}}, 0) // ERROR cannot use array of shape []int{2, 1} as scalar or array of shape []int{2} (expect same shape)
+	return num.Where([2]bool{true, false}, [2][1]float32{{1}, {2}}, 0) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{2, 1} (expect same shape)
+}
+
+func testWhereCondOnTrueScalarOnFalseShapeMismatch(cond [2]bool, x [3]float32) [2]float32 {
+	return num.Where(cond, x, 0) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
 }
 
 func testWhereTooFewArgs() [2]float32 {
@@ -44,5 +48,17 @@ var (
 )
 
 func testWhereStaticDimMismatch(cond [dimA]bool, x [dimB]float32) [dimA]float32 {
-	return num.Where(cond, x, 0) // ERROR cannot use array of shape []int{dimB} as scalar or array of shape []int{dimA} (expect same shape)
+	return num.Where(cond, x, 0) // ERROR cannot use array of shape []int{dimA} as scalar or array of shape []int{dimB} (expect same shape)
+}
+
+func testWhereGenericCondWithMismatchedConcretes[S []int](cond [S...]bool, a [2]float32, b [3]float32) [2]float32 {
+	return num.Where(cond, a, b) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testWhereGenericTrueWithMismatchedConcretes[S []int](cond [2]bool, a [S...]float32, b [3]float32) [2]float32 {
+	return num.Where(cond, a, b) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testWhereGenericRankMismatch[S []int](cond [S...]bool, a [2]float32, b [2][3]float32) [2]float32 {
+	return num.Where(cond, a, b) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{2, 3} (expect same shape)
 }
