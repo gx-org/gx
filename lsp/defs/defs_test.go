@@ -3,6 +3,7 @@ package defs_test
 import (
 	"fmt"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/lsp/defs"
@@ -42,6 +43,13 @@ func TestLocate(t *testing.T) {
 		{"a, b = pair(b)", "a,", "main.gx:81:2-81:3"},
 		{"inferred := [...]float32{1.0, 2.0}", "inferred", "main.gx:87:2-87:10"},
 		{"for idx := range StaticScalar {", "idx", "main.gx:114:6-114:9"},
+		{"type Vec2 [2]float32", "Vec2", "main.gx:20:6-20:21"},
+		{"type Pair struct {", "Pair", "main.gx:22:6-24:2"},
+		{"A, B float32", "B", "main.gx:23:5-23:6"},
+		{"type Box[T any] struct {", "T any", "main.gx:30:10-30:11"},
+		{"func (b Box[U]) Get() U {", "U]", "main.gx:38:13-38:14"},
+		{"func Exercise(p Pair, arr [2][3]float32) float32 {", "p Pair", "main.gx:77:15-77:16"},
+		{"fnLit := func(v float32) float32 {", "v float32", "main.gx:104:16-104:17"},
 		{"package test", "package", ""},
 		{"const UntypedConst = 7", "7", ""},
 	}
@@ -59,10 +67,49 @@ func TestLocate(t *testing.T) {
 func TestLocateInOtherFile(t *testing.T) {
 	pkg := lsptesting.BuildPackage(t, testdata.FS, "multifile_a.gx", "multifile_b.gx")
 	fileA, fileB := pkg.File("multifile_a.gx"), pkg.File("multifile_b.gx")
-	def := irAtToken(t, fileA, "func HelperA() int32 {", "HelperA")
-	const want = "multifile_a.gx:7:1-9:2"
-	if got := locate(fileB, def); got != want {
-		t.Errorf("Locate(multifile_b.gx, %T HelperA) = %q, want %q", def, got, want)
+	tests := []struct {
+		declFile, refFile *ir.File
+		line, token, want string
+	}{
+		{fileA, fileB, "func HelperA() int32 {", "HelperA", "multifile_a.gx:7:1-9:2"},
+		{fileA, fileB, "type Counter struct {", "Counter", "multifile_a.gx:3:6-5:2"},
+		{fileA, fileB, "N int32", "N", "multifile_a.gx:4:2-4:3"},
+		// Parameters are located in the file declaring them, whatever the file referring to them.
+		{fileB, fileA, "func (c Counter) Next() int32 {", "c Counter", "multifile_b.gx:3:7-3:8"},
+	}
+	for _, tc := range tests {
+		def := irAtToken(t, tc.declFile, tc.line, tc.token)
+		if got := locate(tc.refFile, def); got != tc.want {
+			t.Errorf("Locate(%s, %T at %q in %q) = %q, want %q", tc.refFile.Name(), def, tc.token, tc.line, got, tc.want)
+		}
+	}
+}
+
+func TestLocateInImportedPackage(t *testing.T) {
+	fsys := fstest.MapFS{
+		"imported.gx": {Data: []byte("package test\n\nimport \"shape\"\n\nfunc ReadDType(s shape.Shape) shape.DType {\n\treturn s.DType\n}\n")},
+	}
+	file := lsptesting.BuildPackage(t, fsys, "imported.gx").File("imported.gx")
+	shapeType := file.Imports[0].Package.Decls.TypeByName("Shape")
+	if shapeType == nil {
+		t.Fatal("type Shape not found in package shape")
+	}
+	shapeStruct, ok := shapeType.Underlying.Val().(*ir.StructType)
+	if !ok {
+		t.Fatalf("underlying type of shape.Shape = %T, want *ir.StructType", shapeType.Underlying.Val())
+	}
+	dtypeField := shapeStruct.Fields.Fields()[0]
+	tests := []struct {
+		def  ir.IR
+		want string
+	}{
+		{shapeType, "shape/shape.gx:27:6-30:2"},
+		{dtypeField, "shape/shape.gx:28:2-28:7"},
+	}
+	for _, tc := range tests {
+		if got := locate(file, tc.def); got != tc.want {
+			t.Errorf("Locate(imported.gx, %T) = %q, want %q", tc.def, got, tc.want)
+		}
 	}
 }
 

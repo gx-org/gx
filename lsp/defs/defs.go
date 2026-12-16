@@ -16,7 +16,7 @@ type Location struct {
 	Start, End token.Position
 }
 
-// Locate returns the location where a symbol referred to from a file is defined, and false if the
+// Locate returns the location where a symbol referred to from a file is defined, or nil if the
 // location is unknown.
 func Locate(file *ir.File, def ir.IR) *Location {
 	decl, ok := def.(ir.Node)
@@ -53,6 +53,12 @@ func declaringFile(file *ir.File, def ir.IR) *ir.File {
 		return declaringFile(file, d.Storage)
 	case *ir.ImportDecl, *ir.LocalVarStorage:
 		return file
+	case *ir.Field:
+		// Fields of a struct, parameters, and type parameters are declared in the file of the
+		// declaration owning their field list. Field lists without GX source code have no owner.
+		if list := d.Group.Parent; list != nil && list.Parent != nil {
+			return list.Parent.File()
+		}
 	}
 	return nil
 }
