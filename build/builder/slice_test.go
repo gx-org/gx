@@ -46,7 +46,9 @@ func TestSlice(t *testing.T) {
 						irhelper.IntNumberAs(3, ir.Int32Type()),
 					},
 				},
-				Low: irhelper.IntNumberAs(1, ir.Int64Type()),
+				Axes: []ir.SliceAxis{{
+					Low: irhelper.IntNumberAs(1, ir.Int64Type()),
+				}},
 			},
 		},
 		testbuild.Expr{
@@ -60,7 +62,9 @@ func TestSlice(t *testing.T) {
 						irhelper.IntNumberAs(3, ir.Int32Type()),
 					},
 				},
-				High: irhelper.IntNumberAs(2, ir.Int64Type()),
+				Axes: []ir.SliceAxis{{
+					High: irhelper.IntNumberAs(2, ir.Int64Type()),
+				}},
 			},
 		},
 		testbuild.Expr{
@@ -74,8 +78,10 @@ func TestSlice(t *testing.T) {
 						irhelper.IntNumberAs(3, ir.Int32Type()),
 					},
 				},
-				Low:  irhelper.IntNumberAs(1, ir.Int64Type()),
-				High: irhelper.IntNumberAs(2, ir.Int64Type()),
+				Axes: []ir.SliceAxis{{
+					Low:  irhelper.IntNumberAs(1, ir.Int64Type()),
+					High: irhelper.IntNumberAs(2, ir.Int64Type()),
+				}},
 			},
 		},
 		testbuild.Decl{

@@ -111,12 +111,18 @@ func (s *SliceLitExpr) Visit(f Finder) {
 	}
 }
 
+// SliceAxis represents slice bounds along a single axis.
+type SliceAxis struct {
+	Src  *ast.SliceExpr
+	Low  Expr
+	High Expr
+}
+
 // SliceExpr is a slice expression to select elements in a sliceable elements.
 type SliceExpr struct {
 	Src  *ast.SliceExpr
 	X    Expr
-	Low  Expr
-	High Expr
+	Axes []SliceAxis
 }
 
 var (
@@ -129,16 +135,34 @@ func (s *SliceExpr) node() {}
 // Node returns the node in the AST tree.
 func (s *SliceExpr) Node() ast.Node { return s.Src }
 
+func unrollOptionalExpr(ev Fetcher, urlr Unroller, x Expr) (ast.Expr, bool) {
+	if x == nil {
+		return nil, true
+	}
+	return x.Unroll(ev, urlr)
+}
+
+func referOptionalExpr(file *File, x Expr) ast.Expr {
+	if x == nil {
+		return nil
+	}
+	return x.Refer(file)
+}
+
 // Unroll the expression.
 func (s *SliceExpr) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
-	x, xOk := s.X.Unroll(ev, urlr)
-	low, lowOk := s.Low.Unroll(ev, urlr)
-	high, highOk := s.High.Unroll(ev, urlr)
-	return &ast.SliceExpr{
-		X:    x,
-		Low:  low,
-		High: high,
-	}, xOk && lowOk && highOk
+	res, ok := s.X.Unroll(ev, urlr)
+	for _, ax := range s.Axes {
+		low, lowOk := unrollOptionalExpr(ev, urlr, ax.Low)
+		high, highOk := unrollOptionalExpr(ev, urlr, ax.High)
+		res = &ast.SliceExpr{
+			X:    res,
+			Low:  low,
+			High: high,
+		}
+		ok = ok && lowOk && highOk
+	}
+	return res, ok
 }
 
 // Type returns the type returned by the function call.
@@ -149,18 +173,15 @@ func (s *SliceExpr) Expr() ast.Expr { return s.Src }
 
 // Refer returns an AST expression referencing the slice expression from file.
 func (s *SliceExpr) Refer(file *File) ast.Expr {
-	var low, high ast.Expr
-	if s.Low != nil {
-		low = s.Low.Refer(file)
+	res := s.X.Refer(file)
+	for _, ax := range s.Axes {
+		res = &ast.SliceExpr{
+			X:    res,
+			Low:  referOptionalExpr(file, ax.Low),
+			High: referOptionalExpr(file, ax.High),
+		}
 	}
-	if s.High != nil {
-		high = s.High.Refer(file)
-	}
-	return &ast.SliceExpr{
-		X:    s.X.Refer(file),
-		Low:  low,
-		High: high,
-	}
+	return res
 }
 
 // SourceString returns the GX source code of the node.
@@ -181,10 +202,12 @@ func (s *SliceExpr) Visit(f Finder) {
 		return
 	}
 	s.X.Visit(f)
-	if s.Low != nil {
-		s.Low.Visit(f)
-	}
-	if s.High != nil {
-		s.High.Visit(f)
+	for _, ax := range s.Axes {
+		if ax.Low != nil {
+			ax.Low.Visit(f)
+		}
+		if ax.High != nil {
+			ax.High.Visit(f)
+		}
 	}
 }

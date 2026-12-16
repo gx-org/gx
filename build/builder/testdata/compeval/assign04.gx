@@ -1,0 +1,36 @@
+package assign04
+
+//gx:compeval
+func f(s []int) []int {
+	if len(s) == 0 {
+		return []int{}
+	}
+	return s
+}
+
+func g[S []int, T interface{ float32 | float64 }]() T {
+	var y [f(S)...]T
+	return y
+}
+
+func TestUnresolvedScalarFloat32() float32 {
+	return g[[]int{}, float32]()
+	// Want:
+	// float32(0)
+}
+
+func TestUnresolvedScalarFloat64() float64 {
+	return g[[]int{}, float64]()
+	// Want:
+	// float64(0)
+}
+
+func idArray[T interface{ [2]float32 | [3]float32 }](x T) T {
+	return x
+}
+
+func TestArrayInterface() [2]float32 {
+	return idArray[[2]float32]([2]float32{1, 2})
+	// Want:
+	// [2]float32{1, 2}
+}

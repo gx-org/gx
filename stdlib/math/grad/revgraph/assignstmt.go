@@ -17,6 +17,7 @@ package revgraph
 import (
 	"fmt"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -192,24 +193,44 @@ func (a *astOut) newStmt() *fwdStmts {
 	}
 }
 
-type astOutWRT struct {
-	*astOut
-	wrt    wrt.WRT
-	leaves leafSet
-	// TODO(b/594341933): Remove exact-path matching once struct cotangents accumulate per leaf instead of re-walking per field.
-	exactPath bool
-	whole     *special.Expr
-	adjoints  map[*assignedExpr][]*special.Expr
-	depends   map[*assignedExpr]bool
+type wrtAccum struct {
+	wrt   wrt.WRT
+	whole *special.Expr
+	terms []*special.Expr
 }
 
-func (a *astOutCore) newASTOutWRT(w wrt.WRT) *astOutWRT {
-	var leaves leafSet
-	arr, isArray := w.(*wrt.Array)
-	if isArray && !special.IsBoolType(arr.Type()) {
-		leaves = leafSet{arr: true}
+type astOutAll struct {
+	*astOut
+	targets     []*wrtAccum
+	arrayLeaves leafSet
+	exactWRTs   []*wrtAccum
+	adjoints    map[*assignedExpr][]*special.Expr
+	depends     map[*assignedExpr]bool
+}
+
+func (a *astOutCore) newASTOutAll(wrts []wrt.WRT) *astOutAll {
+	targets := make([]*wrtAccum, len(wrts))
+	var arrayLeaves leafSet
+	var exactWRTs []*wrtAccum
+	for i, w := range wrts {
+		target := &wrtAccum{
+			wrt:   w,
+			whole: special.ZeroExpr(),
+		}
+		if arr, isArray := w.(*wrt.Array); isArray {
+			if !special.IsBoolType(arr.Type()) {
+				if arrayLeaves == nil {
+					arrayLeaves = make(leafSet)
+				}
+				arrayLeaves[arr] = true
+			}
+		} else {
+			// TODO(b/594341933): Remove exact-path matching once struct cotangents accumulate per leaf instead of re-walking per field.
+			exactWRTs = append(exactWRTs, target)
+		}
+		targets[i] = target
 	}
-	return &astOutWRT{
+	return &astOutAll{
 		astOut: &astOut{
 			astOutCore: &astOutCore{
 				graph:   a.graph,
@@ -217,27 +238,104 @@ func (a *astOutCore) newASTOutWRT(w wrt.WRT) *astOutWRT {
 				uroot:   "bck",
 			},
 		},
-		wrt:       w,
-		leaves:    leaves,
-		exactPath: !isArray,
-		whole:     special.ZeroExpr(),
+		targets:     targets,
+		arrayLeaves: arrayLeaves,
+		exactWRTs:   exactWRTs,
+		adjoints:    make(map[*assignedExpr][]*special.Expr),
+		depends:     make(map[*assignedExpr]bool),
+	}
+}
+
+func (a *astOutAll) newFromField(wrtStruct *wrt.Struct, whole *special.Expr, field *ir.Field) (*astOutAll, error) {
+	wrtField, err := wrtStruct.NewFromField(field)
+	if err != nil {
+		return nil, err
+	}
+	target := &wrtAccum{
+		wrt:   wrtField,
+		whole: whole.Select(field.Name),
+	}
+	return &astOutAll{
+		astOut:    a.astOut,
+		targets:   []*wrtAccum{target},
+		exactWRTs: []*wrtAccum{target},
 		adjoints:  make(map[*assignedExpr][]*special.Expr),
 		depends:   make(map[*assignedExpr]bool),
+	}, nil
+}
+
+func (a *astOutAll) dependsOn(x expr) bool {
+	leaves := x.activeLeaves()
+	if len(leaves) == 0 {
+		return false
+	}
+	if leaves.intersects(a.arrayLeaves) {
+		return true
+	}
+	if len(a.exactWRTs) > 0 {
+		return x.dependsOnExact(a)
+	}
+	return false
+}
+
+func (a *astOutAll) matchesExact(path []*ir.Field) bool {
+	for _, t := range a.exactWRTs {
+		if t.wrt.Same(path) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *astOutAll) addParamGrad(path []*ir.Field, grad *special.Expr) {
+	if grad == nil || grad.IsZero() {
+		return
+	}
+	for _, t := range a.targets {
+		if t.wrt.Same(path) {
+			t.terms = append(t.terms, grad)
+			return
+		}
 	}
 }
 
-func (a *astOutWRT) dependsOn(x expr) bool {
-	if !a.exactPath {
-		return x.activeLeaves().intersects(a.leaves)
+// withForwardOrder invokes fn(0..n-1) in forward index order while preserving
+// reverse-traversal ordering of accumulated terms so the final reverse yields
+// forward operand order at arbitrary nesting depth.
+func (a *astOutAll) withForwardOrder(n int, fn func(i int) bool) bool {
+	if n == 0 {
+		return true
 	}
-	return x.dependsOn(a)
+	if n == 1 {
+		return fn(0)
+	}
+	bases := make([]int, len(a.targets))
+	for j, t := range a.targets {
+		bases[j] = len(t.terms)
+	}
+	starts := make([]int, len(a.targets))
+	for i := range n {
+		for j, t := range a.targets {
+			starts[j] = len(t.terms)
+		}
+		if !fn(i) {
+			return false
+		}
+		for j, t := range a.targets {
+			slices.Reverse(t.terms[starts[j]:])
+		}
+	}
+	for j, t := range a.targets {
+		slices.Reverse(t.terms[bases[j]:])
+	}
+	return true
 }
 
-func (a *astOutWRT) addAdjoint(assigned *assignedExpr, expr *special.Expr) {
+func (a *astOutAll) addAdjoint(assigned *assignedExpr, expr *special.Expr) {
 	a.adjoints[assigned] = append(a.adjoints[assigned], expr)
 }
 
-func (a *astOutWRT) takeAdjoint(assigned *assignedExpr) *special.Expr {
+func (a *astOutAll) takeAdjoint(assigned *assignedExpr) *special.Expr {
 	terms := a.adjoints[assigned]
 	switch len(terms) {
 	case 0:
@@ -255,56 +353,25 @@ func (a *astOutWRT) takeAdjoint(assigned *assignedExpr) *special.Expr {
 	}
 }
 
-func (a *astOutWRT) assignSpecialExpr(id nodeID, expr *special.Expr) *special.Expr {
+func (a *astOutAll) targetResult(t *wrtAccum) *special.Expr {
+	slices.Reverse(t.terms)
+	all := make([]*special.Expr, 0, len(t.terms)+1)
+	all = append(all, t.whole)
+	all = append(all, t.terms...)
+	val := special.AddForType(a.graph.fn.File(), t.wrt.Type(), all...)
+	if _, isArray := t.wrt.(*wrt.Array); isArray {
+		val = val.RemoveParen()
+	}
+	return val
+}
+
+func (a *astOutAll) assignSpecialExpr(id nodeID, expr *special.Expr) *special.Expr {
 	return a.assignSpecialExprSuffix(id, expr, "")
 }
 
-func (a *astOutWRT) assignSpecialExprSuffix(id nodeID, expr *special.Expr, suffix string) *special.Expr {
+func (a *astOutAll) assignSpecialExprSuffix(id nodeID, expr *special.Expr, suffix string) *special.Expr {
 	if !expr.IsAny() {
 		return expr
 	}
 	return special.New(a.assignExprs(id, []ast.Expr{expr.AST()}, 1, suffix)[0])
-}
-
-func (a *astOutWRT) add(xs ...*special.Expr) *special.Expr {
-	return special.AddForType(a.graph.fn.File(), a.wrt.Type(), xs...)
-}
-
-type astOutWRTArray struct {
-	*astOutWRT
-	wrtArray *wrt.Array
-}
-
-func (a *astOutWRT) newASTOutWRTArray(param *wrt.Array) *astOutWRTArray {
-	return &astOutWRTArray{
-		astOutWRT: a,
-		wrtArray:  param,
-	}
-}
-
-type astOutWRTStruct struct {
-	*astOutWRT
-	wrtStruct *wrt.Struct
-}
-
-func (a *astOutWRT) newASTOutWRTStruct(param *wrt.Struct) *astOutWRTStruct {
-	return &astOutWRTStruct{
-		astOutWRT: a,
-		wrtStruct: param,
-	}
-}
-
-func (a *astOutWRTStruct) newASTOutFromField(whole *special.Expr, field *ir.Field) (*astOutWRT, error) {
-	wrtField, err := a.wrtStruct.NewFromField(field)
-	if err != nil {
-		return nil, err
-	}
-	return &astOutWRT{
-		astOut:    a.astOut,
-		wrt:       wrtField,
-		exactPath: true,
-		whole:     whole.Select(field.Name),
-		adjoints:  make(map[*assignedExpr][]*special.Expr),
-		depends:   make(map[*assignedExpr]bool),
-	}, nil
 }

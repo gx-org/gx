@@ -20,6 +20,7 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/interp/elements"
 )
 
@@ -65,8 +66,14 @@ func isStructType(typ ir.Type) bool {
 // InputTypeError returns an error when an input value does not match the expected type.
 func InputTypeError(name string, want ir.Type, got ir.Element) error {
 	gotDesc := fmt.Sprintf("%T", got)
-	if got != nil && got.Type() != nil && !ir.IsUnknown(got.Type()) {
-		gotDesc = got.Type().ReferString(nil)
+	if gt, ok := got.(*elements.GenericType); ok {
+		if gt != nil && gt.Value() != nil {
+			gotDesc = gt.Value().ReferString(nil)
+		}
+	} else if got != nil {
+		if typ := got.Type(); typ != nil && !ir.IsUnknown(typ) {
+			gotDesc = typ.ReferString(nil)
+		}
 	}
 	if name == "" {
 		return errors.Errorf("cannot use %s as %s", gotDesc, want.ReferString(nil))
@@ -181,18 +188,33 @@ func matchStaticType(want, got ir.Type) bool {
 	}
 }
 
+func elementType(el ir.Element) (ir.Type, bool) {
+	// Guard nil/empty GenericType before Type() because GenericType.Type assumes non-nil.
+	if gt, ok := el.(*elements.GenericType); ok {
+		if gt == nil || gt.Value() == nil {
+			return nil, true
+		}
+		return gt.Type(), true
+	}
+	if el == nil {
+		return nil, false
+	}
+	return el.Type(), false
+}
+
 // CheckType validates that got matches field for types that do not require evaluating generic parameters.
 func CheckType(field *ir.Field, got Value) error {
 	typ := field.Type()
 	name := fieldName(field)
 	if !isStructType(typ) {
-		if got == nil || got.Type() == nil {
+		elTyp, isGen := elementType(got)
+		if elTyp == nil || (isGen && ir.IsNonTypeGeneric(typ)) {
 			return InputTypeError(name, typ, got)
 		}
 		return nil
 	}
 	return elements.Walk(func(path string, want ir.Type, el ir.Element) error {
-		if el == nil || el.Type() == nil || !matchStaticType(want, el.Type()) {
+		if elTyp, _ := elementType(el); elTyp == nil || !matchStaticType(want, elTyp) {
 			return InputTypeError(strings.TrimPrefix(name+path, "."), want, el)
 		}
 		return nil
@@ -201,10 +223,28 @@ func CheckType(field *ir.Field, got Value) error {
 
 func checkType(ev ir.TypeEval, field *ir.Field, el ir.Element) error {
 	typ := field.Type()
-	if el == nil || el.Type() == nil || (ir.IsUnknown(el.Type()) && isStructType(typ)) {
-		return InputTypeError(fieldName(field), typ, el)
+	var gotType ir.Type
+	if gt, ok := el.(*elements.GenericType); ok {
+		if gt == nil || gt.Value() == nil || ir.IsNonTypeGeneric(typ) {
+			return InputTypeError(fieldName(field), typ, el)
+		}
+		gotType = gt.Value()
+	} else {
+		if el != nil {
+			gotType = el.Type()
+		}
+		if gotType == nil {
+			return InputTypeError(fieldName(field), typ, el)
+		}
+		var err error
+		if typ, err = concrete.Concrete(ev, typ); err != nil {
+			return err
+		}
+		if ir.IsUnknown(gotType) && isStructType(typ) {
+			return InputTypeError(fieldName(field), typ, el)
+		}
 	}
-	ok, err := ir.AssignableTo(ev, el.Type(), typ)
+	ok, err := ir.AssignableTo(ev, gotType, typ)
 	if err != nil || ok {
 		return err
 	}

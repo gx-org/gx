@@ -234,6 +234,28 @@ func DynamicBinaryOp(env *engine.Env, expr *ir.BinaryExpr, x, y engine.Numerical
 	return ToNumericalElement(els[0])
 }
 
+func isDynamicDimensioner(el ir.Element) (bool, error) {
+	_, ok, err := coreiface.CastOk[engine.DynamicDimensioner](el)
+	return ok, err
+}
+
+// BinaryOpWithDynamicFallback evaluates a binary expression via DynamicBinaryOp
+// when either operand implements engine.DynamicDimensioner, falling back to
+// x.BinaryOp otherwise.
+func BinaryOpWithDynamicFallback(env *engine.Env, expr *ir.BinaryExpr, x, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	if xIsDyn, err := isDynamicDimensioner(x); err != nil {
+		return nil, err
+	} else if xIsDyn {
+		return DynamicBinaryOp(env, expr, x, y, typ)
+	}
+	if yIsDyn, err := isDynamicDimensioner(y); err != nil {
+		return nil, err
+	} else if yIsDyn {
+		return DynamicBinaryOp(env, expr, x, y, typ)
+	}
+	return x.BinaryOp(env, expr, y, typ)
+}
+
 // BinaryOp evaluates binary arithmetic on the runtime dimension value when supported.
 func (d *DynamicAxis) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
 	return DynamicBinaryOp(env, expr, d, y, typ)

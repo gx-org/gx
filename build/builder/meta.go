@@ -147,6 +147,30 @@ func buildIRBody(mScope *synthResolveScope, ext *ir.FuncDecl, compEval *compileE
 	return true
 }
 
+func (m *synthResolveScope) withExtraImports(fn *ir.FuncDecl, extra []*ast.ImportSpec) (*synthResolveScope, bool) {
+	origFile := m.fileScope().File()
+	clonedAST := *origFile.Src
+	clonedAST.Imports = append(append([]*ast.ImportSpec{}, origFile.Src.Imports...), extra...)
+	clonedFile := *origFile
+	clonedFile.Src = &clonedAST
+	pMacroScope, ok := newMacroProcScope(m.fileScope(), fn.Node(), &clonedFile)
+	if !ok {
+		return nil, false
+	}
+	extraFScope, ok := pMacroScope.newResolveScope()
+	if !ok {
+		return nil, false
+	}
+	extraFnScope, ok := newFuncScope(extraFScope, fn.FType)
+	if !ok {
+		return nil, false
+	}
+	return &synthResolveScope{
+		fnResolveScope: extraFnScope,
+		fnBuilder:      m.fnBuilder,
+	}, true
+}
+
 func (m *synthResolveScope) buildBody(fn *ir.FuncDecl, compEval *compileEvaluator) bool {
 	// First, build the AST body of the synthetic function.
 	var ok bool
@@ -157,16 +181,25 @@ func (m *synthResolveScope) buildBody(fn *ir.FuncDecl, compEval *compileEvaluato
 	if fn.Src.Body == nil {
 		return true
 	}
+	mScope := m
+	if extra := m.fnBuilder.ExtraImports(); len(extra) > 0 {
+		var impOk bool
+		mScope, impOk = m.withExtraImports(fn, extra)
+		if !impOk {
+			return false
+		}
+		fn.FFile = mScope.fileScope().File()
+	}
 	// Format the body to build line numbers.
 	var src string
 	var err error
-	fScope := m.fileScope()
-	src, fn.Src, err = formatFunction(fScope.pkg().fset, m.fnBuilder, fScope.File(), fn.Src)
+	fScope := mScope.fileScope()
+	src, fn.Src, err = formatFunction(fScope.pkg().fset, mScope.fnBuilder, fScope.File(), fn.Src)
 	if err != nil {
-		return m.Err().Append(err)
+		return mScope.Err().Append(err)
 	}
 	// Build the IR representation of the function body.
-	return buildIRBody(m, fn, compEval, src, fn.Src.Body)
+	return buildIRBody(mScope, fn, compEval, src, fn.Src.Body)
 }
 
 type syntheticFunc struct {

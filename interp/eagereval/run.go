@@ -29,7 +29,6 @@ import (
 
 // Run a function on the device.
 func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.Value, options []options.PackageOption, tracer trace.Callback) (_ []hostio.Value, err error) {
-	// TODO(b/592508449): Forward tracer to eager execution.
 	defer func() {
 		if err != nil {
 			recvName := ""
@@ -46,7 +45,7 @@ func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.
 	}
 	// Create an evaluator for the interpreter executing operations eagerly on the backend.
 	builder := dev.Runtime().Backend().Builder(fn.FullyQualifiedName())
-	reg, ops := newRegistry(bck, dev.Runtime().Builder(), builder.Main(), fn.FType)
+	reg, ops := newRegistry(bck, dev.Runtime().Builder(), builder.Main(), fn.FType, tracer)
 	// Create the interpreter.
 	itp, err := interp.New(reg, options)
 	if err != nil {

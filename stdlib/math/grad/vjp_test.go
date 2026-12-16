@@ -345,7 +345,7 @@ func vjpF(x float32) ([3][2]float32, func(res [3][2]float32) float32) {
 		bck3y := 4 * res[1][1]
 		bck4y := 5 * res[2][0]
 		bck5y := 6 * res[2][1]
-		return (res[0][0]) + bck1y + (bck2y + bck3y + (bck4y + bck5y))
+		return res[0][0] + (bck1y + (bck2y + (bck3y + (bck4y + bck5y))))
 	}
 	return [3][2]float32{[2]float32{fwd0, fwd1}, [2]float32{fwd2, fwd3}, [2]float32{fwd4, fwd5}}, selfVJPFunc
 }
@@ -1739,7 +1739,7 @@ func vjpF(s S, x float32) ([2]float32, Pair, func(res [2]float32, res1 Pair) S, 
 		bck1x := fVJPx1(res[1])
 		bck2x := fVJPx2(res1.x)
 		bck3x := fVJPx3(res1.y)
-		return bck0x + bck1x + (bck2x + bck3x)
+		return bck0x + (bck1x + (bck2x + bck3x))
 	}
 	return [2]float32{fwd0, fwd1}, Pair{
 		x: fwd2,
@@ -1795,7 +1795,7 @@ func vjpF(o Outer, x float32) (float32, func(res float32) Outer, func(res float3
 		bck3y := o.in.w * res
 		bck1x := fInnerVJPx(res)
 		bck0x := fOuterVJPx(res)
-		return (bck0x + bck1x) + bck3y
+		return bck0x + (bck1x + bck3y)
 	}
 	return fwd4, selfVJPFuncWRTo, selfVJPFuncWRTx
 }

@@ -74,6 +74,7 @@ type (
 		SourceString(from *File) string
 		BuildDecl(target PkgFunc) (*File, Expr, *ast.FuncDecl, bool)
 		BuildBody(Fetcher, Func) (*ast.BlockStmt, bool)
+		ExtraImports() []*ast.ImportSpec
 	}
 
 	// FuncAnnotator annotates a function.

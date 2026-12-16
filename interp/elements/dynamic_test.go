@@ -5,11 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/gobackend"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/interp/constants"
+	"github.com/gx-org/gx/internal/interp/csteager"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
@@ -318,7 +321,7 @@ func runBinaryOps(t *testing.T, dimDType, inputDType dtypes.DType, typ ir.Type, 
 		if s.lhsDyn {
 			el, err = batch.BinaryOp(env, binExpr(s.op), s.rhs, s.resType)
 		} else {
-			el, err = elements.DynamicBinaryOp(env, binExpr(s.op), ten, s.rhs, s.resType)
+			el, err = ten.BinaryOp(env, binExpr(s.op), s.rhs, s.resType)
 		}
 		if err != nil {
 			t.Fatalf("op %s failed: %v", s.op, err)
@@ -406,6 +409,185 @@ func TestDynamicAxisBinaryOp(t *testing.T) {
 			{"missing_elements_from_nodes", noNodesEnv, token.ADD, batch, one, "does not support runtime scalar elements"},
 		} {
 			if _, err := tc.x.BinaryOp(tc.env, binExpr(tc.op), tc.y, ir.IntType()); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%s: error = %v, want substring %q", tc.name, err, tc.wantErr)
+			}
+		}
+	})
+}
+
+type errUnderNumElement struct {
+	engine.NumericalElement
+	err error
+}
+
+func (w errUnderNumElement) Under() (ir.Element, error) { return nil, w.err }
+
+type fallbackRecorderNode struct {
+	*testGoNode
+	called bool
+}
+
+func (n *fallbackRecorderNode) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	n.called = true
+	return n.testGoNode.BinaryOp(env, expr, y, typ)
+}
+
+func TestBinaryOpWithDynamicFallback(t *testing.T) {
+	t.Run("csteager_skips_dynamic_rhs", func(t *testing.T) {
+		_, _, env, batch := setupGoDynamicEnv(t, dtypes.InvalidDType)
+		ten := numbers.NewInt(10)
+		three := mustConst(t, env, 3)
+		wrapped := underNumElement{NumericalElement: batch, under: batch}
+		underErr := errors.New("under failure")
+
+		for _, rhs := range []engine.NumericalElement{batch, wrapped, nil} {
+			got, err := csteager.Binary(env, binExpr(token.ADD), ir.IntType(), ten, rhs)
+			if err != nil || got != nil {
+				t.Errorf("csteager.Binary(10 + %T) = (%v, %v), want (nil, nil)", rhs, got, err)
+			}
+		}
+		if _, err := csteager.Binary(env, binExpr(token.ADD), ir.IntType(), ten, errUnderNumElement{err: underErr}); !errors.Is(err, underErr) {
+			t.Errorf("csteager.Binary(errUnder) = %v, want %v", err, underErr)
+		}
+		got, err := csteager.Binary(env, binExpr(token.ADD), ir.IntType(), ten, three)
+		if err != nil {
+			t.Fatalf("csteager.Binary(10 + 3) failed: %v", err)
+		}
+		v, ok := constants.ToInt64(got)
+		if !ok || v != 13 {
+			t.Errorf("csteager.Binary(10 + 3) = (%v, %v), want 13", got, ok)
+		}
+	})
+
+	t.Run("fallback_and_dynamic_dispatch", func(t *testing.T) {
+		bck, bld, env, batch := setupGoDynamicEnv(t, dtypes.InvalidDType)
+		fn := bld.Main()
+		ten := mustConst(t, env, 10)
+		three := mustConst(t, env, 3)
+		wrapped := underNumElement{NumericalElement: batch, under: batch}
+
+		folded, err := ten.BinaryOp(env, binExpr(token.ADD), three, ir.IntType())
+		if err != nil {
+			t.Fatalf("ten.BinaryOp(3) failed: %v", err)
+		}
+		foldedCst, ok := folded.(engine.ConstantElement)
+		if !ok {
+			t.Fatalf("ten.BinaryOp(3) returned %T, want ConstantElement", folded)
+		}
+		if got, err := elements.IntFromElement(foldedCst); err != nil || got != 13 {
+			t.Errorf("ten.BinaryOp(3) = (%d, %v), want (13, nil)", got, err)
+		}
+
+		tenNode := ten.(*elements.ConstantNode[*testGoNode]).Node()
+		threeNode := three.(*elements.ConstantNode[*testGoNode]).Node()
+		rec := &fallbackRecorderNode{testGoNode: tenNode}
+		fallbackRes, err := elements.BinaryOpWithDynamicFallback(env, binExpr(token.ADD), rec, threeNode, ir.IntType())
+		if err != nil {
+			t.Fatalf("BinaryOpWithDynamicFallback(static, static) failed: %v", err)
+		}
+		if !rec.called {
+			t.Errorf("expected x.BinaryOp fallback to be called for non-dynamic operands")
+		}
+
+		subRes, err := elements.BinaryOpWithDynamicFallback(env, binExpr(token.SUB), tenNode, batch, ir.IntType())
+		if err != nil {
+			t.Fatalf("BinaryOpWithDynamicFallback(10, batch) failed: %v", err)
+		}
+		lhsDynRes, err := elements.BinaryOpWithDynamicFallback(env, binExpr(token.MUL), batch, tenNode, ir.IntType())
+		if err != nil {
+			t.Fatalf("BinaryOpWithDynamicFallback(batch, 10) failed: %v", err)
+		}
+		wrappedRes, err := ten.BinaryOp(env, binExpr(token.SUB), wrapped, ir.IntType())
+		if err != nil {
+			t.Fatalf("ten.BinaryOp(wrapped) failed: %v", err)
+		}
+		directDynRes, err := elements.DynamicBinaryOp(env, binExpr(token.ADD), ten, batch, ir.IntType())
+		if err != nil {
+			t.Fatalf("DynamicBinaryOp(10, batch) failed: %v", err)
+		}
+
+		outs := []compute.Value{
+			fallbackRes.(*testGoNode).Value(),
+			subRes.(*testGoNode).Value(),
+			lhsDynRes.(*testGoNode).Value(),
+			wrappedRes.(*testGoNode).Value(),
+			directDynRes.(*testGoNode).Value(),
+		}
+		if err := fn.Return(outs, nil); err != nil {
+			t.Fatalf("Return() failed: %v", err)
+		}
+		exec, err := bld.Compile()
+		if err != nil {
+			t.Fatalf("Compile() failed: %v", err)
+		}
+		defer exec.Finalize()
+
+		for _, batchSize := range []int{4, 7} {
+			buf, err := bck.BufferFromFlatData(0, make([]float32, batchSize*3), shapes.Make(dtypes.Float32, batchSize, 3))
+			if err != nil {
+				t.Fatalf("BufferFromFlatData(%d) failed: %v", batchSize, err)
+			}
+			res, err := exec.Execute([]compute.Buffer{buf}, []bool{false}, 0)
+			if err != nil {
+				t.Fatalf("Execute(%d) failed: %v", batchSize, err)
+			}
+			b := int64(batchSize)
+			wants := []int64{13, 10 - b, b * 10, 10 - b, 10 + b}
+			for i, want := range wants {
+				if got := readScalarInt64(t, res[i], dtypes.Int64); got != want {
+					t.Errorf("batch=%d out[%d] = %d, want %d", batchSize, i, got, want)
+				}
+			}
+		}
+	})
+
+	t.Run("errors", func(t *testing.T) {
+		_, bld, env, batch := setupGoDynamicEnv(t, dtypes.InvalidDType)
+		ten := mustConst(t, env, 10)
+		nilAxis := elements.NewDynamicAxis("unresolved", nil)
+		staticEnv := engine.NewEnv(nil, nil, func(*engine.Env) ir.Evaluator { return nil }, &goStaticEngine{fn: bld.Main()})
+		underErr := errors.New("under failure")
+		errEl := errUnderNumElement{err: underErr}
+
+		for _, tc := range []struct {
+			name    string
+			fn      func() error
+			wantErr string
+		}{
+			{
+				name: "constant_rhs_nil_value",
+				fn: func() error {
+					_, err := ten.BinaryOp(env, binExpr(token.ADD), nilAxis, ir.IntType())
+					return err
+				},
+				wantErr: "has no runtime value",
+			},
+			{
+				name: "constant_rhs_static_engine",
+				fn: func() error {
+					_, err := ten.BinaryOp(staticEnv, binExpr(token.ADD), batch, ir.IntType())
+					return err
+				},
+				wantErr: "dynamic shapes are not supported",
+			},
+			{
+				name: "fallback_lhs_under_err",
+				fn: func() error {
+					_, err := elements.BinaryOpWithDynamicFallback(env, binExpr(token.ADD), errEl, batch, ir.IntType())
+					return err
+				},
+				wantErr: underErr.Error(),
+			},
+			{
+				name: "fallback_rhs_under_err",
+				fn: func() error {
+					_, err := elements.BinaryOpWithDynamicFallback(env, binExpr(token.ADD), ten, errEl, ir.IntType())
+					return err
+				},
+				wantErr: underErr.Error(),
+			},
+		} {
+			if err := tc.fn(); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("%s: error = %v, want substring %q", tc.name, err, tc.wantErr)
 			}
 		}

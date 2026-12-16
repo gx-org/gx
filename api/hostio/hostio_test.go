@@ -431,10 +431,19 @@ func newAnonymousStruct(name string, typ ir.Type) *ir.StructType {
 	return st
 }
 
+func newFloatsType(file *ir.File) *ir.NamedType {
+	return &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Floats")},
+		File:       file,
+		Underlying: ir.TypeExpr(nil, ir.NewInterface(&ast.InterfaceType{}, []ir.Type{ir.Float32Type(), ir.Float64Type()}, nil)),
+	}
+}
+
 func TestInputTypeError(t *testing.T) {
 	file := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "pkg"}}}
 	sa := newNamedStruct(file, "SA")
 	sb := newNamedStruct(file, "SB")
+	floats := newFloatsType(file)
 	anonymousStruct := newAnonymousStruct("v", ir.Float32Type())
 
 	for _, tc := range []struct {
@@ -449,6 +458,10 @@ func TestInputTypeError(t *testing.T) {
 		{"unknown_struct", "b", sa, stubValue{typ: ir.UnknownType()}, "cannot use hostio_test.stubValue as pkg.SA for argument b"},
 		{"unknown_anonymous_struct", "b", anonymousStruct, stubValue{typ: ir.UnknownType()}, "cannot use hostio_test.stubValue as " + anonymousStruct.ReferString(nil) + " for argument b"},
 		{"nil_non_struct", "n", ir.Int32Type(), nil, "cannot use <nil> as int32 for argument n"},
+		{"generic_type_with_arg", "T", floats, elements.NewGenType(ir.Int32Type()), "cannot use int32 as pkg.Floats for argument T"},
+		{"generic_type_unnamed", "", floats, elements.NewGenType(ir.Int32Type()), "cannot use int32 as pkg.Floats"},
+		{"generic_type_empty_value", "T", floats, elements.NewGenType(nil), "cannot use *elements.GenericType as pkg.Floats for argument T"},
+		{"generic_type_typed_nil", "T", floats, (*elements.GenericType)(nil), "cannot use *elements.GenericType as pkg.Floats for argument T"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := hostio.InputTypeError(tc.arg, tc.want, tc.got)
@@ -565,6 +578,10 @@ func TestCheckType(t *testing.T) {
 		{"anonymous_struct_nested_mismatch", irhelper.Field("s", newAnonymousStruct("inner", sa), nil), stubValue{typ: newAnonymousStruct("inner", sb)}, "cannot use struct"},
 		{"nil_value", irhelper.Field("b", sa, nil), nil, "cannot use <nil> as pkg.SA for argument b"},
 		{"nil_unnamed_receiver", &ir.Field{Group: &ir.FieldGroup{Type: ir.TypeExpr(nil, sa)}}, nil, "cannot use <nil> as pkg.SA"},
+		{"generic_type_valid", irhelper.Field("T", ir.AnyType(), nil), elements.NewGenType(ir.Float32Type()), ""},
+		{"generic_type_non_type_param", irhelper.Field("N", ir.IntType(), nil), elements.NewGenType(ir.Float32Type()), "cannot use float32 as int for argument N"},
+		{"generic_type_empty_value", irhelper.Field("T", ir.AnyType(), nil), elements.NewGenType(nil), "cannot use *elements.GenericType as any for argument T"},
+		{"generic_type_typed_nil", irhelper.Field("T", ir.AnyType(), nil), (*elements.GenericType)(nil), "cannot use *elements.GenericType as any for argument T"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := hostio.CheckType(tc.field, tc.got)
@@ -808,6 +825,41 @@ func TestFuncInputsToElements(t *testing.T) {
 			_, err := hostio.FuncInputsToElements(conv, ev, tc.fn, tc.recv, tc.args)
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("FuncInputsToElements() error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestFuncInputsToElementsGenericType(t *testing.T) {
+	file := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "pkg"}}}
+	tField := irhelper.Field("T", newFloatsType(file), nil)
+	sizeField := irhelper.Field("Size", ir.IntType(), nil)
+	arrTSize := irhelper.ArrayType(ir.NewGenericTypeParam(tField), &ir.AxisExpr{X: &ir.Ident{Src: irhelper.IdentAST("Size"), Stor: sizeField.Storage()}})
+	arrF32 := irhelper.ArrayType(ir.Float32Type(), 2)
+	// func Add[T pkg.Floats, Size int](x [Size]T)
+	fn := &ir.FuncDecl{
+		Src:   &ast.FuncDecl{Name: irhelper.IdentAST("Add")},
+		FType: &ir.FuncType{GenParams: ir.GenericParams{Fields: irhelper.Fields(tField, sizeField)}, Params: irhelper.Fields(irhelper.Field("x", arrTSize, nil))},
+	}
+	genF32 := elements.NewGenType(ir.Float32Type())
+	size2 := stubValue{typ: ir.IntType(), val: 2}
+	for _, tc := range []struct {
+		name    string
+		args    []hostio.Value
+		wantErr string
+	}{
+		{"valid_type_generic_and_concrete_arg", []hostio.Value{genF32, size2, stubValue{typ: arrF32}}, ""},
+		{"unsatisfied_type_constraint", []hostio.Value{elements.NewGenType(ir.Int32Type()), size2, stubValue{typ: arrF32}}, "cannot use int32 as pkg.Floats for argument T"},
+		{"generic_type_for_non_type_param", []hostio.Value{genF32, genF32, stubValue{typ: arrF32}}, "cannot use float32 as int for argument Size"},
+		{"generic_type_empty_value", []hostio.Value{elements.NewGenType(nil), size2, stubValue{typ: arrF32}}, "cannot use *elements.GenericType as pkg.Floats for argument T"},
+		{"generic_type_typed_nil", []hostio.Value{(*elements.GenericType)(nil), size2, stubValue{typ: arrF32}}, "cannot use *elements.GenericType as pkg.Floats for argument T"},
+		{"mismatched_concretised_arg_dtype", []hostio.Value{genF32, size2, stubValue{typ: irhelper.ArrayType(ir.Float64Type(), 2)}}, "cannot use [2]float64 as [Size]float32 for argument x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := &stubTypeEval{file: file, env: map[string]ir.Element{}}
+			_, err := hostio.FuncInputsToElements(&recordingConverter{ev: ev}, ev, fn, nil, tc.args)
+			if (tc.wantErr == "") != (err == nil) || (tc.wantErr != "" && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("FuncInputsToElements() error = %v, want %q", err, tc.wantErr)
 			}
 		})
 	}

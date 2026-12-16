@@ -657,15 +657,20 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(expr.Axes) == 0 {
+		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "slice expression %s has no axes", expr.SourceString(nil))
+	}
+	// TODO(b/597344955): Pass all expr.Axes after refactoring engine.Slicer.
+	ax := expr.Axes[0]
 	var low, high engine.NumericalElement
-	if expr.Low != nil {
-		low, err = evalNumExpr(fitp, expr.Low)
+	if ax.Low != nil {
+		low, err = evalNumExpr(fitp, ax.Low)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if expr.High != nil {
-		high, err = evalNumExpr(fitp, expr.High)
+	if ax.High != nil {
+		high, err = evalNumExpr(fitp, ax.High)
 		if err != nil {
 			return nil, err
 		}

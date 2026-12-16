@@ -1,6 +1,7 @@
 package eagereval
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
+	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/elements"
@@ -165,7 +167,7 @@ func (b *fakeBackend) ToElement(val compute.Value, tp ir.Type) (NumericalNode, e
 func TestConstantCanonical(t *testing.T) {
 	bld := builder.New()
 	pkg := gxtest.BuildPackage(t, bld, `package testpkg`)
-	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil)
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +227,7 @@ func TestElementFromArgValueGenericParams(t *testing.T) {
 	fn := gxtest.BuildFunc(t, bld, `package testpkg
 func GenericFn[N int, Shape []int](x [Shape...]float32) [Shape...]float32 { return x }`, "GenericFn")
 	bck := &fakeBackend{}
-	reg, ops := newRegistry(bck, bld, &fakeFunction{}, fn.FType)
+	reg, ops := newRegistry(bck, bld, &fakeFunction{}, fn.FType, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -290,7 +292,7 @@ func AddPair[P Pair]() int { return P.A + P.B }`); err != nil {
 		t.Fatal(err)
 	}
 	fn := pkg.IR().FindFunc("AddPair").(*ir.FuncDecl)
-	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fn.FType)
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fn.FType, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -329,7 +331,7 @@ func TestConcatDynamicShape(t *testing.T) {
 	bld := builder.New()
 	pkg := gxtest.BuildPackage(t, bld, `package testpkg`)
 	fn := &fakeFunction{concatAxis: -1}
-	reg, ops := newRegistry(&fakeBackend{}, bld, fn, nil)
+	reg, ops := newRegistry(&fakeBackend{}, bld, fn, nil, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -402,7 +404,7 @@ func UseWithBlank(w WithBlank) [2]int32 { return w.A }`)
 
 	bck := &fakeBackend{}
 	fn := &fakeFunction{}
-	reg, ops := newRegistry(bck, bld, fn, useOuter.FType)
+	reg, ops := newRegistry(bck, bld, fn, useOuter.FType, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -671,7 +673,7 @@ type S struct {
 	sType := pkg.IR().Decls.TypeByName("S")
 	sStructType := sType.Underlying.Val().(*ir.StructType)
 
-	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil)
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -769,8 +771,18 @@ type nonHostValue struct{}
 
 func (nonHostValue) Type() ir.Type { return ir.IntType() }
 
+type unflattenNumericalNode struct {
+	*fakeNode
+	unflattenCalled bool
+}
+
+func (n *unflattenNumericalNode) Unflatten(*flatten.Parser) (ir.Element, error) {
+	n.unflattenCalled = true
+	return nil, errors.New("unexpected Unflatten on NumericalNode")
+}
+
 func TestValuesRejectsNonHostValue(t *testing.T) {
-	_, ops := newRegistry(&fakeBackend{}, builder.New(), &fakeFunction{}, nil)
+	_, ops := newRegistry(&fakeBackend{}, builder.New(), &fakeFunction{}, nil, nil)
 	badSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{nonHostValue{}})
 	if err != nil {
 		t.Fatal(err)
@@ -780,11 +792,41 @@ func TestValuesRejectsNonHostValue(t *testing.T) {
 	}
 }
 
+func TestValuesUnflattensFunctionsPreservingNumericalNodes(t *testing.T) {
+	bld := builder.New()
+	fDecl := gxtest.BuildFunc(t, bld, `package testpkg
+func Helper() int32 { return 1 }`, "Helper")
+	_, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, nil, nil)
+	fnEl := elements.NewFunc(fDecl, nil)
+	numNode := &unflattenNumericalNode{fakeNode: &fakeNode{typ: ir.Int32Type()}}
+
+	vals, err := ops.Values([]ir.Element{fnEl, numNode})
+	if err != nil {
+		t.Fatalf("Values() unexpected error: %v", err)
+	}
+	if len(vals) != 2 {
+		t.Fatalf("len(Values()) = %d, want 2", len(vals))
+	}
+	irNode, ok := vals[0].(*elements.IRNode)
+	if !ok {
+		t.Fatalf("vals[0] = %T, want *elements.IRNode", vals[0])
+	}
+	if irNode.Node() != fDecl {
+		t.Errorf("vals[0].Node() = %v, want %v", irNode.Node(), fDecl)
+	}
+	if vals[1] != numNode {
+		t.Errorf("vals[1] = %v, want %v", vals[1], numNode)
+	}
+	if numNode.unflattenCalled {
+		t.Errorf("Unflatten unexpectedly called on NumericalNode")
+	}
+}
+
 func evalTestFuncErr(t *testing.T, src, funcName string, args ...hostio.Value) ([]ir.Element, *Ops, error) {
 	t.Helper()
 	bld := builder.New()
 	fDecl := gxtest.BuildFunc(t, bld, src, funcName)
-	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType)
+	reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatalf("interp.New failed: %v", err)
@@ -1041,7 +1083,7 @@ func Index2DDelegated() [2]int32 {
 		t.Helper()
 		bld := builder.New()
 		fDecl := gxtest.BuildFunc(t, bld, src, funcName)
-		reg, ops := newRegistry(bck, bld, &fakeFunction{}, fDecl.FType)
+		reg, ops := newRegistry(bck, bld, &fakeFunction{}, fDecl.FType, nil)
 		itp, err := interp.New(reg, nil)
 		if err != nil {
 			t.Fatalf("interp.New failed: %v", err)
@@ -1247,7 +1289,7 @@ func ReshapeNonIdentity() [3][2]int32 {
 	eval := func(funcName string) ([]ir.Element, *interp.Interpreter) {
 		t.Helper()
 		fDecl := pkg.IR().FindFunc(funcName).(*ir.FuncDecl)
-		reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType)
+		reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType, nil)
 		itp, err := interp.New(reg, nil)
 		if err != nil {
 			t.Fatalf("interp.New failed: %v", err)
@@ -1386,7 +1428,7 @@ func CallConcrete() func([2]float32) [2]float32 {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fDecl := pkg.IR().FindFunc(tc.callFunc).(*ir.FuncDecl)
-			reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType)
+			reg, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fDecl.FType, nil)
 			itp, err := interp.New(reg, nil)
 			if err != nil {
 				t.Fatalf("interp.New failed: %v", err)
@@ -1447,7 +1489,7 @@ func callGenericPair[A int, T floats](b [undef(A)]T) (float32, [undef(A)]T)     
 	pkg := gxtest.BuildPackage(t, bld, src)
 	file := pkg.IR().File("")
 	concreteDecl := pkg.IR().FindFunc("callConcretePair").(*ir.FuncDecl)
-	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, concreteDecl.FType)
+	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, concreteDecl.FType, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatalf("interp.New failed: %v", err)
@@ -1518,6 +1560,30 @@ func callGenericPair[A int, T floats](b [undef(A)]T) (float32, [undef(A)]T)     
 	}
 }
 
+type fakeTraceNode struct {
+	*fakeNode
+	bck  *fakeRunBackend
+	flat any
+	dims []int
+}
+
+func (n *fakeTraceNode) Materialise(materialise.Materialiser) (materialise.Node, error) {
+	return n, nil
+}
+
+func (n *fakeTraceNode) Value() compute.Value {
+	return n
+}
+
+func (n *fakeTraceNode) BinaryOp(_ *engine.Env, _ *ir.BinaryExpr, _ engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	n.bck.events = append(n.bck.events, "op")
+	return &fakeTraceNode{
+		fakeNode: &fakeNode{typ: typ},
+		bck:      n.bck,
+		flat:     fmt.Sprintf("op(%v)", n.flat),
+	}, nil
+}
+
 type fakeRunBuilder struct {
 	notimplemented.Builder
 	fn compute.Function
@@ -1527,14 +1593,63 @@ func (b *fakeRunBuilder) Main() compute.Function {
 	return b.fn
 }
 
-type fakeRunBackend struct {
-	notimplemented.Backend
-	*fakeBackend
-	fn compute.Function
+type fakeRunFunc struct {
+	*fakeFunction
+	bld compute.Builder
 }
 
-func (b *fakeRunBackend) Builder(string) compute.Builder {
-	return &fakeRunBuilder{fn: b.fn}
+func (f *fakeRunFunc) Builder() compute.Builder {
+	return f.bld
+}
+
+func (*fakeRunFunc) Constant(flat any, dims ...int) (compute.Value, error) {
+	return &fakeTraceNode{flat: flat, dims: slices.Clone(dims)}, nil
+}
+
+type fakeRunBackend struct {
+	notimplemented.Backend
+	events []string
+}
+
+func (*fakeRunBackend) Builder(string) compute.Builder {
+	bld := &fakeRunBuilder{}
+	bld.fn = &fakeRunFunc{fakeFunction: &fakeFunction{}, bld: bld}
+	return bld
+}
+
+func (b *fakeRunBackend) ToElement(val compute.Value, tp ir.Type) (NumericalNode, error) {
+	tn := val.(*fakeTraceNode)
+	return &fakeTraceNode{
+		fakeNode: &fakeNode{typ: tp},
+		bck:      b,
+		flat:     tn.flat,
+		dims:     tn.dims,
+	}, nil
+}
+
+type recordedTraceCall struct {
+	file   *ir.File
+	expr   *ir.FuncCallExpr
+	values []hostio.Value
+}
+
+type recordingTracer struct {
+	bck   *fakeRunBackend
+	calls []recordedTraceCall
+	err   error
+}
+
+func (r *recordingTracer) Trace(file *ir.File, call *ir.FuncCallExpr, values []hostio.Value) error {
+	r.bck.events = append(r.bck.events, "trace")
+	if r.err != nil {
+		return r.err
+	}
+	r.calls = append(r.calls, recordedTraceCall{
+		file:   file,
+		expr:   call,
+		values: slices.Clone(values),
+	})
+	return nil
 }
 
 func TestRunWithTraceCallback(t *testing.T) {
@@ -1542,49 +1657,174 @@ func TestRunWithTraceCallback(t *testing.T) {
 	pkg := bld.NewIncrementalPackage("testpkg")
 	if err := pkg.Build(`package testpkg
 
-func Scalar() int32 { return 7 }
-func Slice() []int32 { return []int32{1, 2} }
+type SB struct {
+	B [2]float32
+}
+
+type SA struct {
+	A    int32
+	B    SB
+	Tags []int32
+}
+
+func Scalar(x int32) int32 {
+	trace(x)
+	x = x + 1
+	trace(x)
+	return x
+}
+
+func Array() [2]float64 {
+	a := [2]float64{2, 3}
+	trace(a)
+	return a
+}
+
+func Struct() SA {
+	sa := SA{A: 1, B: SB{B: [2]float32{3, 4}}, Tags: []int32{6, 7}}
+	trace(sa)
+	sa.A = 2
+	trace(sa)
+	return sa
+}
+
+func MultiArgs() int32 {
+	a := int32(5)
+	trace(a, "hi", MultiArgs)
+	return a
+}
+
+func Slice() []int32 {
+	s := []int32{1, 2}
+	trace(s)
+	return s
+}
 `); err != nil {
 		t.Fatalf("pkg.Build failed: %v", err)
 	}
-	bck := &fakeRunBackend{
-		fakeBackend: &fakeBackend{},
-		fn:          &fakeFunction{},
-	}
-	dev, err := api.NewRuntime(bck, bld).Device(0)
-	if err != nil {
-		t.Fatalf("Device(0) failed: %v", err)
+	file := pkg.IR().File("src0.gx")
+	if file == nil {
+		t.Fatalf("pkg.IR().File(%q) = nil", "src0.gx")
 	}
 
-	for _, tc := range []struct {
-		name         string
-		fnName       string
-		tracer       trace.Callback
-		wantSliceLen int
-	}{
-		{name: "scalar_with_recorder", fnName: "Scalar", tracer: &trace.Recorder{}},
-		{name: "slice_with_nil_tracer", fnName: "Slice", tracer: nil, wantSliceLen: 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fDecl := pkg.IR().FindFunc(tc.fnName).(*ir.FuncDecl)
-			outs, err := Run(dev, fDecl, nil, nil, nil, tc.tracer)
-			if err != nil {
-				t.Fatalf("Run(%s) failed: %v", tc.fnName, err)
-			}
-			if len(outs) != 1 {
-				t.Fatalf("len(Run(%s)) = %d, want 1", tc.fnName, len(outs))
-			}
-			if tc.wantSliceLen > 0 {
-				sliceVal, ok := outs[0].(*elements.Slice)
-				if !ok {
-					t.Fatalf("Run(%s)[0] = %T, want *elements.Slice", tc.fnName, outs[0])
-				}
-				if sliceVal.Len() != tc.wantSliceLen {
-					t.Errorf("Run(%s)[0].Len() = %d, want %d", tc.fnName, sliceVal.Len(), tc.wantSliceLen)
-				}
-			}
-		})
+	run := func(t *testing.T, fnName string, tracer trace.Callback, args ...hostio.Value) (*fakeRunBackend, []hostio.Value, error) {
+		t.Helper()
+		bck := &fakeRunBackend{}
+		if r, ok := tracer.(*recordingTracer); ok {
+			r.bck = bck
+		}
+		dev, err := api.NewRuntime(bck, bld).Device(0)
+		if err != nil {
+			t.Fatalf("Device(0) failed: %v", err)
+		}
+		outs, err := Run(dev, pkg.IR().FindFunc(fnName).(*ir.FuncDecl), nil, args, nil, tracer)
+		return bck, outs, err
 	}
+
+	mustRun := func(t *testing.T, fnName string, tracer trace.Callback, args ...hostio.Value) (*fakeRunBackend, []hostio.Value) {
+		t.Helper()
+		bck, outs, err := run(t, fnName, tracer, args...)
+		if err != nil {
+			t.Fatalf("Run(%s) failed: %v", fnName, err)
+		}
+		return bck, outs
+	}
+
+	scalarArg, err := hostio.NewHostArrayFromFlat(ir.Int32Type(), []int32{2})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("scalar_and_call_order", func(t *testing.T) {
+		tracer := &recordingTracer{}
+		bck, _ := mustRun(t, "Scalar", tracer, scalarArg)
+		if want := []string{"trace", "op", "trace"}; !slices.Equal(bck.events, want) {
+			t.Errorf("events = %v, want %v", bck.events, want)
+		}
+		if len(tracer.calls) != 2 {
+			t.Fatalf("got %d trace calls, want 2", len(tracer.calls))
+		}
+		if tracer.calls[0].file != file || tracer.calls[0].expr.Src.Pos() == tracer.calls[1].expr.Src.Pos() {
+			t.Errorf("unexpected call metadata: %+v", tracer.calls)
+		}
+		if got := tracer.calls[0].values[0].(*fakeTraceNode).flat.([]int32); !slices.Equal(got, []int32{2}) {
+			t.Errorf("call 0 value = %v, want [2]", got)
+		}
+		if got := tracer.calls[1].values[0].(*fakeTraceNode).flat; got != "op([2])" {
+			t.Errorf("call 1 value = %v, want op([2])", got)
+		}
+	})
+
+	t.Run("array", func(t *testing.T) {
+		tracer := &recordingTracer{}
+		mustRun(t, "Array", tracer)
+		if len(tracer.calls) != 1 || len(tracer.calls[0].values) != 1 {
+			t.Fatalf("got %+v, want 1 call with 1 value", tracer.calls)
+		}
+		node := tracer.calls[0].values[0].(*fakeTraceNode)
+		if got := node.flat.([]float64); !slices.Equal(got, []float64{2, 3}) || !slices.Equal(node.dims, []int{2}) {
+			t.Errorf("array trace = (%v, dims=%v), want ([2 3], [2])", node.flat, node.dims)
+		}
+	})
+
+	t.Run("struct_and_snapshot", func(t *testing.T) {
+		tracer := &recordingTracer{}
+		mustRun(t, "Struct", tracer)
+		if len(tracer.calls) != 2 {
+			t.Fatalf("got %d trace calls, want 2", len(tracer.calls))
+		}
+		for i, wantA := range []int32{1, 2} {
+			sa := tracer.calls[i].values[0].(*elements.NamedType).Underlying().(*elements.Struct)
+			if gotA := sa.FieldValue("A").(*fakeTraceNode).flat.([]int32); !slices.Equal(gotA, []int32{wantA}) {
+				t.Errorf("call %d SA.A = %v, want [%d]", i, gotA, wantA)
+			}
+			sb := sa.FieldValue("B").(*elements.NamedType).Underlying().(*elements.Struct)
+			bNode := sb.FieldValue("B").(*fakeTraceNode)
+			if gotB := bNode.flat.([]float32); !slices.Equal(gotB, []float32{3, 4}) || !slices.Equal(bNode.dims, []int{2}) {
+				t.Errorf("call %d SA.B.B = (%v, dims=%v), want ([3 4], [2])", i, bNode.flat, bNode.dims)
+			}
+			tags := sa.FieldValue("Tags").(*elements.Slice)
+			if tags.Len() != 2 || !slices.Equal(tags.Elements()[1].(*fakeTraceNode).flat.([]int32), []int32{7}) {
+				t.Errorf("call %d unexpected SA.Tags: %v", i, tags)
+			}
+		}
+	})
+
+	t.Run("mixed_args", func(t *testing.T) {
+		tracer := &recordingTracer{}
+		mustRun(t, "MultiArgs", tracer)
+		vals := tracer.calls[0].values
+		if len(vals) != 3 {
+			t.Fatalf("len(values) = %d, want 3", len(vals))
+		}
+		if got := vals[0].(*fakeTraceNode).flat.([]int32); !slices.Equal(got, []int32{5}) {
+			t.Errorf("arg 0 = %v, want [5]", got)
+		}
+		if got := ir.DefineString(file, vals[1]); got != "hi" {
+			t.Errorf("arg 1 = %q, want %q", got, "hi")
+		}
+		if _, ok := vals[2].(*elements.IRNode); !ok {
+			t.Errorf("arg 2 = %T, want *elements.IRNode", vals[2])
+		}
+	})
+
+	t.Run("nil_tracer", func(t *testing.T) {
+		_, outs := mustRun(t, "Slice", nil)
+		if sliceVal, ok := outs[0].(*elements.Slice); !ok || sliceVal.Len() != 2 {
+			t.Errorf("Run(Slice) = %T (%v), want *elements.Slice of len 2", outs[0], outs[0])
+		}
+	})
+
+	t.Run("callback_error_stops_execution", func(t *testing.T) {
+		wantErr := errors.New("trace callback failed")
+		bck, _, err := run(t, "Scalar", &recordingTracer{err: wantErr}, scalarArg)
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("Run(Scalar) error = %v, want %v", err, wantErr)
+		}
+		if want := []string{"trace"}; !slices.Equal(bck.events, want) {
+			t.Errorf("events = %v, want %v", bck.events, want)
+		}
+	})
 }
 
 func TestConcreteFuncTypeAndBuiltin(t *testing.T) {
@@ -1604,7 +1844,7 @@ func collectConcrete(xs ...float32) []float32 { return xs }
 	}
 	file := pkg.IR().File("")
 	concreteDecl := pkg.IR().FindFunc("collectConcrete").(*ir.FuncDecl)
-	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, concreteDecl.FType)
+	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, concreteDecl.FType, nil)
 	itp, err := interp.New(reg, nil)
 	if err != nil {
 		t.Fatalf("interp.New failed: %v", err)

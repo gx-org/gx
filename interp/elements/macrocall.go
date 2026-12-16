@@ -66,3 +66,8 @@ func (m *MacroCall) Source() ast.Node {
 func (m *MacroCall) SourceString(from *ir.File) string {
 	return m.call.SourceString(from)
 }
+
+// ExtraImports returns extra imports required when compiling a synthetic macro body.
+func (*MacroCall) ExtraImports() []*ast.ImportSpec {
+	return nil
+}

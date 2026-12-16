@@ -164,9 +164,13 @@ func (n *sliceExpr) buildExpr(rscope resolveScope) (ir.Expr, bool) {
 		from := rscope.fileScope().File()
 		xOk = rscope.Err().Appendf(ext.Node(), "cannot slice %s (%s)", ext.X.SourceString(from), ext.X.Type().ReferString(from))
 	}
-	var lowOk, highOk bool
-	ext.Low, lowOk = buildBound(rscope, n.low)
-	ext.High, highOk = buildBound(rscope, n.high)
+	low, lowOk := buildBound(rscope, n.low)
+	high, highOk := buildBound(rscope, n.high)
+	ext.Axes = []ir.SliceAxis{{
+		Src:  n.src,
+		Low:  low,
+		High: high,
+	}}
 	return ext, xOk && lowOk && highOk
 }
 

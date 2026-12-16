@@ -57,6 +57,7 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("GatherAxis", gatherAxis),
 		builtin.ImplementBuiltin("SliceShape", sliceShape),
 		builtin.ImplementBuiltin("SameSlice", sameSlice),
+		builtin.ImplementBuiltin("SameOrScalar", sameOrScalar),
 		builtin.ImplementBuiltin("ReduceAxes", reduceAxes),
 		builtin.ImplementBuiltin("ReverseAxes", reverseAxes),
 		builtin.ImplementBuiltin("AllAxes", allAxes),

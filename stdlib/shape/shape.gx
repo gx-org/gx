@@ -77,6 +77,12 @@ func AllAxes(s []int) []int
 // gx:compeval
 func SameSlice(x, y []int) bool
 
+// SameOrScalar validates that all non-scalar shapes are equal and returns that shape,
+// or a scalar shape when all arguments are scalars.
+//
+// gx:compeval
+func SameOrScalar(shapes ...[]int) []int
+
 // gx:compeval
 func CheckBroadcast(s1, s2 []int) []int {
 	require(len(s1) == len(s2), "cannot broadcast array from %d to %d axes (expect the same number)", s1, s2)

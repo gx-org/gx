@@ -26,12 +26,14 @@ import (
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
+	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
+	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
 	"github.com/gx-org/gx/interp/elements"
@@ -56,9 +58,10 @@ type (
 
 // Ops executes operations eagerly with a backend function.
 type Ops struct {
-	bck   EagerBackend
-	graph compute.Function
-	fType *ir.FuncType
+	bck    EagerBackend
+	graph  compute.Function
+	fType  *ir.FuncType
+	tracer trace.Callback
 }
 
 var (
@@ -67,8 +70,8 @@ var (
 	_ hostio.InputConverter    = (*Ops)(nil)
 )
 
-func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function, fType *ir.FuncType) (*engine.Registry, *Ops) {
-	ao := &Ops{bck: bck, graph: fn, fType: fType}
+func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function, fType *ir.FuncType, tracer trace.Callback) (*engine.Registry, *Ops) {
+	ao := &Ops{bck: bck, graph: fn, fType: fType, tracer: tracer}
 	proc := processor.New()
 	return &engine.Registry{
 		Importer:       importer,
@@ -76,8 +79,19 @@ func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function, fT
 		HostEngine:     ao,
 		Processor:      proc,
 		Runners:        interp.Runners(),
-		Trace:          proc.RegisterTrace,
+		Trace:          ao.trace,
 	}, ao
+}
+
+func (ao *Ops) trace(ctx ir.Evaluator, call *ir.FuncCallExpr, args []ir.Element) error {
+	if ao.tracer == nil {
+		return nil
+	}
+	vals, err := ao.Values(args)
+	if err != nil {
+		return err
+	}
+	return ao.tracer.Trace(ctx.File(), call, vals)
 }
 
 // Graph returns the backend function executing the operations.
@@ -507,6 +521,15 @@ func (ao *Ops) Values(els []ir.Element) ([]hostio.Value, error) {
 		vals[i], err = elements.Transform(func(leaf ir.Element) (hostio.Value, error) {
 			if _, ok := leaf.(engine.ConstantElement); ok {
 				return togo.CpValueT[hostio.Value](leaf)
+			}
+			if _, ok := leaf.(NumericalNode); !ok {
+				if unf, ok := leaf.(flatten.Unflattener); ok {
+					unflattened, err := unf.Unflatten(nil)
+					if err != nil {
+						return nil, err
+					}
+					return cast.To[hostio.Value](unflattened)
+				}
 			}
 			return cast.To[hostio.Value](leaf)
 		}, el)

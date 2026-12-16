@@ -971,6 +971,16 @@ func TestExprSourceString(t *testing.T) {
 			expr: &ir.PackageRef{X: ident("pkg")},
 			want: "pkg",
 		},
+		{
+			expr: &ir.SliceExpr{
+				X: ident("s"),
+				Axes: []ir.SliceAxis{
+					{Low: ident("i")},
+					{High: &ir.NumberInt{Src: &ast.BasicLit{Kind: token.INT, Value: "2"}, Val: big.NewInt(2)}},
+				},
+			},
+			want: "s[i:][:2]",
+		},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			if got := tc.expr.SourceString(tc.from); got != tc.want {

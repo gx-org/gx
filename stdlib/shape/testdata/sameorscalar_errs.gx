@@ -1,0 +1,43 @@
+package sameorscalar_errs
+
+import "shape"
+
+func testZeroArgs() [shape.SameOrScalar()...]float32 { // ERROR not enough arguments for shape.SameOrScalar (expected at least 1, found 0)
+	return 0
+}
+
+func testTwoMismatch() [shape.SameOrScalar([]int{2}, []int{3})...]float32 { // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+	return [2]float32{1, 2}
+}
+
+func testTwoRankMismatch() [shape.SameOrScalar([]int{2, 1}, []int{2})...]float32 { // ERROR cannot use array of shape []int{2, 1} as scalar or array of shape []int{2} (expect same shape)
+	return [2][1]float32{{1}, {2}}
+}
+
+func testThreeLeadingScalarMismatch() [shape.SameOrScalar([]int{}, []int{2}, []int{3})...]float32 { // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+	return [2]float32{1, 2}
+}
+
+func testThreeMiddleScalarMismatch() [shape.SameOrScalar([]int{2}, []int{}, []int{3})...]float32 { // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+	return [2]float32{1, 2}
+}
+
+func testThreeRankMismatch() [shape.SameOrScalar([]int{2}, []int{2, 3}, []int{})...]float32 { // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{2, 3} (expect same shape)
+	return [2]float32{1, 2}
+}
+
+func testSymbolicMismatch[dimA, dimB int](a [dimA]float32, b [dimB]float32) [shape.SameOrScalar([]int{dimA}, []int{dimB})...]float32 { // ERROR cannot use array of shape []int{dimA} as scalar or array of shape []int{dimB} (expect same shape)
+	return a
+}
+
+func testGenericWithMismatchedConcretesFirst[S []int](a [S...]float32) [shape.SameOrScalar(S, []int{2}, []int{3})...]float32 { // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+	return [2]float32{1, 2}
+}
+
+func testGenericWithMismatchedConcretesMiddle[S []int](a [S...]float32) [shape.SameOrScalar([]int{2}, S, []int{3})...]float32 { // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+	return [2]float32{1, 2}
+}
+
+func testGenericWithRankMismatch[S []int](a [S...]float32) [shape.SameOrScalar(S, []int{2}, []int{2, 3})...]float32 { // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{2, 3} (expect same shape)
+	return [2]float32{1, 2}
+}

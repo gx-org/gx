@@ -132,7 +132,7 @@ func (c *ConstantNode[N]) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engin
 		return nil, err
 	}
 	if res == nil {
-		return c.node.BinaryOp(env, expr, y, typ)
+		return BinaryOpWithDynamicFallback(env, expr, c.node, y, typ)
 	}
 	return c.eng.ElementFromHostValue(env.ExprEval(), res)
 }

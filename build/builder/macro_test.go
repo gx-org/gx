@@ -15,6 +15,7 @@
 package builder_test
 
 import (
+	"fmt"
 	"go/token"
 	"strings"
 	"testing"
@@ -490,6 +491,137 @@ func TestMacroCrossPackageNestedErrors(t *testing.T) {
 			}
 			if name == "expr" && !strings.Contains(err.Error(), "error while calling macro") {
 				t.Fatalf("got err=%v, want outer macro context", err)
+			}
+		})
+	}
+}
+
+func TestMacroExtraImports(t *testing.T) {
+	valFunc := &ir.FuncDecl{
+		Src: &ast.FuncDecl{Name: irh.IdentAST("Val")},
+		FType: irh.FuncType(
+			nil, nil,
+			irh.Fields(),
+			irh.Fields(ir.Float32Type()),
+		),
+		Body: irh.SingleReturn(irh.IntNumberAs(7, ir.Float32Type())),
+	}
+	hImportDecl := &ir.ImportDecl{
+		Src:  &ast.ImportSpec{Name: irh.IdentAST("h")},
+		Path: "testextraimporthelper",
+	}
+	synthFunc := &ir.FuncDecl{
+		Src: &ast.FuncDecl{Name: irh.IdentAST("synth")},
+		FType: irh.FuncType(
+			nil, nil,
+			irh.Fields(),
+			irh.Fields(ir.Float32Type()),
+		),
+		Body: irh.SingleReturn(&ir.FuncCallExpr{
+			Callee: ir.NewFuncValExpr(
+				&ir.SelectorExpr{
+					X:    irh.Ident(hImportDecl),
+					Stor: valFunc,
+				},
+				valFunc,
+			),
+		}),
+	}
+	callFunc := &ir.FuncDecl{
+		Src: &ast.FuncDecl{Name: irh.IdentAST("call")},
+		FType: irh.FuncType(
+			nil, nil,
+			irh.Fields(),
+			irh.Fields(ir.Float32Type()),
+		),
+		Body: irh.SingleReturn(&ir.FuncCallExpr{
+			Callee: irh.FuncExpr(synthFunc),
+		}),
+	}
+
+	bld := testbuild.NewLocalBuilder(testpkgs.TestExtraImportHelper, testpkgs.TestExtraImports, testpkgs.TestPkg1)
+	pkg, err := (testbuild.Decl{
+		Src: `
+import "testextraimports"
+//gx:=testextraimports.Make("h", "\"testextraimporthelper\"")
+func synth() float32
+func call() float32 { return synth() }
+`,
+		Want: []ir.IR{synthFunc, callFunc},
+	}).Run(bld)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pkg.FindFunc("synth").(*ir.FuncDecl).File().FindImport("testextraimporthelper") == nil {
+		t.Errorf("synth.File().FindImport(%q) = nil, want non-nil", "testextraimporthelper")
+	}
+	callFile := pkg.FindFunc("call").(*ir.FuncDecl).File()
+	if callFile.FindImport("testextraimporthelper") != nil {
+		t.Errorf("call.File().FindImport(%q) != nil, want nil", "testextraimporthelper")
+	}
+
+	bld.Continue(t,
+		testbuild.Decl{
+			Src: `
+import "testextraimports"
+//gx:=testextraimports.Make("h", "\"testextraimporthelper\"")
+func synth() float32
+func h() float32 { return 1 }
+func call() float32 { return synth() + h() }
+`,
+		},
+		testbuild.Decl{
+			Src: `
+import (
+	"testextraimports"
+	testextraimporthelper "pkg1"
+)
+//gx:=testextraimports.Make("h", "\"testextraimporthelper\"")
+func synth() float32
+func call() int32 { return testextraimporthelper.Const42() }
+`,
+		},
+		testbuild.Decl{
+			Src: `
+import "testextraimports"
+//gx:=testextraimports.Make("h", "\"testextraimporthelper\"")
+func synth() float32
+func bad() float32 { return h.Val() } // ERROR undefined: h
+`,
+		},
+	)
+
+	// Verify that invalid extra imports fail cleanly without mutating the target file.
+	for _, tc := range []struct {
+		name    string
+		pathLit string
+		wantErr string
+	}{
+		{
+			name:    "unresolvable",
+			pathLit: `"missing/pkg"`,
+			wantErr: "missing/pkg",
+		},
+		{
+			name:    "malformed",
+			pathLit: "notquoted",
+			wantErr: "malformed path: notquoted",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg, err := bld.Build("", fmt.Sprintf("package caller\nimport \"testextraimports\"\n//gx:=testextraimports.Make(\"h\", %q)\nfunc synth() float32\n", tc.pathLit))
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("got err=%v, want substring %q", err, tc.wantErr)
+			}
+			targetFile := pkg.IR().Files["src0.gx"]
+			if targetFile == nil {
+				t.Fatalf("targetFile src0.gx not found")
+			}
+			if len(targetFile.Src.Imports) != len(callFile.Src.Imports) {
+				t.Errorf("targetFile.Src.Imports mutated: got %d, want %d", len(targetFile.Src.Imports), len(callFile.Src.Imports))
+			}
+			if len(targetFile.Imports) != len(callFile.Imports) {
+				t.Errorf("targetFile.Imports mutated: got %d, want %d", len(targetFile.Imports), len(callFile.Imports))
 			}
 		})
 	}
