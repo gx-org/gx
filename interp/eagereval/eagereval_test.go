@@ -1944,3 +1944,193 @@ func CallSet() [4]float32 {
 		t.Errorf("original set result type mutated to %q, want %q", got, want)
 	}
 }
+
+type nilTypeLeaf struct{}
+
+func (nilTypeLeaf) Type() ir.Type { return nil }
+
+func TestRebuildFromTemplate(t *testing.T) {
+	const src = `package testpkg
+
+type scale float32
+
+type flag bool
+
+type pair struct {
+	a int32
+	s scale
+}
+`
+	bld := builder.New()
+	pkg := gxtest.BuildPackage(t, bld, src)
+	file := pkg.IR().File("")
+	scaleType := pkg.IR().Decls.TypeByName("scale")
+	flagType := pkg.IR().Decls.TypeByName("flag")
+	pairType := pkg.IR().Decls.TypeByName("pair")
+	pairStructType := pairType.Underlying.Val().(*ir.StructType)
+
+	bck := &fakeBackend{}
+	reg, ops := newRegistry(bck, bld, &fakeFunction{}, nil, nil)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fitp, err := itp.ForFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := fitp.Env()
+
+	mustConst := func(cst engine.Constant, err error) engine.ConstantElement {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		el, err := ops.ElementFromHostValue(fitp, cst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return el
+	}
+	newFloatConst := func(tp ir.Type, v float32) engine.ConstantElement {
+		return mustConst(numbers.NewConstant(tp, v))
+	}
+	newInt32Const := func(v int32) engine.ConstantElement {
+		return mustConst(numbers.NewConstant(ir.Int32Type(), v))
+	}
+
+	t.Run("preserves_constant_folding_and_aligns_leaf_type", func(t *testing.T) {
+		tmpl := elements.NewNamedType(scaleType, newFloatConst(ir.Float32Type(), 1))
+		got, err := ops.RebuildFromTemplate(env, newFloatConst(scaleType, 4), tmpl)
+		if err != nil {
+			t.Fatalf("RebuildFromTemplate failed: %v", err)
+		}
+		named, ok := got.(*elements.NamedType)
+		if !ok {
+			t.Fatalf("rebuilt = %T, want *elements.NamedType", got)
+		}
+		under := named.Underlying()
+		if _, isConst := under.(engine.ConstantElement); !isConst || under.Type() != ir.Float32Type() {
+			t.Fatalf("underlying = %T (type %v), want ConstantElement(float32)", under, under.Type())
+		}
+		if gotStr, wantStr := ir.DefineString(file, named), "scale(float32(4))"; gotStr != wantStr {
+			t.Errorf("DefineString = %q, want %q", gotStr, wantStr)
+		}
+	})
+
+	t.Run("non_caster_constant_falls_back_to_node", func(t *testing.T) {
+		boolConst := mustConst(constants.NewBool(true), nil)
+		tmpl := elements.NewNamedType(flagType, &fakeNode{typ: flagType})
+		callsBefore := bck.toElementCalls
+		got, err := ops.RebuildFromTemplate(env, boolConst, tmpl)
+		if err != nil {
+			t.Fatalf("RebuildFromTemplate(boolConst) failed: %v", err)
+		}
+		if under, ok := got.(*elements.NamedType).Underlying().(*fakeNode); !ok || under.Type() != flagType {
+			t.Errorf("underlying = %T (type %v), want *fakeNode(flag)", got.(*elements.NamedType).Underlying(), got.(*elements.NamedType).Underlying().Type())
+		}
+		if gotCalls := bck.toElementCalls - callsBefore; gotCalls != 1 {
+			t.Errorf("ToElement calls on non-caster constant = %d, want 1", gotCalls)
+		}
+	})
+
+	t.Run("retags_or_keeps_runtime_node", func(t *testing.T) {
+		tmpl := elements.NewNamedType(scaleType, &fakeNode{typ: ir.Float32Type()})
+		callsBefore := bck.toElementCalls
+		got, err := ops.RebuildFromTemplate(env, &fakeNode{typ: scaleType}, tmpl)
+		if err != nil {
+			t.Fatalf("RebuildFromTemplate(retag) failed: %v", err)
+		}
+		if under, ok := got.(*elements.NamedType).Underlying().(*fakeNode); !ok || under.Type() != ir.Float32Type() {
+			t.Errorf("underlying = %T (type %v), want *fakeNode(float32)", got.(*elements.NamedType).Underlying(), got.(*elements.NamedType).Underlying().Type())
+		}
+		if gotCalls := bck.toElementCalls - callsBefore; gotCalls != 1 {
+			t.Errorf("ToElement calls on mismatch = %d, want 1", gotCalls)
+		}
+
+		leaf := &fakeNode{typ: ir.Float32Type()}
+		got, err = ops.RebuildFromTemplate(env, leaf, tmpl)
+		if err != nil {
+			t.Fatalf("RebuildFromTemplate(match) failed: %v", err)
+		}
+		if got.(*elements.NamedType).Underlying() != leaf {
+			t.Errorf("matching underlying leaf was replaced")
+		}
+		if bck.toElementCalls != callsBefore+1 {
+			t.Errorf("ToElement called on matching leaf")
+		}
+	})
+
+	t.Run("composite_struct", func(t *testing.T) {
+		tmplStruct, err := elements.NewStruct(pairStructType, map[string]ir.Element{
+			"a": newInt32Const(0),
+			"s": elements.NewNamedType(scaleType, newFloatConst(ir.Float32Type(), 1)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		valStruct, err := elements.NewStruct(pairStructType, map[string]ir.Element{
+			"a": newInt32Const(7),
+			"s": newFloatConst(scaleType, 3),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ops.RebuildFromTemplate(env, valStruct, elements.NewNamedType(pairType, tmplStruct))
+		if err != nil {
+			t.Fatalf("RebuildFromTemplate(struct) failed: %v", err)
+		}
+		gotPair := got.(*elements.NamedType).Underlying().(*elements.Struct)
+		if gotA, err := constants.Convert(constants.CInt32, gotPair.FieldValue("a")); err != nil || gotA != 7 {
+			t.Errorf("pair.a = (%v, %v), want (7, nil)", gotA, err)
+		}
+		if gotS, ok := gotPair.FieldValue("s").(*elements.NamedType); !ok || gotS.Underlying().Type() != ir.Float32Type() {
+			t.Errorf("pair.s = %T (type %v), want *elements.NamedType(float32)", gotPair.FieldValue("s"), gotPair.FieldValue("s").Type())
+		}
+	})
+
+	t.Run("unknown_nil_template_and_non_node_passthrough", func(t *testing.T) {
+		leaf := &fakeNode{typ: scaleType}
+		if got, err := ops.RebuildFromTemplate(env, leaf, &fakeNode{}); err != nil || got != leaf {
+			t.Errorf("unknown tmpl = (%v, %v), want (%v, nil)", got, err, leaf)
+		}
+		if got, err := ops.RebuildFromTemplate(env, leaf, nilTypeLeaf{}); err != nil || got != leaf {
+			t.Errorf("nil-type tmpl = (%v, %v), want (%v, nil)", got, err, leaf)
+		}
+		if got, err := ops.RebuildFromTemplate(env, nilTypeLeaf{}, &fakeNode{typ: ir.Int32Type()}); err != nil || got != (nilTypeLeaf{}) {
+			t.Errorf("nil-type leaf = (%v, %v), want (%v, nil)", got, err, nilTypeLeaf{})
+		}
+		strEl, err := elements.NewString("hi", ir.StringType())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := ops.RebuildFromTemplate(env, strEl, &fakeNode{typ: ir.Int32Type()}); err != nil || got != strEl {
+			t.Errorf("non-node leaf = (%v, %v), want (%v, nil)", got, err, strEl)
+		}
+	})
+
+	t.Run("errors", func(t *testing.T) {
+		twoSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{newInt32Const(1), newInt32Const(2)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		oneSlice, err := elements.NewSlice(ir.IntSliceType(), []ir.Element{newInt32Const(1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			name string
+			val  ir.Element
+			tmpl ir.Element
+			want string
+		}{
+			{"fewer_leaves", oneSlice, twoSlice, "not enough elements"},
+			{"extra_leaves", twoSlice, oneSlice, "1 unexpected trailing elements"},
+			{"nil_template", newInt32Const(1), nil, "nil template"},
+		} {
+			if _, err := ops.RebuildFromTemplate(env, tc.val, tc.tmpl); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%s error = %v, want substring %q", tc.name, err, tc.want)
+			}
+		}
+	})
+}

@@ -17,6 +17,8 @@ package revgraph
 
 import (
 	"go/token"
+	"path"
+	"strconv"
 	"strings"
 
 	"github.com/gx-org/gx/base/uname"
@@ -87,6 +89,9 @@ type Graph struct {
 	nResults       *namedFields
 	nParams        *namedFields
 	typeParamsExpr []ast.Expr
+
+	pkgIdents    map[string]string
+	extraImports []*ast.ImportSpec
 }
 
 // New reverse graph.
@@ -180,6 +185,59 @@ func (g *Graph) VJPs() []wrt.WRT {
 // Func returns the function represented by the graph.
 func (g *Graph) Func() ir.Func {
 	return g.fn
+}
+
+// ExtraImports returns synthetic imports required to compile the VJP body.
+func (g *Graph) ExtraImports() []*ast.ImportSpec {
+	return g.extraImports
+}
+
+// EnsureImport returns an unshadowed package identifier for pkgPath, or "" when
+// pkgPath is the current package, recording a synthetic import on demand if
+// the file does not already import pkgPath under an unshadowed name.
+func (g *Graph) EnsureImport(pkgPath string) string {
+	if ident, ok := g.pkgIdents[pkgPath]; ok {
+		return ident
+	}
+	if g.pkgIdents == nil {
+		g.pkgIdents = make(map[string]string)
+	}
+	file := g.fn.File()
+	if file.Package.Path() == pkgPath {
+		// NOMUTANTS(SBR): Memoization only; repeat calls yield "".
+		g.pkgIdents[pkgPath] = ""
+		return ""
+	}
+	if imp := file.FindImport(pkgPath); imp != nil {
+		if name := imp.Name(); name != "_" && name != "." && !isShadowedBySignature(g.fn.FuncType(), name) {
+			// NOMUTANTS(SBR): Memoization only; repeat calls yield name.
+			g.pkgIdents[pkgPath] = name
+			return name
+		}
+	}
+	baseName := path.Base(pkgPath)
+	alias := g.unames.Name(baseName)
+	g.pkgIdents[pkgPath] = alias
+	var nameIdent *ast.Ident
+	if alias != baseName {
+		nameIdent = &ast.Ident{Name: alias}
+	}
+	g.extraImports = append(g.extraImports, &ast.ImportSpec{
+		Name: nameIdent,
+		Path: &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(pkgPath)},
+	})
+	return alias
+}
+
+func isShadowedBySignature(fType *ir.FuncType, name string) bool {
+	for _, list := range []*ir.FieldList{fType.Receiver, fType.Params, fType.GenParams.Fields, fType.Results} {
+		for _, f := range list.Fields() {
+			if f.Name != nil && f.Name.Name == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type processor struct {

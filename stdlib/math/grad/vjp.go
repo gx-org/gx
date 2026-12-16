@@ -102,6 +102,10 @@ func (m *vjpMacro) BuildBody(fetcher ir.Fetcher, _ ir.Func) (*ast.BlockStmt, boo
 	return m.graph.Process(fetcher)
 }
 
+func (m *vjpMacro) ExtraImports() []*ast.ImportSpec {
+	return m.graph.ExtraImports()
+}
+
 // Unflatten creates a GX value from the next handles available in the parser.
 func (m *vjpMacro) Unflatten(handles *flatten.Parser) (ir.Element, error) {
 	return elements.NewIRNode(m.graph.Func()), nil

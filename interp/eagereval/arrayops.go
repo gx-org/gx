@@ -33,6 +33,7 @@ import (
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
+	"github.com/gx-org/gx/internal/interp/csteager"
 	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
@@ -538,4 +539,70 @@ func (ao *Ops) Values(els []ir.Element) ([]hostio.Value, error) {
 		}
 	}
 	return vals, nil
+}
+
+func (ao *Ops) alignLeafType(env *engine.Env, ev ir.Evaluator, tpcmp ir.TypeEval, leaf, tmplLeaf ir.Element) (ir.Element, error) {
+	if leaf == nil {
+		return nil, errors.New("cannot rebuild nil leaf element")
+	}
+	wantType := tmplLeaf.Type()
+	if wantType == nil || ir.IsUnknown(wantType) {
+		return leaf, nil
+	}
+	if leafType := leaf.Type(); leafType != nil {
+		eq, err := ir.Equal(tpcmp, leafType, wantType)
+		if err != nil {
+			return nil, err
+		}
+		if eq {
+			return leaf, nil
+		}
+	}
+	if cst, ok := leaf.(engine.ConstantElement); ok {
+		casted, err := csteager.Cast(env, nil, wantType, cst.Constant())
+		if err != nil {
+			return nil, err
+		}
+		if casted != nil {
+			return ao.ElementFromHostValue(ev, casted)
+		}
+	}
+	node, ok := leaf.(materialise.Node)
+	if !ok {
+		return leaf, nil
+	}
+	return ao.toElement(ev, node.Value(), wantType)
+}
+
+// RebuildFromTemplate reconstructs an element with the composite wrapper
+// structure and leaf IR types of tmpl from the flattened leaves of val.
+func (ao *Ops) RebuildFromTemplate(env *engine.Env, val, tmpl ir.Element) (ir.Element, error) {
+	leaves, err := flatten.Flatten(val)
+	if err != nil {
+		return nil, err
+	}
+	ev := env.ExprEval()
+	tpcmp, err := cast.To[ir.TypeEval](ev)
+	if err != nil {
+		return nil, err
+	}
+	next := 0
+	out, err := elements.Transform(func(tmplLeaf ir.Element) (ir.Element, error) {
+		if tmplLeaf == nil {
+			return nil, errors.New("cannot rebuild nil template element")
+		}
+		if next >= len(leaves) {
+			return nil, errors.Errorf("not enough elements to rebuild %T", tmplLeaf)
+		}
+		leaf := leaves[next]
+		next++
+		return ao.alignLeafType(env, ev, tpcmp, leaf, tmplLeaf)
+	}, tmpl)
+	if err != nil {
+		return nil, err
+	}
+	if next != len(leaves) {
+		return nil, errors.Errorf("%d unexpected trailing elements", len(leaves)-next)
+	}
+	return out, nil
 }

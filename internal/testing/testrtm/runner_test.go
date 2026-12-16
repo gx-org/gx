@@ -416,3 +416,97 @@ func TestScalars() (int32, int32) {
 	}
 	assertOutputNodesFinalized(t, bck, true)
 }
+
+func TestEagerRunnerTrace(t *testing.T) {
+	const src = `package testpkg
+
+type pair struct {
+	count  int32
+	values [2]float32
+	tags   []int32
+}
+
+func TestTraceArrayAndString() [2]float32 {
+	a := [2]float32{1, 2}
+	b := [2]float32{3, 4}
+	sum := a + b
+	trace("sum", sum)
+	return sum
+	// Want:
+	// [2]float32{4, 6}
+	// Trace:
+	// src0.gx:0
+	// 	sum
+	// 	[2]float32{4, 6}
+}
+
+func TestTraceMultipleCallsAndStruct() (int32, pair) {
+	x := int32(1)
+	trace(x)
+	p := pair{
+		count:  7,
+		values: [2]float32{1.5, 2.5},
+		tags:   []int32{4, 5},
+	}
+	trace(p)
+	return x, p
+	// Want:
+	// 0: int32(1)
+	// 1: pair{
+	// 	count: int32(7),
+	// 	values: [2]float32{1.5, 2.5},
+	// 	tags: []int32{4, 5},
+	// }
+	// Trace:
+	// src0.gx:0
+	// 	int32(1)
+	// src0.gx:1
+	// 	pair{
+	// 		count: int32(7),
+	// 		values: [2]float32{1.5, 2.5},
+	// 		tags: []int32{4, 5},
+	// 	}
+}
+
+func TestTraceOnly() {
+	trace(int32(1))
+	trace([2]float32{1, 2} + [2]float32{3, 4})
+	// Want:
+	// Trace:
+	// src0.gx:0
+	// 	int32(1)
+	// src0.gx:1
+	// 	[2]float32{4, 6}
+}
+`
+	pkg := buildTestPackage(t, src)
+	for _, fnName := range []string{"TestTraceArrayAndString", "TestTraceMultipleCallsAndStruct", "TestTraceOnly"} {
+		t.Run(fnName, func(t *testing.T) {
+			bck := &fakeEagerBackend{}
+			runner := newEagerRunner(t, bck)
+			fn := pkg.FindFunc(fnName).(*ir.FuncDecl)
+			if err := runner.Test(fn, nil); err != nil {
+				t.Fatalf("Runner.Test(%s) failed: %v", fnName, err)
+			}
+			if fnName == "TestTraceOnly" {
+				converted := 0
+				for _, n := range bck.nodes {
+					converted += n.toHostCalls
+				}
+				if converted < 2 {
+					t.Errorf("got %d ToHostArray call(s) on traced nodes, want >= 2", converted)
+				}
+				return
+			}
+			assertOutputNodesFinalized(t, bck, true)
+		})
+	}
+	t.Run("to host error during trace", func(t *testing.T) {
+		wantErr := errors.New("trace to host failed")
+		runner := newEagerRunner(t, &fakeEagerBackend{toHostErr: wantErr})
+		fn := pkg.FindFunc("TestTraceOnly").(*ir.FuncDecl)
+		if _, _, err := runner.RunWithArgs(fn, nil, nil, nil); !errors.Is(err, wantErr) {
+			t.Fatalf("RunWithArgs error = %v, want %v", err, wantErr)
+		}
+	})
+}
