@@ -133,3 +133,7 @@ func testArgmaxWithInvalidAxis() int32 {
 func testSumWithBool() [1]float32 {
 	return num.Sum[[]int{0}]([2]bool{}) // ERROR bool does not satisfy dtype.Nums
 }
+
+func testSumAllWithBool() float32 {
+	return num.SumAll([2]bool{}) // ERROR bool does not satisfy dtype.Nums
+}

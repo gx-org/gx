@@ -1,0 +1,159 @@
+package sumall01
+
+import (
+	"dtype"
+	"math/grad"
+	"num"
+)
+
+// Test options:
+// setStatic dim int 3
+
+var dim int
+
+func TestSumAllScalar() float64 {
+	return num.SumAll(float64(5.5))
+	// Want:
+	// float64(5.5)
+}
+
+func TestSumAll1D() (int64, float32, float64, bfloat16) {
+	return num.SumAll([3]int64{1, 2, 3}),
+		num.SumAll([4]float32{-1.5, 2.5, 3.0, 4.0}),
+		num.SumAll([3]float64{2, 3, 5}),
+		num.SumAll([3]bfloat16{1, 2, 4})
+	// Want:
+	// 0: int64(6)
+	// 1: float32(8)
+	// 2: float64(10)
+	// 3: bfloat16(7)
+}
+
+func TestSumAll2D() (int64, float32) {
+	a := [2][3]int64{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	b := [2][2]float32{
+		{1.5, -0.5},
+		{2.0, 3.0},
+	}
+	return num.SumAll(a), num.SumAll(b)
+	// Want:
+	// 0: int64(21)
+	// 1: float32(6)
+}
+
+func TestSumAll3D() (float64, bfloat16) {
+	a := [2][2][2]float64{
+		{
+			{1, 2},
+			{3, 4},
+		},
+		{
+			{5, 6},
+			{7, 8},
+		},
+	}
+	b := [2][1][2]bfloat16{
+		{{1, 2}},
+		{{3, 4}},
+	}
+	return num.SumAll(a), num.SumAll(b)
+	// Want:
+	// 0: float64(36)
+	// 1: bfloat16(10)
+}
+
+func TestSumAllStaticDim() int64 {
+	x := num.Iota[[]int{dim}, int64](0) + 1
+	return num.SumAll(x)
+	// Want:
+	// int64(6)
+}
+
+func sumAllGeneric[S []int, T dtype.Nums](x [S...]T) T {
+	return num.SumAll(x)
+}
+
+func sumAllTrailingDim[S []int, N int, T dtype.Nums](x [S...][N]T) T {
+	return num.SumAll(x)
+}
+
+func TestSumAllGenericCallers() (float64, int64, float32, float64) {
+	return sumAllGeneric(float64(7)),
+		sumAllGeneric([2][3]int64{{1, 2, 3}, {4, 5, 6}}),
+		sumAllTrailingDim([3]float32{2, 4, 6}),
+		sumAllTrailingDim([2][3]float64{{1, 2, 3}, {4, 5, 6}})
+	// Want:
+	// 0: float64(7)
+	// 1: int64(21)
+	// 2: float32(12)
+	// 3: float64(21)
+}
+
+func TestSumAllGradReverseScalar() (float64, float64) {
+	vjp := grad.Reverse(num.SumAll)
+	z, bckX := vjp(float64(5))
+	return z, bckX(float64(17))
+	// Want:
+	// 0: float64(5)
+	// 1: float64(17)
+}
+
+func TestSumAllGradReverse2D() (float64, [2][3]float64) {
+	vjp := grad.Reverse(num.SumAll)
+	x := [2][3]float64{
+		{2, 3, 5},
+		{7, 11, 13},
+	}
+	z, bckX := vjp(x)
+	return z, bckX(float64(17))
+	// Want:
+	// 0: float64(41)
+	// 1: [2][3]float64{
+	// 	{17, 17, 17},
+	// 	{17, 17, 17},
+	// }
+}
+
+func sumAllSquares(x [2][3]float64) float64 {
+	return num.SumAll(x * x)
+}
+
+// gx:=grad.Func(sumAllSquares, "x")
+func gradSumAllSquares()
+
+func TestSumAllGradFuncComposed() (float64, [2][3]float64) {
+	x := [2][3]float64{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	return gradSumAllSquares(x)
+	// Want:
+	// 0: float64(91)
+	// 1: [2][3]float64{
+	// 	{2, 4, 6},
+	// 	{8, 10, 12},
+	// }
+}
+
+func genericSumAllSquares[S []int, T dtype.Floats](x [S...]T) T {
+	return num.SumAll(x * x)
+}
+
+func TestSumAllGradReverseGenericComposed() (float32, [2][3]float32) {
+	vjp := grad.Reverse(genericSumAllSquares)
+	x := [2][3]float32{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	z, bckX := vjp(x)
+	return z, bckX(float32(10))
+	// Want:
+	// 0: float32(91)
+	// 1: [2][3]float32{
+	// 	{20, 40, 60},
+	// 	{80, 100, 120},
+	// }
+}

@@ -179,6 +179,11 @@ func vjpSum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) (
 // gx:@grad.SetVJP(vjpSum)
 func Sum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
+// SumAll sums all elements of x.
+func SumAll[S []int, T dtype.Nums](x [S...]T) T {
+	return Sum[shape.AllAxes(S)](x)
+}
+
 func vjpReduceSumKeep[Axis int, S []int, T dtype.Nums](x [S...]T) (
 	[shape.CheckAxisShape(S, Axis)...]T,
 	func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T,
