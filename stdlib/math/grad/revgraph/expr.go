@@ -173,11 +173,15 @@ func (n *funcCallExpr) vjpFunc(astmts *fwdStmts, recvFwd ast.Expr) (string, ast.
 			Sel: n.method,
 		}
 	}
-	var vjp ast.Expr = &ast.CallExpr{
-		Fun: &ast.SelectorExpr{
-			X:   &ast.Ident{Name: macro.File().Package.Name.Name},
+	var vjpFun ast.Expr = &ast.Ident{Name: macro.Name()}
+	if gradIdent := n.graph.EnsureImport(macro.File().Package.Path()); gradIdent != "" {
+		vjpFun = &ast.SelectorExpr{
+			X:   &ast.Ident{Name: gradIdent},
 			Sel: &ast.Ident{Name: macro.Name()},
-		},
+		}
+	}
+	var vjp ast.Expr = &ast.CallExpr{
+		Fun:  vjpFun,
 		Args: []ast.Expr{fnAST},
 	}
 	for _, typeArg := range typeArgs {

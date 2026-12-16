@@ -2629,6 +2629,268 @@ func Chain(x float32) float32 { y, _ := grad.Reverse(mid.Wrap)(x); return y }
 	}
 }
 
+func TestCrossPackageVJPWithoutGradImport(t *testing.T) {
+	bld := testbuild.NewLocalBuilder(tests.Importers...)
+	bld.Continue(t, testbuild.DeclarePackage{
+		Src: `
+package nograd
+
+import (
+	"dtype"
+	"shape"
+)
+
+func scale(x float32) float32 {
+	return 2 * x
+}
+
+func ApplyHelper(x float32) float32 {
+	return scale(x) + 1
+}
+
+func BroadcastAdd(x [2][3]float32, b [1][3]float32) [2][3]float32 {
+	return x + shape.Broadcast[[]int{2, 3}](b)
+}
+
+type Bias[T dtype.Floats, N int] struct {
+	Val [1][N]T
+}
+
+func (b Bias[T, N]) Apply(x [2][N]T) [2][N]T {
+	return x + shape.Broadcast[[]int{2, N}](b.Val)
+}
+
+func ShadowParam(grad float32) float32 {
+	return scale(grad)
+}
+
+type Box struct {
+	V float32
+}
+
+func (grad Box) ShadowRecv(x float32) float32 {
+	return scale(grad.V + x)
+}
+
+func id[T dtype.Floats](x T) T {
+	return x
+}
+
+func ShadowGenParam[grad dtype.Floats](x grad) grad {
+	return id(x)
+}
+`,
+	})
+	pkg, err := bld.Build("", `
+package caller
+
+import (
+	"math/grad"
+	"nograd"
+)
+
+func EvalHelper(x float32) (float32, float32) {
+	y, bck := grad.Reverse(nograd.ApplyHelper)(x)
+	return y, bck(1)
+}
+
+//gx:=grad.Reverse(nograd.ApplyHelper)
+func vjpApplyHelper()
+
+func EvalBroadcast(x [2][3]float32, b [1][3]float32) ([2][3]float32, [1][3]float32) {
+	y, _, bckB := grad.Reverse(nograd.BroadcastAdd)(x, b)
+	return y, bckB([2][3]float32(1))
+}
+
+//gx:=grad.Reverse(nograd.BroadcastAdd)
+func vjpBroadcastAdd()
+
+func EvalBiasMethod(b nograd.Bias[float32, 3], x [2][3]float32) ([2][3]float32, nograd.Bias[float32, 3]) {
+	y, bckB, _ := grad.Reverse(b.Apply)(x)
+	return y, bckB([2][3]float32(1))
+}
+
+func EvalShadowParam(x float32) (float32, float32) {
+	y, bck := grad.Reverse(nograd.ShadowParam)(x)
+	return y, bck(1)
+}
+
+//gx:=grad.Reverse(nograd.ShadowParam)
+func vjpShadowParam()
+
+func EvalShadowRecv(b nograd.Box, x float32) (float32, nograd.Box) {
+	y, bckB, _ := grad.Reverse(b.ShadowRecv)(x)
+	return y, bckB(1)
+}
+
+func EvalShadowGenParam(x float32) (float32, float32) {
+	y, bck := grad.Reverse(nograd.ShadowGenParam)(x)
+	return y, bck(1)
+}
+
+//gx:=grad.Reverse(nograd.ShadowGenParam)
+func vjpShadowGenParam()
+`)
+	if err != nil {
+		t.Fatalf("Build failed: %+v", err)
+	}
+	wantMinCalls := map[string]int{
+		"EvalHelper":         2,
+		"vjpApplyHelper":     1,
+		"EvalBroadcast":      2,
+		"vjpBroadcastAdd":    1,
+		"EvalBiasMethod":     2,
+		"EvalShadowParam":    2,
+		"vjpShadowParam":     1,
+		"EvalShadowRecv":     2,
+		"EvalShadowGenParam": 2,
+		"vjpShadowGenParam":  1,
+	}
+	for name, minCalls := range wantMinCalls {
+		fn := pkg.IR().FindFunc(name).(*ir.FuncDecl)
+		if fn.Body == nil {
+			t.Fatalf("%s has nil Body", name)
+		}
+		if got := countBuiltVJPMacros(t, fn.Body); got < minCalls {
+			t.Errorf("%s: checked %d macro call(s), want >= %d", name, got, minCalls)
+		}
+	}
+}
+
+func TestVJPGradImportAliasingAndShadowing(t *testing.T) {
+	testbuild.Run(t,
+		declareGradPackage,
+		testgrad.Reverse{
+			GradImportName: "mygrad",
+			Src: `
+func helper(x float32) float32 {
+	return x
+}
+
+func F(x float32) float32 {
+	return helper(x)
+}
+`,
+			Want: `
+func vjpF(x float32) (float32, func(res float32) float32) {
+	fwd0, helperVJP := mygrad.Reverse(helper)(x)
+	selfVJPFunc := func(res float32) float32 {
+		bck0 := helperVJP(res)
+		return bck0
+	}
+	return fwd0, selfVJPFunc
+}
+`,
+		},
+		testgrad.Reverse{
+			GradImportName: "mygrad",
+			Src: `
+func helper(x float32) float32 {
+	return x
+}
+
+func F(mygrad float32) float32 {
+	return helper(mygrad)
+}
+`,
+			Want: `
+func vjpF(mygrad float32) (float32, func(res float32) float32) {
+	fwd0, helperVJP := mygrad.Reverse(helper)(mygrad)
+	selfVJPFunc := func(res float32) float32 {
+		bck0 := helperVJP(res)
+		return bck0
+	}
+	return fwd0, selfVJPFunc
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func helper(x float32) float32 {
+	return x
+}
+
+func F(grad float32) float32 {
+	return helper(grad)
+}
+`,
+			Want: `
+func vjpF(grad float32) (float32, func(res float32) float32) {
+	fwd0, helperVJP := grad.Reverse(helper)(grad)
+	selfVJPFunc := func(res float32) float32 {
+		bck0 := helperVJP(res)
+		return bck0
+	}
+	return fwd0, selfVJPFunc
+}
+`,
+		},
+		testgrad.Reverse{
+			GradOf: "S.F",
+			Src: `
+type S struct {
+	a float32
+}
+
+func helper(x float32) float32 {
+	return x
+}
+
+func (grad S) F(x float32) float32 {
+	return helper(grad.a + x)
+}
+`,
+			Want: `
+func (grad S) vjpF(x float32) (float32, func(res float32) S, func(res float32) float32) {
+	fwd0 := grad.a + x
+	fwd1, helperVJP := grad.Reverse(helper)(fwd0)
+	bwdAll := func(res float32) (S, float32) {
+		bck1 := helperVJP(res)
+		bck11 := helperVJP(res)
+		return S{
+			a: bck11,
+		}, bck1
+	}
+	selfVJPFuncWRTgrad := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		_, g := bwdAll(res)
+		return g
+	}
+	return fwd1, selfVJPFuncWRTgrad, selfVJPFuncWRTx
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+type floats interface {
+	float32 | float64
+}
+
+func helper[T floats](x T) T {
+	return x
+}
+
+func F[grad floats](x grad) grad {
+	return helper(x)
+}
+`,
+			Want: `
+func vjpF[grad floats](x grad) (grad, func(res grad) grad) {
+	fwd0, helperVJP := grad.Reverse(helper)(x)
+	selfVJPFunc := func(res grad) grad {
+		bck0 := helperVJP(res)
+		return bck0
+	}
+	return fwd0, selfVJPFunc
+}
+`,
+		},
+	)
+}
+
 func TestVJPSharedSweepEdgeCases(t *testing.T) {
 	testbuild.Run(t,
 		declareGradPackage,
