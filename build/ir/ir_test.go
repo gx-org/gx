@@ -1082,3 +1082,35 @@ func fieldListString(l *ir.FieldList) string {
 	}
 	return l.SourceString(nil)
 }
+
+type testSpecialiser struct {
+	ir.Specialiser
+	errs   fmterr.Errors
+	tParam *ir.GenericTypeParam
+}
+
+func (s *testSpecialiser) Err() *fmterr.Appender { return s.errs.NewAppender(token.NewFileSet()) }
+func (s *testSpecialiser) TypeFor(ir.GenericParam) *ir.TypeGenericValue {
+	return ir.NewTypeExprGenericValue(s.tParam, ir.TypeExpr(nil, ir.Int32Type()))
+}
+
+func TestSliceExprSpecialise(t *testing.T) {
+	tParam := ir.NewGenericTypeParam(irhelper.Field("T", ir.AnyType(), nil))
+	spec, m, x := &testSpecialiser{tParam: tParam}, irhelper.IdentAST("m"), &ir.Ident{Src: irhelper.IdentAST("s")}
+	macro := &ir.FuncCallExpr{Src: &ast.CallExpr{Fun: m}, Callee: &ir.MacroCallExpr{X: &ir.FuncCallExpr{Src: &ast.CallExpr{Fun: m}, Callee: irhelper.FuncDeclCallee("m", irhelper.FuncType(nil, nil, irhelper.Fields(), irhelper.Fields(ir.IntType())))}}}
+	validTyp := irhelper.SliceType(ir.TypeExpr(nil, tParam), 1)
+	got, ok := (&ir.SliceExpr{X: x, Axes: []ir.SliceAxis{{Low: irhelper.IntNumberAs(1, ir.IntType())}}, Typ: validTyp}).Specialise(spec)
+	if !ok || got.Type().ReferString(nil) != "[]int32" || got.(*ir.SliceExpr).Axes[0].High != nil {
+		t.Fatalf("Specialise() = (%v, %v), want ([]int32, nil High, true)", got, ok)
+	}
+	for _, expr := range []*ir.SliceExpr{
+		{X: macro, Axes: []ir.SliceAxis{{}}, Typ: validTyp},
+		{X: x, Axes: []ir.SliceAxis{{Low: macro}}, Typ: validTyp},
+		{X: x, Axes: []ir.SliceAxis{{High: macro}}, Typ: validTyp},
+		{X: x, Axes: []ir.SliceAxis{{}}, Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.NewArrayType(&ast.ArrayType{}, ir.IntType(), &ir.Rank{Ax: []ir.AxisLengths{&ir.AxisExpr{X: macro}}})), 1)},
+	} {
+		if _, ok := expr.Specialise(spec); ok {
+			t.Errorf("Specialise(%v) = true, want false", expr)
+		}
+	}
+}

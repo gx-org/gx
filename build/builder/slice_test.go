@@ -49,7 +49,9 @@ func TestSlice(t *testing.T) {
 				Axes: []ir.SliceAxis{{
 					Low: irhelper.IntNumberAs(1, ir.Int64Type()),
 				}},
+				Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1),
 			},
+			WantType: "[]int32",
 		},
 		testbuild.Expr{
 			Src: `[]int32{1, 2, 3}[:2]`,
@@ -65,7 +67,9 @@ func TestSlice(t *testing.T) {
 				Axes: []ir.SliceAxis{{
 					High: irhelper.IntNumberAs(2, ir.Int64Type()),
 				}},
+				Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1),
 			},
+			WantType: "[]int32",
 		},
 		testbuild.Expr{
 			Src: `[]int32{1, 2, 3}[1:2]`,
@@ -82,7 +86,9 @@ func TestSlice(t *testing.T) {
 					Low:  irhelper.IntNumberAs(1, ir.Int64Type()),
 					High: irhelper.IntNumberAs(2, ir.Int64Type()),
 				}},
+				Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1),
 			},
+			WantType: "[]int32",
 		},
 		testbuild.Decl{
 			Src: `
@@ -163,6 +169,25 @@ func g[T any](as []T) []T
 
 func f() []int64 {
 	return g([]int64{1, 2, 3})
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+//gx:compeval
+func sliceAxisLow[S []int, I int](x [S...]float32) [S[I:]...]float32
+
+//gx:compeval
+func sliceAxisHigh[S []int, J int](x [S...]float32) [S[:J]...]float32
+
+//gx:compeval
+func sliceAxisBoth[S []int, I, J int](x [S...]float32) [S[I:J]...]float32
+
+func f(x [2][3][4]float32) ([3][4]float32, [2][3]float32, [2][3]float32, [3][4]float32) {
+	return sliceAxisLow[[]int{2, 3, 4}, 1](x),
+		sliceAxisHigh[[]int{2, 3, 4}, 2](x),
+		sliceAxisBoth[[]int{2, 3, 4}, 0, 2](x),
+		sliceAxisBoth[[]int{2, 3, 4}, 1, 3](x)
 }
 `,
 		},

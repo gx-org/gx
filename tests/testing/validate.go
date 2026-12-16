@@ -194,6 +194,13 @@ func (v *validator) validate(node ir.IR) {
 	case *ir.NumberCastExpr:
 		v.validate(nodeT.X)
 		v.validate(nodeT.Typ)
+	case *ir.SliceExpr:
+		v.validate(nodeT.X)
+		for _, ax := range nodeT.Axes {
+			v.validate(ax.Low)
+			v.validate(ax.High)
+		}
+		v.validate(nodeT.Typ)
 	case *ir.SliceLitExpr:
 		for _, expr := range nodeT.Elts {
 			v.validate(expr)
