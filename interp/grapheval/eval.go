@@ -37,20 +37,24 @@ import (
 	"github.com/gx-org/gx/interp/materialise"
 )
 
+func registryForOps(importer ir.Importer, ao *Ops) *engine.Registry {
+	return &engine.Registry{
+		Importer:       importer,
+		CompEvalEngine: compeval.Engine(),
+		HostEngine:     ao,
+		Processor:      ao.process,
+		Runners:        interp.Runners(),
+		Trace:          ao.process.RegisterTrace,
+	}
+}
+
 // newRegistry returns a new evaluator given a elements.
 func newRegistry(importer ir.Importer, pr *processor.Processor, gr compute.Function) (*engine.Registry, *Ops) {
 	ao := &Ops{
 		graph:   gr,
 		process: pr,
 	}
-	return &engine.Registry{
-		Importer:       importer,
-		CompEvalEngine: compeval.Engine(),
-		HostEngine:     ao,
-		Processor:      pr,
-		Runners:        interp.Runners(),
-		Trace:          pr.RegisterTrace,
-	}, ao
+	return registryForOps(importer, ao), ao
 }
 
 // GraphFromElement returns a graph and its output template elements given an element.
@@ -65,7 +69,11 @@ func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, arg
 		return nil, nil, err
 	}
 	proc := processor.New()
-	subReg, subOps := newRegistry(env.Registry().Importer, proc, subGraph)
+	subOps := &Ops{
+		graph:   subGraph,
+		process: proc,
+	}
+	subReg := registryForOps(env.Registry().Importer, subOps)
 	fnIR := fn.FuncIR()
 	fType, err := cast.To[*ir.FuncType](fn.Type())
 	if err != nil {
