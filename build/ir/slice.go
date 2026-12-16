@@ -123,11 +123,13 @@ type SliceExpr struct {
 	Src  *ast.SliceExpr
 	X    Expr
 	Axes []SliceAxis
+	Typ  Type
 }
 
 var (
-	_ Expr = (*SliceExpr)(nil)
-	_ Expr = (*SliceLitExpr)(nil)
+	_ Expr               = (*SliceExpr)(nil)
+	_ ExprWithSpecialise = (*SliceExpr)(nil)
+	_ Expr               = (*SliceLitExpr)(nil)
 )
 
 func (s *SliceExpr) node() {}
@@ -165,8 +167,31 @@ func (s *SliceExpr) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
 	return res, ok
 }
 
-// Type returns the type returned by the function call.
-func (s *SliceExpr) Type() Type { return s.X.Type() }
+// Type returns the type of the slice expression.
+func (s *SliceExpr) Type() Type { return s.Typ }
+
+// Specialise the slice expression.
+func (s *SliceExpr) Specialise(spec Specialiser) (Expr, bool) {
+	x, ok := specialiseExpr(spec, s.X)
+	axes := make([]SliceAxis, len(s.Axes))
+	for i, ax := range s.Axes {
+		low, lowOk := specialiseExpr(spec, ax.Low)
+		high, highOk := specialiseExpr(spec, ax.High)
+		axes[i] = SliceAxis{
+			Src:  ax.Src,
+			Low:  low,
+			High: high,
+		}
+		ok = ok && lowOk && highOk
+	}
+	typ, typOk := s.Typ.Specialise(spec)
+	return &SliceExpr{
+		Src:  s.Src,
+		X:    x,
+		Axes: axes,
+		Typ:  typ,
+	}, ok && typOk
+}
 
 // Expr returns the AST expression.
 func (s *SliceExpr) Expr() ast.Expr { return s.Src }

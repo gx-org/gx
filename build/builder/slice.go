@@ -157,12 +157,15 @@ func buildBound(rscope resolveScope, b exprNode) (ir.Expr, bool) {
 	return castNilAndNumber(rscope, ext, ir.DefaultIntType)
 }
 func (n *sliceExpr) buildExpr(rscope resolveScope) (ir.Expr, bool) {
-	ext := &ir.SliceExpr{Src: n.src}
+	ext := &ir.SliceExpr{Src: n.src, Typ: ir.InvalidType()}
 	var xOk bool
 	ext.X, xOk = n.x.buildExpr(rscope)
 	if xOk && ext.X.Type().Kind() != irkind.Slice {
 		from := rscope.fileScope().File()
 		xOk = rscope.Err().Appendf(ext.Node(), "cannot slice %s (%s)", ext.X.SourceString(from), ext.X.Type().ReferString(from))
+	}
+	if xOk {
+		ext.Typ = ext.X.Type()
 	}
 	low, lowOk := buildBound(rscope, n.low)
 	high, highOk := buildBound(rscope, n.high)
