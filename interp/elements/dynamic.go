@@ -261,6 +261,76 @@ func (d *DynamicAxis) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.Nu
 	return DynamicBinaryOp(env, expr, d, y, typ)
 }
 
+func dynamicDimensionSpecFromElement(axis int, ax ir.Element) (compute.DynamicDimensionSpec, int, bool, error) {
+	core, err := coreiface.ToCore(ax)
+	if err != nil {
+		return compute.DynamicDimensionSpec{}, 0, false, err
+	}
+	if dyn, ok := core.(engine.DynamicDimensioner); ok {
+		spec := dyn.DynamicDimensionSpec()
+		if spec.Name == "" {
+			if spec.Value == nil {
+				return compute.DynamicDimensionSpec{}, 0, false, errors.Errorf("dynamic axis at index %d has empty name and nil runtime value", axis)
+			}
+			spec.Name = shapes.UniqueAxisName("dim")
+		}
+		return spec, shapes.DynamicDim, true, nil
+	}
+	if _, isConst := core.(engine.ConstantElement); !isConst {
+		if node, ok := core.(interface{ Value() compute.Value }); ok {
+			if shaper, ok := core.(engine.EvalShaper); ok {
+				sh, err := shaper.EvalShape()
+				if err != nil {
+					return compute.DynamicDimensionSpec{}, 0, false, err
+				}
+				if sh.Ok() && (!sh.IsScalar() || !sh.DType.IsInt()) {
+					return compute.DynamicDimensionSpec{}, 0, false, errors.Errorf("dynamic axis at index %d has non-scalar-integer shape %s", axis, sh)
+				}
+			}
+			val := node.Value()
+			if val == nil {
+				return compute.DynamicDimensionSpec{}, 0, false, errors.Errorf("dynamic axis at index %d (%T) has no runtime value", axis, ax)
+			}
+			return compute.DynamicDimensionSpec{
+				Name:  shapes.UniqueAxisName("dim"),
+				Value: val,
+			}, shapes.DynamicDim, true, nil
+		}
+	}
+	dim, err := IntFromElement(ax)
+	if err != nil {
+		return compute.DynamicDimensionSpec{}, 0, false, err
+	}
+	if dim == shapes.DynamicDim {
+		return compute.DynamicDimensionSpec{Name: shapes.UniqueAxisName("inferred")}, shapes.DynamicDim, true, nil
+	}
+	if dim < 0 {
+		return compute.DynamicDimensionSpec{}, 0, false, errors.Errorf("axis at index %d has negative length %d", axis, dim)
+	}
+	return compute.DynamicDimensionSpec{Static: dim}, dim, false, nil
+}
+
+// DynamicDimensionSpecs converts axis-length elements into compute.DynamicDimensionSpec
+// entries alongside their static integer dimensions (using shapes.DynamicDim for dynamic
+// entries) and reports whether any dimension is dynamic.
+func DynamicDimensionSpecs[E ir.Element](axes []E) ([]compute.DynamicDimensionSpec, []int, bool, error) {
+	specs := make([]compute.DynamicDimensionSpec, len(axes))
+	dims := make([]int, len(axes))
+	hasDynamic := false
+	for i, ax := range axes {
+		spec, dim, isDyn, err := dynamicDimensionSpecFromElement(i, ax)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		specs[i] = spec
+		dims[i] = dim
+		if isDyn {
+			hasDynamic = true
+		}
+	}
+	return specs, dims, hasDynamic, nil
+}
+
 // Cast the static value of the axis length.
 func (d *DynamicAxis) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.NumericalElement, error) {
 	static, err := d.static(env)

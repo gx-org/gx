@@ -2,6 +2,7 @@ package elements_test
 
 import (
 	"go/token"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/csteager"
 	"github.com/gx-org/gx/internal/interp/numbers"
+	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	gxast "github.com/gx-org/gx/src/gx/ast"
@@ -592,4 +594,117 @@ func TestBinaryOpWithDynamicFallback(t *testing.T) {
 			}
 		}
 	})
+}
+
+type nilValueNode struct {
+	engine.NumericalElement
+}
+
+func (nilValueNode) Value() compute.Value { return nil }
+
+func TestDynamicDimensionSpecs(t *testing.T) {
+	_, bld, env, batch := setupGoDynamicEnv(t, dtypes.InvalidDType)
+	fn := bld.Main()
+	two := mustConst(t, env, 2)
+	three := mustConst(t, env, 3)
+	negOne := mustConst(t, env, shapes.DynamicDim)
+	negTwo := mustConst(t, env, -2)
+
+	specs, dims, hasDyn, err := elements.DynamicDimensionSpecs([]ir.Element{two, three})
+	if err != nil {
+		t.Fatalf("DynamicDimensionSpecs(static) failed: %v", err)
+	}
+	wantStatic := []compute.DynamicDimensionSpec{{Static: 2}, {Static: 3}}
+	if hasDyn || !slices.Equal(dims, []int{2, 3}) || !slices.Equal(specs, wantStatic) {
+		t.Errorf("static = (%v, %v, %v), want (%v, [2 3], false)", specs, dims, hasDyn, wantStatic)
+	}
+
+	dynSpecs, dynDims, hasDyn, err := elements.DynamicDimensionSpecs([]*elements.DynamicAxis{batch})
+	if err != nil {
+		t.Fatalf("DynamicDimensionSpecs([]*DynamicAxis) failed: %v", err)
+	}
+	if !hasDyn || !slices.Equal(dynDims, []int{shapes.DynamicDim}) || !slices.Equal(dynSpecs, []compute.DynamicDimensionSpec{batch.DynamicDimensionSpec()}) {
+		t.Errorf("[]*DynamicAxis = (%v, %v, %v)", dynSpecs, dynDims, hasDyn)
+	}
+
+	wrapped := underNumElement{NumericalElement: batch, under: batch}
+	plusOne, err := batch.BinaryOp(env, binExpr(token.ADD), mustConst(t, env, 1), ir.IntType())
+	if err != nil {
+		t.Fatalf("batch + 1 failed: %v", err)
+	}
+	exprSpecs, exprDims, hasDyn, err := elements.DynamicDimensionSpecs([]engine.NumericalElement{wrapped, plusOne, three})
+	if err != nil {
+		t.Fatalf("DynamicDimensionSpecs(expr) failed: %v", err)
+	}
+	if !hasDyn || !slices.Equal(exprDims, []int{shapes.DynamicDim, shapes.DynamicDim, 3}) {
+		t.Fatalf("expr dims/hasDyn = (%v, %v), want ([-1 -1 3], true)", exprDims, hasDyn)
+	}
+	if exprSpecs[0] != batch.DynamicDimensionSpec() {
+		t.Errorf("exprSpecs[0] = %+v, want %+v", exprSpecs[0], batch.DynamicDimensionSpec())
+	}
+	if !shapes.IsGeneratedAxisName(exprSpecs[1].Name) || exprSpecs[1].Value != plusOne.(*testGoNode).Value() {
+		t.Errorf("exprSpecs[1] = %+v, want generated name with plusOne value", exprSpecs[1])
+	}
+	if exprSpecs[2] != (compute.DynamicDimensionSpec{Static: 3}) {
+		t.Errorf("exprSpecs[2] = %+v, want Static:3", exprSpecs[2])
+	}
+
+	unnamed := elements.NewDynamicAxis("", batch.DynamicDimensionSpec().Value)
+	unresolved := elements.NewDynamicAxis("seq", nil)
+	specialSpecs, specialDims, hasDyn, err := elements.DynamicDimensionSpecs([]ir.Element{unnamed, unresolved, negOne})
+	if err != nil {
+		t.Fatalf("DynamicDimensionSpecs(special) failed: %v", err)
+	}
+	if !hasDyn || !slices.Equal(specialDims, []int{-1, -1, -1}) {
+		t.Fatalf("special dims/hasDyn = (%v, %v), want ([-1 -1 -1], true)", specialDims, hasDyn)
+	}
+	if !shapes.IsGeneratedAxisName(specialSpecs[0].Name) || specialSpecs[0].Value != batch.DynamicDimensionSpec().Value {
+		t.Errorf("unnamed spec = %+v", specialSpecs[0])
+	}
+	if specialSpecs[1] != (compute.DynamicDimensionSpec{Name: "seq"}) {
+		t.Errorf("unresolved spec = %+v, want Name:seq", specialSpecs[1])
+	}
+	if !shapes.IsGeneratedAxisName(specialSpecs[2].Name) || specialSpecs[2].Value != nil {
+		t.Errorf("negOne spec = %+v, want generated inferred spec", specialSpecs[2])
+	}
+
+	vecVal, err := fn.Constant([]float32{1, 2}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vecNode, err := newTestGoNode(fn, vecVal, ir.UnknownType())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f32Cst, err := numbers.NewElement(env, ir.Float32Type(), float32(1.5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	underErr := errors.New("under error")
+
+	for _, tc := range []struct {
+		name      string
+		axes      []ir.Element
+		wantErr   string
+		wantUndef bool
+	}{
+		{name: "empty_name_nil_value", axes: []ir.Element{elements.NewDynamicAxis("", nil)}, wantErr: "empty name and nil runtime value"},
+		{name: "negative_dim", axes: []ir.Element{negTwo}, wantErr: "negative length -2"},
+		{name: "non_int_const", axes: []ir.Element{f32Cst}, wantErr: "cannot convert"},
+		{name: "non_scalar_node", axes: []ir.Element{vecNode}, wantErr: "non-scalar-integer shape"},
+		{name: "nil_node_value", axes: []ir.Element{nilValueNode{}}, wantErr: "has no runtime value"},
+		{name: "under_error", axes: []ir.Element{errUnderNumElement{err: underErr}}, wantErr: underErr.Error()},
+		{name: "nil_element", axes: []ir.Element{nil}, wantUndef: true},
+	} {
+		_, _, _, err := elements.DynamicDimensionSpecs(tc.axes)
+		if tc.wantUndef {
+			if !undef.Is(err) {
+				t.Errorf("%s: error = %v, want undef", tc.name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Errorf("%s: error = %v, want substring %q", tc.name, err, tc.wantErr)
+		}
+	}
 }
