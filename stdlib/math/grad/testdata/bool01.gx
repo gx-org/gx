@@ -48,11 +48,16 @@ func TestComparisonsAndLogicalOps() (bool, float32, float32) {
 	// 		xor := fwd8
 	// 		fwd9 := !eq
 	// 		neg := fwd9
+	// 		bwdAll := func(res bool, res1 bool, res2 bool, res3 bool, res4 bool, res5 bool, res6 bool, res7 bool, res8 bool, res9 bool) (float32, float32) {
+	// 			return 0, 0
+	// 		}
 	// 		selfVJPFuncWRTx := func(res bool, res1 bool, res2 bool, res3 bool, res4 bool, res5 bool, res6 bool, res7 bool, res8 bool, res9 bool) float32 {
-	// 			return 0
+	// 			g, _ := bwdAll(res, res1, res2, res3, res4, res5, res6, res7, res8, res9)
+	// 			return g
 	// 		}
 	// 		selfVJPFuncWRTy := func(res bool, res1 bool, res2 bool, res3 bool, res4 bool, res5 bool, res6 bool, res7 bool, res8 bool, res9 bool) float32 {
-	// 			return 0
+	// 			_, g := bwdAll(res, res1, res2, res3, res4, res5, res6, res7, res8, res9)
+	// 			return g
 	// 		}
 	// 		return eq, ne, lt, le, gt, ge, both, either, xor, neg, selfVJPFuncWRTx, selfVJPFuncWRTy
 	// 	}

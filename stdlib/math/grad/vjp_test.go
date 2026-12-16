@@ -198,13 +198,18 @@ func F(x, y float32) float32 {
 			Want: `
 func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0 := x * y
-	selfVJPFuncWRTx := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
+		bck0y := x * res
 		bck0x := res * y
-		return bck0x
+		return bck0x, bck0y
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		bck0y := x * res
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -272,13 +277,18 @@ func F(x, y float32) float32 {
 			Want: `
 func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0 := x / y
-	selfVJPFuncWRTx := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
+		bck0y := -(x * res) / (y * y)
 		bck0x := res / y
-		return bck0x
+		return bck0x, bck0y
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		bck0y := -(x * res) / (y * y)
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -379,15 +389,20 @@ func vjpF(x, y float32) (float64, func(res float64) float32, func(res float64) f
 	fwd0 := float64(x)
 	fwd1 := float64(y)
 	fwd2 := fwd0 * fwd1
-	selfVJPFuncWRTx := func(res float64) float32 {
-		bck2x := res * fwd1
-		bck0 := float32(bck2x)
-		return bck0
-	}
-	selfVJPFuncWRTy := func(res float64) float32 {
+	bwdAll := func(res float64) (float32, float32) {
 		bck2y := fwd0 * res
 		bck1 := float32(bck2y)
-		return bck1
+		bck2x := res * fwd1
+		bck0 := float32(bck2x)
+		return bck0, bck1
+	}
+	selfVJPFuncWRTx := func(res float64) float32 {
+		g, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTy := func(res float64) float32 {
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -611,11 +626,16 @@ func F(x, y float32) float32 {
 			Want: `
 func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0 := x + y
+	bwdAll := func(res float32) (float32, float32) {
+		return res, res
+	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		return res
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		return res
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -632,13 +652,18 @@ func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) f
 	fwd0 := 2 * x
 	fwd1 := 3 * y
 	fwd2 := fwd0 + fwd1
-	selfVJPFuncWRTx := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
+		bck1y := 3 * res
 		bck0y := 2 * res
-		return bck0y
+		return bck0y, bck1y
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		bck1y := 3 * res
-		return bck1y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -1163,12 +1188,17 @@ func F(x, y float32) float32 {
 			Want: `
 func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0, fVJP := grad.Reverse(f)(x)
-	selfVJPFuncWRTx := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck0 := fVJP(res)
-		return bck0
+		return bck0, 0
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		return 0
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -1188,13 +1218,18 @@ func F(x, y float32) float32 {
 func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0 := -x
 	fwd1, fVJP := grad.Reverse(f)(fwd0)
-	selfVJPFuncWRTx := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck1 := fVJP(res)
 		bck0 := -bck1
-		return bck0
+		return bck0, 0
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		return 0
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd1, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -1214,13 +1249,17 @@ func F(x, y float32) float32 {
 func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0 := x + y
 	fwd1, fVJP := grad.Reverse(f)(fwd0)
-	selfVJPFuncWRTx := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck1 := fVJP(res)
-		return bck1
+		return bck1, bck1
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		bck11 := fVJP(res)
-		return bck11
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd1, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -1235,12 +1274,17 @@ func F(x, y float32) float64 {
 			Want: `
 func vjpF(x, y float32) (float64, func(res float64) float32, func(res float64) float32) {
 	fwd0 := float64(x)
-	selfVJPFuncWRTx := func(res float64) float32 {
+	bwdAll := func(res float64) (float32, float32) {
 		bck0 := float32(res)
-		return bck0
+		return bck0, 0
+	}
+	selfVJPFuncWRTx := func(res float64) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float64) float32 {
-		return 0
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -1265,15 +1309,20 @@ func F(s S, x float32) float32 {
 			Want: `
 func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float32) {
 	fwd0 := s.a * x
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
+		bck0y := s.a * res
 		bck0x := res * x
 		return S{
 			a: bck0x,
-		}
+		}, bck0y
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck0y := s.a * res
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1319,15 +1368,20 @@ func F(s S, x float32) float32 {
 			Want: `
 func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float32) {
 	fwd0, fVJPs, fVJPx := grad.Reverse(f)(s, x)
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
 		bck0s := fVJPs(res)
+		bck0x := fVJPx(res)
 		return S{
 			a: bck0s.a,
-		}
+		}, bck0x
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck0x := fVJPx(res)
-		return bck0x
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1357,7 +1411,9 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 	fwd0, fVJPl, fVJPx := grad.Reverse(f)(s.l1, x)
 	fwd1, fVJPl1, fVJPx1 := grad.Reverse(f)(s.l2, x)
 	fwd2 := fwd0 + fwd1
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
+		bck1x := fVJPx1(res)
+		bck0x := fVJPx(res)
 		bck0l := fVJPl(res)
 		bck1l := fVJPl1(res)
 		return S{
@@ -1367,12 +1423,15 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 			l2: Layer{
 				w: bck1l.w,
 			},
-		}
+		}, bck0x + bck1x
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck1x := fVJPx1(res)
-		bck0x := fVJPx(res)
-		return bck0x + bck1x
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1401,19 +1460,24 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 	fwd0, fVJPl, fVJPx := grad.Reverse(f)(s.l, x)
 	fwd1 := s.l.w * x
 	fwd2 := fwd0 + fwd1
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
+		bck1y := s.l.w * res
+		bck0x := fVJPx(res)
 		bck0l := fVJPl(res)
 		bck1x := res * x
 		return S{
 			l: Layer{
 				w: bck0l.w + bck1x,
 			},
-		}
+		}, bck0x + bck1y
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck1y := s.l.w * res
-		bck0x := fVJPx(res)
-		return bck0x + bck1y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1439,7 +1503,9 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 	fwd0 := s.l1.w * x
 	fwd1 := s.l2.w * x
 	fwd2 := fwd0 + fwd1
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
+		bck1y := s.l2.w * res
+		bck0y := s.l1.w * res
 		bck0x := res * x
 		bck1x := res * x
 		return S{
@@ -1449,12 +1515,15 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 			l2: Layer{
 				w: bck1x,
 			},
-		}
+		}, bck0y + bck1y
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck1y := s.l2.w * res
-		bck0y := s.l1.w * res
-		return bck0y + bck1y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1484,7 +1553,9 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 	fwd0 := w1 * x
 	fwd1 := w2 * x
 	fwd2 := fwd0 + fwd1
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
+		bck1y := w2 * res
+		bck0y := w1 * res
 		bck0x := res * x
 		bck1x := res * x
 		return S{
@@ -1494,12 +1565,15 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 			l2: Layer{
 				w: bck1x,
 			},
-		}
+		}, bck0y + bck1y
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck1y := w2 * res
-		bck0y := w1 * res
-		return bck0y + bck1y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1525,15 +1599,20 @@ func (s S) F(x float32) float32 {
 			Want: `
 func (s S) vjpF(x float32) (float32, func(res float32) S, func(res float32) float32) {
 	fwd0 := s.a * x
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
+		bck0y := s.a * res
 		bck0x := res * x
 		return S{
 			a: bck0x,
-		}
+		}, bck0y
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck0y := s.a * res
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1557,14 +1636,19 @@ func F(a, x float32) float32 {
 func vjpF(a, x float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0 := 2 * a
 	fwd1, fVJPs, fVJPx := grad.Reverse(S{a: fwd0}.f)(x)
-	selfVJPFuncWRTa := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck1s := fVJPs(res)
+		bck1x := fVJPx(res)
 		bck0y := 2 * bck1s.a
-		return bck0y
+		return bck0y, bck1x
+	}
+	selfVJPFuncWRTa := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck1x := fVJPx(res)
-		return bck1x
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd1, selfVJPFuncWRTa, selfVJPFuncWRTx
 }
@@ -1598,29 +1682,29 @@ func vjpF(s S, x, y float32) (float32, func(res float32) S, func(res float32) fl
 	fwd1 := fwd0 - y
 	err := fwd1
 	fwd2 := err * err
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32, float32) {
 		bck2y := err * res
 		bck2x := res * err
 		bckerr := bck2x + bck2y
+		bck1y := -bckerr
 		bck0s := forwardVJPs(bckerr)
+		bck0x := forwardVJPx(bckerr)
 		return S{
 			w: bck0s.w,
 			b: bck0s.b,
-		}
+		}, bck0x, bck1y
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck2y1 := err * res
-		bck2x1 := res * err
-		bckerr1 := bck2x1 + bck2y1
-		bck0x := forwardVJPx(bckerr1)
-		return bck0x
+		_, g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		bck2y2 := err * res
-		bck2x2 := res * err
-		bckerr2 := bck2x2 + bck2y2
-		bck1y := -bckerr2
-		return bck1y
+		_, _, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
@@ -1649,22 +1733,24 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 	err := fwd0
 	fwd1 := err * err
 	z := fwd1
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
 		bck1y := err * res
 		bck1x := res * err
 		bckerr := bck1x + bck1y
 		bck0s := forwardVJPs(bckerr)
+		bck0x := forwardVJPx(bckerr)
 		return S{
 			w: bck0s.w,
 			b: bck0s.b,
-		}
+		}, bck0x
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck1y1 := err * res
-		bck1x1 := res * err
-		bckerr1 := bck1x1 + bck1y1
-		bck0x := forwardVJPx(bckerr1)
-		return bck0x
+		_, g := bwdAll(res)
+		return g
 	}
 	return z, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1725,21 +1811,26 @@ func vjpF(s S, x float32) ([2]float32, Pair, func(res [2]float32, res1 Pair) S, 
 	fwd1, fVJPs1, fVJPx1 := grad.Reverse(s.f)(x)
 	fwd2, fVJPs2, fVJPx2 := grad.Reverse(s.f)(x)
 	fwd3, fVJPs3, fVJPx3 := grad.Reverse(s.f)(x)
-	selfVJPFuncWRTs := func(res [2]float32, res1 Pair) S {
+	bwdAll := func(res [2]float32, res1 Pair) (S, float32) {
 		bck0s := fVJPs(res[0])
+		bck0x := fVJPx(res[0])
 		bck1s := fVJPs1(res[1])
+		bck1x := fVJPx1(res[1])
 		bck2s := fVJPs2(res1.x)
+		bck2x := fVJPx2(res1.x)
 		bck3s := fVJPs3(res1.y)
+		bck3x := fVJPx3(res1.y)
 		return S{
 			a: bck0s.a + (bck1s.a + (bck2s.a + bck3s.a)),
-		}
+		}, bck0x + (bck1x + (bck2x + bck3x))
+	}
+	selfVJPFuncWRTs := func(res [2]float32, res1 Pair) S {
+		g, _ := bwdAll(res, res1)
+		return g
 	}
 	selfVJPFuncWRTx := func(res [2]float32, res1 Pair) float32 {
-		bck0x := fVJPx(res[0])
-		bck1x := fVJPx1(res[1])
-		bck2x := fVJPx2(res1.x)
-		bck3x := fVJPx3(res1.y)
-		return bck0x + (bck1x + (bck2x + bck3x))
+		_, g := bwdAll(res, res1)
+		return g
 	}
 	return [2]float32{fwd0, fwd1}, Pair{
 		x: fwd2,
@@ -1779,8 +1870,11 @@ func vjpF(o Outer, x float32) (float32, func(res float32) Outer, func(res float3
 	fwd2 := fwd0 + fwd1
 	fwd3 := o.in.w * x
 	fwd4 := fwd2 + fwd3
-	selfVJPFuncWRTo := func(res float32) Outer {
+	bwdAll := func(res float32) (Outer, float32) {
+		bck3y := o.in.w * res
+		bck1x := fInnerVJPx(res)
 		bck0o := fOuterVJPo(res)
+		bck0x := fOuterVJPx(res)
 		bck1in := fInnerVJPin(res)
 		bck3x := res * x
 		return Outer{
@@ -1789,13 +1883,15 @@ func vjpF(o Outer, x float32) (float32, func(res float32) Outer, func(res float3
 				b: bck0o.in.b + bck1in.b,
 			},
 			c: bck0o.c,
-		}
+		}, bck0x + (bck1x + bck3y)
+	}
+	selfVJPFuncWRTo := func(res float32) Outer {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck3y := o.in.w * res
-		bck1x := fInnerVJPx(res)
-		bck0x := fOuterVJPx(res)
-		return bck0x + (bck1x + bck3y)
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd4, selfVJPFuncWRTo, selfVJPFuncWRTx
 }
@@ -1835,11 +1931,13 @@ func vjpF(o Outer, x float32) (float32, func(res float32) Outer, func(res float3
 	err := fwd2
 	fwd3 := err * err
 	z := fwd3
-	selfVJPFuncWRTo := func(res float32) Outer {
+	bwdAll := func(res float32) (Outer, float32) {
 		bck3y := err * res
 		bck3x := res * err
 		bckerr := bck3x + bck3y
+		bck1x := fInnerVJPx(bckerr)
 		bck0o := fOuterVJPo(bckerr)
+		bck0x := fOuterVJPx(bckerr)
 		bck3y1 := err * res
 		bck3x1 := res * err
 		bckerr1 := bck3x1 + bck3y1
@@ -1850,15 +1948,15 @@ func vjpF(o Outer, x float32) (float32, func(res float32) Outer, func(res float3
 				b: bck0o.in.b + bck1in.b,
 			},
 			c: bck0o.c,
-		}
+		}, bck0x + bck1x
+	}
+	selfVJPFuncWRTo := func(res float32) Outer {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck3y2 := err * res
-		bck3x2 := res * err
-		bckerr2 := bck3x2 + bck3y2
-		bck1x := fInnerVJPx(bckerr2)
-		bck0x := fOuterVJPx(bckerr2)
-		return bck0x + bck1x
+		_, g := bwdAll(res)
+		return g
 	}
 	return z, selfVJPFuncWRTo, selfVJPFuncWRTx
 }
@@ -1886,22 +1984,24 @@ func (s S) vjpF(x float32) (float32, func(res float32) S, func(res float32) floa
 	fwd0, gVJPs, gVJPx := grad.Reverse(s.g)(x)
 	err := fwd0
 	fwd1 := err * err
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
 		bck1y := err * res
 		bck1x := res * err
 		bckerr := bck1x + bck1y
 		bck0s := gVJPs(bckerr)
+		bck0x := gVJPx(bckerr)
 		return S{
 			w: bck0s.w,
 			b: bck0s.b,
-		}
+		}, bck0x
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res float32) float32 {
-		bck1y1 := err * res
-		bck1x1 := res * err
-		bckerr1 := bck1x1 + bck1y1
-		bck0x := gVJPx(bckerr1)
-		return bck0x
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd1, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
@@ -1943,16 +2043,21 @@ func F(l Linear[3], x [3]float32) [3]float32 {
 func vjpF(l Linear[3], x [3]float32) ([3]float32, func(res [3]float32) Linear[3], func(res [3]float32) [3]float32) {
 	fwd0 := l.w * x
 	fwd1 := fwd0 + l.b
-	selfVJPFuncWRTl := func(res [3]float32) Linear[3] {
+	bwdAll := func(res [3]float32) (Linear[3], [3]float32) {
+		bck0y := l.w * res
 		bck0x := res * x
 		return Linear[3]{
 			w: bck0x,
 			b: res,
-		}
+		}, bck0y
+	}
+	selfVJPFuncWRTl := func(res [3]float32) Linear[3] {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res [3]float32) [3]float32 {
-		bck0y := l.w * res
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd1, selfVJPFuncWRTl, selfVJPFuncWRTx
 }
@@ -1981,22 +2086,24 @@ func vjpF[Size int](l Linear[Size], x [Size]float32) ([Size]float32, func(res [S
 	err := fwd0
 	fwd1 := err * err
 	z := fwd1
-	selfVJPFuncWRTl := func(res [Size]float32) Linear[Size] {
+	bwdAll := func(res [Size]float32) (Linear[Size], [Size]float32) {
 		bck1y := err * res
 		bck1x := res * err
 		bckerr := bck1x + bck1y
 		bck0l := forwardVJPl(bckerr)
+		bck0x := forwardVJPx(bckerr)
 		return Linear[Size]{
 			w: bck0l.w,
 			b: bck0l.b,
-		}
+		}, bck0x
+	}
+	selfVJPFuncWRTl := func(res [Size]float32) Linear[Size] {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res [Size]float32) [Size]float32 {
-		bck1y1 := err * res
-		bck1x1 := res * err
-		bckerr1 := bck1x1 + bck1y1
-		bck0x := forwardVJPx(bckerr1)
-		return bck0x
+		_, g := bwdAll(res)
+		return g
 	}
 	return z, selfVJPFuncWRTl, selfVJPFuncWRTx
 }
@@ -2021,16 +2128,21 @@ func F[T floats, Size int](l Layer[T, Size], x [Size]T) [Size]T {
 func vjpF[T floats, Size int](l Layer[T, Size], x [Size]T) ([Size]T, func(res [Size]T) Layer[T, Size], func(res [Size]T) [Size]T) {
 	fwd0 := l.w * x
 	fwd1 := fwd0 + l.b
-	selfVJPFuncWRTl := func(res [Size]T) Layer[T, Size] {
+	bwdAll := func(res [Size]T) (Layer[T, Size], [Size]T) {
+		bck0y := l.w * res
 		bck0x := res * x
 		return Layer[T, Size]{
 			w: bck0x,
 			b: res,
-		}
+		}, bck0y
+	}
+	selfVJPFuncWRTl := func(res [Size]T) Layer[T, Size] {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res [Size]T) [Size]T {
-		bck0y := l.w * res
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd1, selfVJPFuncWRTl, selfVJPFuncWRTx
 }
@@ -2051,22 +2163,24 @@ func vjpF[Size int](l layers.Linear[Size], x [Size]float32) ([Size]float32, func
 	err := fwd0
 	fwd1 := err * err
 	z := fwd1
-	selfVJPFuncWRTl := func(res [Size]float32) layers.Linear[Size] {
+	bwdAll := func(res [Size]float32) (layers.Linear[Size], [Size]float32) {
 		bck1y := err * res
 		bck1x := res * err
 		bckerr := bck1x + bck1y
 		bck0l := ForwardVJPl(bckerr)
+		bck0x := ForwardVJPx(bckerr)
 		return layers.Linear[Size]{
 			W: bck0l.W,
 			B: bck0l.B,
-		}
+		}, bck0x
+	}
+	selfVJPFuncWRTl := func(res [Size]float32) layers.Linear[Size] {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTx := func(res [Size]float32) [Size]float32 {
-		bck1y1 := err * res
-		bck1x1 := res * err
-		bckerr1 := bck1x1 + bck1y1
-		bck0x := ForwardVJPx(bckerr1)
-		return bck0x
+		_, g := bwdAll(res)
+		return g
 	}
 	return z, selfVJPFuncWRTl, selfVJPFuncWRTx
 }
@@ -2217,7 +2331,6 @@ func vjpF(x float32) (float32, float32, func(res float32, res1 float32) float32)
 func TestVJPMultiParamSharedBackward(t *testing.T) {
 	testbuild.Run(t,
 		declareGradPackage,
-		// TODO(b/594342094): Documents duplicated backward code removed by the shared reverse sweep.
 		testgrad.Reverse{
 			Src: `
 func F(x, y float32) float32 {
@@ -2231,25 +2344,27 @@ func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) f
 	fwd1 := fwd0 - 1
 	err := fwd1
 	fwd2 := err * err
-	selfVJPFuncWRTx := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck2y := err * res
 		bck2x := res * err
 		bckerr := bck2x + bck2y
+		bck0y := x * bckerr
 		bck0x := bckerr * y
-		return bck0x
+		return bck0x, bck0y
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTy := func(res float32) float32 {
-		bck2y1 := err * res
-		bck2x1 := res * err
-		bckerr1 := bck2x1 + bck2y1
-		bck0y := x * bckerr1
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTx, selfVJPFuncWRTy
 }
 `,
 		},
-		// TODO(b/594342094): Documents duplicated backward code (intra-struct duplication in b/594341933) removed by the shared reverse sweep.
+		// TODO(b/594341933): Documents remaining intra-struct duplicated backward code across struct fields.
 		testgrad.Reverse{
 			Src: `
 type S struct {
@@ -2268,31 +2383,36 @@ func vjpF(s S, x float32) (float32, func(res float32) S, func(res float32) float
 	fwd1 := fwd0 + s.b
 	err := fwd1
 	fwd2 := err * err
-	selfVJPFuncWRTs := func(res float32) S {
+	bwdAll := func(res float32) (S, float32) {
 		bck2y := err * res
 		bck2x := res * err
 		bckerr := bck2x + bck2y
-		bck0x := bckerr * x
+		bck0y := s.a * bckerr
 		bck2y1 := err * res
 		bck2x1 := res * err
 		bckerr1 := bck2x1 + bck2y1
-		return S{
-			a: bck0x,
-			b: bckerr1,
-		}
-	}
-	selfVJPFuncWRTx := func(res float32) float32 {
+		bck0x := bckerr1 * x
 		bck2y2 := err * res
 		bck2x2 := res * err
 		bckerr2 := bck2x2 + bck2y2
-		bck0y := s.a * bckerr2
-		return bck0y
+		return S{
+			a: bck0x,
+			b: bckerr2,
+		}, bck0y
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
 }
 `,
 		},
-		// TODO(b/594342094): Documents duplicated backward code (callee backward reuse in b/594341134) removed by the shared reverse sweep.
+		// TODO(b/594341134): Documents callee backward reuse across nested multi-arg calls.
 		testgrad.Reverse{
 			Src: `
 func g1(a, b float32) float32 {
@@ -2314,13 +2434,18 @@ func F(a, b float32) float32 {
 			Want: `
 func vjpF(a, b float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0, g3VJPa, g3VJPb := grad.Reverse(g3)(a, b)
-	selfVJPFuncWRTa := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck0a := g3VJPa(res)
-		return bck0a
+		bck0b := g3VJPb(res)
+		return bck0a, bck0b
+	}
+	selfVJPFuncWRTa := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTb := func(res float32) float32 {
-		bck0b := g3VJPb(res)
-		return bck0b
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd0, selfVJPFuncWRTa, selfVJPFuncWRTb
 }
@@ -2331,17 +2456,20 @@ func(a, b float32) (float32, func(res float32) float32, func(res float32) float3
 	fwd0 := a * b
 	fwd1 := a + b
 	fwd2, g2VJPa, g2VJPb := grad.Reverse(g2)(fwd0, fwd1)
-	selfVJPFuncWRTa := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck2a := g2VJPa(res)
 		bck2b := g2VJPb(res)
+		bck0y := a * bck2a
 		bck0x := bck2a * b
-		return bck0x + bck2b
+		return bck0x + bck2b, bck0y + bck2b
+	}
+	selfVJPFuncWRTa := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTb := func(res float32) float32 {
-		bck2a1 := g2VJPa(res)
-		bck2b1 := g2VJPb(res)
-		bck0y := a * bck2a1
-		return bck0y + bck2b1
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTa, selfVJPFuncWRTb
 }
@@ -2351,17 +2479,20 @@ func(a, b float32) (float32, func(res float32) float32, func(res float32) float3
 	fwd0 := a * b
 	fwd1 := a + b
 	fwd2, g1VJPa, g1VJPb := grad.Reverse(g1)(fwd0, fwd1)
-	selfVJPFuncWRTa := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
 		bck2a := g1VJPa(res)
 		bck2b := g1VJPb(res)
+		bck0y := a * bck2a
 		bck0x := bck2a * b
-		return bck0x + bck2b
+		return bck0x + bck2b, bck0y + bck2b
+	}
+	selfVJPFuncWRTa := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTb := func(res float32) float32 {
-		bck2a1 := g1VJPa(res)
-		bck2b1 := g1VJPb(res)
-		bck0y := a * bck2a1
-		return bck0y + bck2b1
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd2, selfVJPFuncWRTa, selfVJPFuncWRTb
 }
@@ -2370,13 +2501,18 @@ func(a, b float32) (float32, func(res float32) float32, func(res float32) float3
 func(a, b float32) (float32, func(res float32) float32, func(res float32) float32) {
 	fwd0 := a * b
 	fwd1 := fwd0 + a
-	selfVJPFuncWRTa := func(res float32) float32 {
+	bwdAll := func(res float32) (float32, float32) {
+		bck0y := a * res
 		bck0x := res * b
-		return bck0x + res
+		return bck0x + res, bck0y
+	}
+	selfVJPFuncWRTa := func(res float32) float32 {
+		g, _ := bwdAll(res)
+		return g
 	}
 	selfVJPFuncWRTb := func(res float32) float32 {
-		bck0y := a * res
-		return bck0y
+		_, g := bwdAll(res)
+		return g
 	}
 	return fwd1, selfVJPFuncWRTa, selfVJPFuncWRTb
 }
@@ -2491,4 +2627,218 @@ func Chain(x float32) float32 { y, _ := grad.Reverse(mid.Wrap)(x); return y }
 			}
 		})
 	}
+}
+
+func TestVJPSharedSweepEdgeCases(t *testing.T) {
+	testbuild.Run(t,
+		declareGradPackage,
+		testgrad.Reverse{
+			Src: `
+func F() float32 {
+	return 2
+}
+`,
+			Want: `
+func vjpF() float32 {
+	return 2
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+type S struct {
+	Active bool
+	W      float32
+}
+
+func F(s S, x, unused float32, flag bool) float32 {
+	return s.W * x
+}
+`,
+			Want: `
+func vjpF(s S, x, unused float32, flag bool) (float32, func(res float32) S, func(res float32) float32, func(res float32) float32, func(res float32) bool) {
+	fwd0 := s.W * x
+	bwdAll := func(res float32) (S, float32, float32, bool) {
+		bck0y := s.W * res
+		bck0x := res * x
+		return S{
+			Active: false,
+			W: bck0x,
+		}, bck0y, 0, false
+	}
+	selfVJPFuncWRTs := func(res float32) S {
+		g, _, _, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		_, g, _, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTunused := func(res float32) float32 {
+		_, _, g, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTflag := func(res float32) bool {
+		_, _, _, g := bwdAll(res)
+		return g
+	}
+	return fwd0, selfVJPFuncWRTs, selfVJPFuncWRTx, selfVJPFuncWRTunused, selfVJPFuncWRTflag
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func g(a float32) float32 {
+	return 2 * a
+}
+
+func F(x, y float32) float32 {
+	return g(x) + y
+}
+`,
+			Want: `
+func vjpF(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0, gVJP := grad.Reverse(g)(x)
+	fwd1 := fwd0 + y
+	bwdAll := func(res float32) (float32, float32) {
+		bck0 := gVJP(res)
+		return bck0, res
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		g_1, _ := bwdAll(res)
+		return g_1
+	}
+	selfVJPFuncWRTy := func(res float32) float32 {
+		_, g_1 := bwdAll(res)
+		return g_1
+	}
+	return fwd1, selfVJPFuncWRTx, selfVJPFuncWRTy
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func F(bwdAll, x float32) float32 {
+	g := bwdAll * x
+	return g * g
+}
+`,
+			Want: `
+func vjpF(bwdAll, x float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0 := bwdAll * x
+	g := fwd0
+	fwd1 := g * g
+	bwdAll1 := func(res float32) (float32, float32) {
+		bck1y := g * res
+		bck1x := res * g
+		bckg := bck1x + bck1y
+		bck0y := bwdAll * bckg
+		bck0x := bckg * x
+		return bck0x, bck0y
+	}
+	selfVJPFuncWRTbwdAll := func(res float32) float32 {
+		g_1, _ := bwdAll1(res)
+		return g_1
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		_, g_1 := bwdAll1(res)
+		return g_1
+	}
+	return fwd1, selfVJPFuncWRTbwdAll, selfVJPFuncWRTx
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func F(g, x float32) float32 {
+	return g * x
+}
+`,
+			Want: `
+func vjpF(g, x float32) (float32, func(res float32) float32, func(res float32) float32) {
+	fwd0 := g * x
+	bwdAll := func(res float32) (float32, float32) {
+		bck0y := g * res
+		bck0x := res * x
+		return bck0x, bck0y
+	}
+	selfVJPFuncWRTg := func(res float32) float32 {
+		g_1, _ := bwdAll(res)
+		return g_1
+	}
+	selfVJPFuncWRTx := func(res float32) float32 {
+		_, g_1 := bwdAll(res)
+		return g_1
+	}
+	return fwd0, selfVJPFuncWRTg, selfVJPFuncWRTx
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+type g struct {
+	v float32
+}
+
+const g_1 = 2
+
+func F(s g, y float32) float32 {
+	return s.v * g_1 + y
+}
+`,
+			Want: `
+func vjpF(s g, y float32) (float32, func(res float32) g, func(res float32) float32) {
+	fwd0 := s.v * g_1
+	fwd1 := fwd0 + y
+	bwdAll := func(res float32) (g, float32) {
+		bck0x := res * g_1
+		return g{
+			v: bck0x,
+		}, res
+	}
+	selfVJPFuncWRTs := func(res float32) g {
+		g_2, _ := bwdAll(res)
+		return g_2
+	}
+	selfVJPFuncWRTy := func(res float32) float32 {
+		_, g_2 := bwdAll(res)
+		return g_2
+	}
+	return fwd1, selfVJPFuncWRTs, selfVJPFuncWRTy
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func F(x, y float32) (float32, float32) {
+	z := x * y
+	return z + x, z - y
+}
+`,
+			Want: `
+func vjpF(x, y float32) (float32, float32, func(res float32, res1 float32) float32, func(res float32, res1 float32) float32) {
+	fwd0 := x * y
+	z := fwd0
+	fwd1 := z + x
+	fwd2 := z - y
+	bwdAll := func(res float32, res1 float32) (float32, float32) {
+		bck2y := -res1
+		bckz := res1 + res
+		bck0y := x * bckz
+		bck0x := bckz * y
+		return bck0x + res, bck0y + bck2y
+	}
+	selfVJPFuncWRTx := func(res float32, res1 float32) float32 {
+		g, _ := bwdAll(res, res1)
+		return g
+	}
+	selfVJPFuncWRTy := func(res float32, res1 float32) float32 {
+		_, g := bwdAll(res, res1)
+		return g
+	}
+	return fwd1, fwd2, selfVJPFuncWRTx, selfVJPFuncWRTy
+}
+`,
+		},
+	)
 }

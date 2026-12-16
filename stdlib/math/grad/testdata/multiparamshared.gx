@@ -23,19 +23,21 @@ func TestSharedTail() (float32, float32, float32) {
 	// 		fwd1 := fwd0 - 1
 	// 		err := fwd1
 	// 		fwd2 := err * err
-	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 		bwdAll := func(res float32) (float32, float32) {
 	// 			bck2y := err * res
 	// 			bck2x := res * err
 	// 			bckerr := bck2x + bck2y
+	// 			bck0y := x * bckerr
 	// 			bck0x := bckerr * y
-	// 			return bck0x
+	// 			return bck0x, bck0y
+	// 		}
+	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 			g, _ := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		selfVJPFuncWRTy := func(res float32) float32 {
-	// 			bck2y1 := err * res
-	// 			bck2x1 := res * err
-	// 			bckerr1 := bck2x1 + bck2y1
-	// 			bck0y := x * bckerr1
-	// 			return bck0y
+	// 			_, g := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		return fwd2, selfVJPFuncWRTx, selfVJPFuncWRTy
 	// 	}
@@ -71,25 +73,30 @@ func TestStructAndScalar() (float32, S, float32) {
 	// 		fwd1 := fwd0 + s.b
 	// 		err := fwd1
 	// 		fwd2 := err * err
-	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 		bwdAll := func(res float32) (S, float32) {
 	// 			bck2y := err * res
 	// 			bck2x := res * err
 	// 			bckerr := bck2x + bck2y
-	// 			bck0x := bckerr * x
+	// 			bck0y := s.a * bckerr
 	// 			bck2y1 := err * res
 	// 			bck2x1 := res * err
 	// 			bckerr1 := bck2x1 + bck2y1
-	// 			return S{
-	// 				a: bck0x,
-	// 				b: bckerr1,
-	// 			}
-	// 		}
-	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 			bck0x := bckerr1 * x
 	// 			bck2y2 := err * res
 	// 			bck2x2 := res * err
 	// 			bckerr2 := bck2x2 + bck2y2
-	// 			bck0y := s.a * bckerr2
-	// 			return bck0y
+	// 			return S{
+	// 				a: bck0x,
+	// 				b: bckerr2,
+	// 			}, bck0y
+	// 		}
+	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 			g, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 			_, g := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
 	// 	}
@@ -124,14 +131,35 @@ func TestNestedMultiArgCalls() (float32, float32, float32) {
 	// multiparamshared.gx:0
 	// 	func(a, b float32) (float32, func(res float32) float32, func(res float32) float32) {
 	// 		fwd0, g3VJPa, g3VJPb := grad.Reverse(g3)(a, b)
-	// 		selfVJPFuncWRTa := func(res float32) float32 {
+	// 		bwdAll := func(res float32) (float32, float32) {
 	// 			bck0a := g3VJPa(res)
-	// 			return bck0a
+	// 			bck0b := g3VJPb(res)
+	// 			return bck0a, bck0b
+	// 		}
+	// 		selfVJPFuncWRTa := func(res float32) float32 {
+	// 			g, _ := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		selfVJPFuncWRTb := func(res float32) float32 {
-	// 			bck0b := g3VJPb(res)
-	// 			return bck0b
+	// 			_, g := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		return fwd0, selfVJPFuncWRTa, selfVJPFuncWRTb
 	// 	}
+}
+
+func multiParameterMultiReturn(x, y float32) (float32, float32) {
+	z := x * y
+	return z + x, z - y
+}
+
+func TestMultiParameterMultiReturn() (float32, float32, float32, float32) {
+	vjp := grad.Reverse(multiParameterMultiReturn)
+	o0, o1, bckX, bckY := vjp(2, 3)
+	return o0, o1, bckX(5, 7), bckY(5, 7)
+	// Want:
+	// 0: float32(8)
+	// 1: float32(3)
+	// 2: float32(41)
+	// 3: float32(17)
 }

@@ -36,19 +36,24 @@ func TestBoolStructAccum() (float32, S, float32) {
 	// 		fwd0, useStructVJPs, useStructVJPx := grad.Reverse(useStruct)(s, x)
 	// 		fwd1, useStructVJPs1, useStructVJPx1 := grad.Reverse(useStruct)(s, x)
 	// 		fwd2 := fwd0 + fwd1
-	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 		bwdAll := func(res float32) (S, float32) {
 	// 			bck1s := useStructVJPs1(res)
+	// 			bck1x := useStructVJPx1(res)
 	// 			bck0s := useStructVJPs(res)
+	// 			bck0x := useStructVJPx(res)
 	// 			return S{
 	// 				Active: false,
 	// 				Mask: [2]bool(false),
 	// 				W: bck0s.W + bck1s.W,
-	// 			}
+	// 			}, bck0x + bck1x
+	// 		}
+	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 			g, _ := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		selfVJPFuncWRTx := func(res float32) float32 {
-	// 			bck1x := useStructVJPx1(res)
-	// 			bck0x := useStructVJPx(res)
-	// 			return bck0x + bck1x
+	// 			_, g := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
 	// 	}

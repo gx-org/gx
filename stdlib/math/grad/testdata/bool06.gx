@@ -84,39 +84,50 @@ func TestBoolParams() (float32, bool, [2]bool, [2]bool, Flag, Flag2, Mask, S, fl
 	// 		a := fwd2
 	// 		fwd3 := float32(0)
 	// 		fwd4, whereVJPcond1, whereVJPonTrue1, whereVJPonFalse1 := grad.Reverse(where)(s.Active, a, fwd3)
-	// 		selfVJPFuncWRTb := func(res float32) bool {
-	// 			return false
-	// 		}
-	// 		selfVJPFuncWRTm := func(res float32) [2]bool {
-	// 			return [2]bool(false)
-	// 		}
-	// 		selfVJPFuncWRTgm := func(res float32) [L...]bool {
-	// 			return [L...]bool(false)
-	// 		}
-	// 		selfVJPFuncWRTfl := func(res float32) Flag {
-	// 			return Flag(false)
-	// 		}
-	// 		selfVJPFuncWRTfl2 := func(res float32) Flag2 {
-	// 			return Flag2(false)
-	// 		}
-	// 		selfVJPFuncWRTmk := func(res float32) Mask {
-	// 			return Mask([2]bool(false))
-	// 		}
-	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 		bwdAll := func(res float32) (bool, [2]bool, [L...]bool, Flag, Flag2, Mask, S, float32) {
 	// 			bck4onTrue := whereVJPonTrue1(res)
 	// 			bck2onTrue := whereVJPonTrue(bck4onTrue)
-	// 			bck0x := bck2onTrue * x
-	// 			return S{
+	// 			bck0y := s.W * bck2onTrue
+	// 			bck4onTrue1 := whereVJPonTrue1(res)
+	// 			bck2onTrue1 := whereVJPonTrue(bck4onTrue1)
+	// 			bck0x := bck2onTrue1 * x
+	// 			return false, [2]bool(false), [L...]bool(false), Flag(false), Flag2(false), Mask([2]bool(false)), S{
 	// 				Active: false,
 	// 				Mask: [2]bool(false),
 	// 				W: bck0x,
-	// 			}
+	// 			}, bck0y
+	// 		}
+	// 		selfVJPFuncWRTb := func(res float32) bool {
+	// 			g, _, _, _, _, _, _, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTm := func(res float32) [2]bool {
+	// 			_, g, _, _, _, _, _, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTgm := func(res float32) [L...]bool {
+	// 			_, _, g, _, _, _, _, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTfl := func(res float32) Flag {
+	// 			_, _, _, g, _, _, _, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTfl2 := func(res float32) Flag2 {
+	// 			_, _, _, _, g, _, _, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTmk := func(res float32) Mask {
+	// 			_, _, _, _, _, g, _, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 			_, _, _, _, _, _, g, _ := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		selfVJPFuncWRTx := func(res float32) float32 {
-	// 			bck4onTrue1 := whereVJPonTrue1(res)
-	// 			bck2onTrue1 := whereVJPonTrue(bck4onTrue1)
-	// 			bck0y := s.W * bck2onTrue1
-	// 			return bck0y
+	// 			_, _, _, _, _, _, _, g := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		return fwd4, selfVJPFuncWRTb, selfVJPFuncWRTm, selfVJPFuncWRTgm, selfVJPFuncWRTfl, selfVJPFuncWRTfl2, selfVJPFuncWRTmk, selfVJPFuncWRTs, selfVJPFuncWRTx
 	// 	}

@@ -22,14 +22,18 @@ func TestTypedConstExpr() (float32, float32, float32) {
 	// 	func(x, y float32) (float32, func(res float32) float32, func(res float32) float32) {
 	// 		fwd0 := x - y
 	// 		fwd1 := fwd0 / c
-	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 		bwdAll := func(res float32) (float32, float32) {
 	// 			bck1x := res / c
-	// 			return bck1x
+	// 			bck0y := -bck1x
+	// 			return bck1x, bck0y
+	// 		}
+	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 			g, _ := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		selfVJPFuncWRTy := func(res float32) float32 {
-	// 			bck1x1 := res / c
-	// 			bck0y := -bck1x1
-	// 			return bck0y
+	// 			_, g := bwdAll(res)
+	// 			return g
 	// 		}
 	// 		return fwd1, selfVJPFuncWRTx, selfVJPFuncWRTy
 	// 	}
