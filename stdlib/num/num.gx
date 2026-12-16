@@ -229,8 +229,35 @@ func EinsumOut[XContract, XBatch, YContract, YBatch []int, Output dtype.Nums, XS
 // Accumulator as the accumulator dtype and Output as the output dtype.
 func EinsumAccOut[XContract, XBatch, YContract, YBatch []int, Accumulator, Output dtype.Nums, XShape, YShape []int, T dtype.Nums](x [XShape...]T, y [YShape...]T) [einsumAxes(XShape, XContract, XBatch, YShape, YContract, YBatch)...]Output
 
+// Reduce all axes when Target is scalar (AllAxes(Target) is empty); otherwise drop all axes.
+func reduceScalar[T dtype.Nums, Target, Out []int](x [Out...]T) [Target...]T {
+	return [Target...]T(Sum[shape.ReduceAxes(shape.AllAxes(Out), shape.AllAxes(Target)...)](x))
+}
+
+func vjpWhere[T dtype.Nums, SC, ST, SF []int](cond [SC...]bool, onTrue [ST...]T, onFalse [SF...]T) (
+	[shape.SameOrScalar(SC, ST, SF)...]T,
+	func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SC...]bool,
+	func(res [shape.SameOrScalar(SC, ST, SF)...]T) [ST...]T,
+	func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SF...]T,
+) {
+	fwd := Where(cond, onTrue, onFalse)
+	vjpCond := func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SC...]bool {
+		return [SC...]bool(false)
+	}
+	// Mask via Where rather than multiplying by float(cond) so Inf/NaN in unselected lanes yields 0.
+	vjpOnTrue := func(res [shape.SameOrScalar(SC, ST, SF)...]T) [ST...]T {
+		return reduceScalar[T, ST](Where(cond, res, T(0)))
+	}
+	vjpOnFalse := func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SF...]T {
+		return reduceScalar[T, SF](Where(cond, T(0), res))
+	}
+	return fwd, vjpCond, vjpOnTrue, vjpOnFalse
+}
+
 // Where returns elements chosen from onTrue or onFalse depending on cond.
 // Each operand may be a scalar or an array; all non-scalar operands must have the same shape.
+//
+// gx:@grad.SetVJP(vjpWhere)
 func Where[T dtype.Nums, SC, ST, SF []int](cond [SC...]bool, onTrue [ST...]T, onFalse [SF...]T) [shape.SameOrScalar(SC, ST, SF)...]T
 
 //gx:compeval
