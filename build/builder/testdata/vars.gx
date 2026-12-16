@@ -1,0 +1,300 @@
+package vars
+
+type (
+	point struct {
+		x float32
+		y [2]int32
+	}
+	myfloat float32
+	box[T any] struct {
+		val T
+	}
+)
+
+func TestNoInitFloat32() float32 {
+	var x float32
+	return x + 2
+	// Want:
+	// float32(2)
+}
+
+func TestNoInitBlank() float32 {
+	var _ float32
+	_ = float32(3)
+	return 2
+	// Want:
+	// float32(2)
+}
+
+func TestReassignAndOpAssign() float32 {
+	var x float32
+	x = 3
+	x += 2
+	return x
+	// Want:
+	// float32(5)
+}
+
+func zeroGeneric[T any]() T {
+	var x T
+	return x
+}
+
+func zeroMatrix[M, N int]() [M][N]float32 {
+	var x [M][N]float32
+	return x
+}
+
+func TestNoInitTypes() (int, int32, float64, bfloat16, [2]float32, point, myfloat, box[point], [2][2]float32) {
+	var i int
+	var i32 int32
+	var f64 float64
+	var bf bfloat16
+	var af [2]float32
+	var p point
+	var mf myfloat
+	return i, i32, f64, bf, af, p, mf, zeroGeneric[box[point]](), zeroMatrix[2, 2]()
+	// Want:
+	// 0: int(0)
+	// 1: int32(0)
+	// 2: float64(0)
+	// 3: bfloat16(0)
+	// 4: [2]float32{0, 0}
+	// 5: point{
+	// 	x: float32(0),
+	// 	y: [2]int32{0, 0},
+	// }
+	// 6: myfloat(0)
+	// 7: box[point]{
+	// 	val: point{
+	// 		x: float32(0),
+	// 		y: [2]int32{0, 0},
+	// 	},
+	// }
+	// 8: [2][2]float32{
+	// 	{0, 0},
+	// 	{0, 0},
+	// }
+}
+
+func TestInitExplicitType() float32 {
+	var x float32 = 2
+	return x + 2
+	// Want:
+	// float32(4)
+}
+
+func TestInitMultiVarAndBlock() (float32, float32, int32, float32) {
+	var a, b float32 = 1, 2
+	var _ float32 = 9
+	var _, _ float32 = 1, 2
+	var (
+		c int32 = 2
+		d int32 = c + 3
+	)
+	var s float32 = 2
+	s += 4
+	return a, b, d, s
+	// Want:
+	// 0: float32(1)
+	// 1: float32(2)
+	// 2: int32(5)
+	// 3: float32(6)
+}
+
+func TestInitBroadcastAndNamed() ([2][2]float32, myfloat, point) {
+	var a [2][2]float32 = 3
+	var mf myfloat = 2.5
+	var p point = point{x: 1, y: [2]int32{2, 3}}
+	return a, mf, p
+	// Want:
+	// 0: [2][2]float32{
+	// 	{3, 3},
+	// 	{3, 3},
+	// }
+	// 1: myfloat(2.5)
+	// 2: point{
+	// 	x: float32(1),
+	// 	y: [2]int32{2, 3},
+	// }
+}
+
+func initGenericVec[N int](v float32) [N]float32 {
+	var res [N]float32 = 5
+	return res + v
+}
+
+func TestInitGenericAndScope() ([2]float32, int32, int32, int32) {
+	var x, y int32 = 1, 2
+	var innerX int32
+	if true {
+		var x, y int32 = y, x
+		innerX = x + y
+	}
+	var sum int32
+	for i := range 3 {
+		var doubled int32 = int32(i) * 2
+		sum += doubled
+	}
+	return initGenericVec[2](1), x, innerX, sum
+	// Want:
+	// 0: [2]float32{6, 6}
+	// 1: int32(1)
+	// 2: int32(3)
+	// 3: int32(6)
+}
+
+func TestInitInferredTypes() (int, float64, bool, string, float32, [2]float32, []int32, myfloat, point, float32) {
+	var i = 2 + 1
+	var f64 = 2.5
+	var ok = true
+	var s = "hi"
+	var f32 = float32(3)
+	var arr = [...]float32{1, 2}
+	var sl = []int32{4, 5}
+	var mf = myfloat(1.5)
+	var p = point{x: 1, y: [2]int32{2, 3}}
+	var fn = func(v float32) float32 {
+		return v + 1
+	}
+	return i, f64, ok, s, f32, arr, sl, mf + 1, p, fn(2)
+	// Want:
+	// 0: int(3)
+	// 1: float64(2.5)
+	// 2: bool(true)
+	// 3: hi
+	// 4: float32(3)
+	// 5: [2]float32{1, 2}
+	// 6: []int32{4, 5}
+	// 7: myfloat(2.5)
+	// 8: point{
+	// 	x: float32(1),
+	// 	y: [2]int32{2, 3},
+	// }
+	// 9: float32(3)
+}
+
+func TestInitInferredMultiVarAndBlock() (int, float32, int, float32) {
+	var a, b = 1, float32(2.5)
+	var _ = 9
+	var _, _ = 1, 2.5
+	var (
+		c = 2
+		d = c + 3
+	)
+	var s = float32(2)
+	s += 4
+	return a, b, d, s
+	// Want:
+	// 0: int(1)
+	// 1: float32(2.5)
+	// 2: int(5)
+	// 3: float32(6)
+}
+
+func useGenericInferred[T any](v T) T {
+	var x = v
+	return x
+}
+
+//gx:compeval
+func compevalInferred() int {
+	var a = 2
+	var b = 5
+	return a + b
+}
+
+func TestInitInferredGenericAndCompeval() (float32, int) {
+	var n = compevalInferred()
+	var _ [n]float32
+	return useGenericInferred(float32(3.5)), n
+	// Want:
+	// 0: float32(3.5)
+	// 1: int(7)
+}
+
+func pairValues() (float32, int32) {
+	return 1.5, 4
+}
+
+func pairFloat32() (float32, float32) {
+	return 2, 3
+}
+
+func genericPair[T any](v T) (T, box[T]) {
+	return v, box[T]{val: v}
+}
+
+func (p point) pairFields() (float32, [2]int32) {
+	return p.x, p.y
+}
+
+//gx:compeval
+func compevalPair() (int, int) {
+	return 2, 3
+}
+
+//gx:compeval
+func compevalMultiReturn() int {
+	var a, b = compevalPair()
+	return a + b
+}
+
+func TestInitMultiReturnInferredAndExplicit() (float32, int32, float32, float32, float32, float32) {
+	var a, b = pairValues()
+	var c, d float32 = pairFloat32()
+	var e, _ = pairFloat32()
+	var _, f = pairFloat32()
+	var _, _ = pairValues()
+	a += 1
+	return a, b, c, d, e, f
+	// Want:
+	// 0: float32(2.5)
+	// 1: int32(4)
+	// 2: float32(2)
+	// 3: float32(3)
+	// 4: float32(2)
+	// 5: float32(3)
+}
+
+func TestInitMultiReturnGenericAndCompeval() (float32, box[float32], [2][3]float32, int) {
+	var g, boxed = genericPair(float32(3))
+	var m, n = compevalPair()
+	var mat [m][n]float32 = 1
+	return g, boxed, mat, compevalMultiReturn()
+	// Want:
+	// 0: float32(3)
+	// 1: box[float32]{
+	// 	val: float32(3),
+	// }
+	// 2: [2][3]float32{
+	// 	{1, 1, 1},
+	// 	{1, 1, 1},
+	// }
+	// 3: int(5)
+}
+
+func TestInitMultiReturnMethodBlockAndScope() (float32, [2]int32, float32, float32, float32, float32) {
+	var px, py = point{x: 7, y: [2]int32{8, 9}}.pairFields()
+	fn := func(v float32) (float32, float32) {
+		return v, v + 1
+	}
+	var (
+		h, i         = fn(2)
+		j, k float32 = pairFloat32()
+		l            = j + k
+	)
+	var shadowed float32
+	if true {
+		var h, i float32 = i, h
+		shadowed = h + i
+	}
+	return px, py, h, l, shadowed, i
+	// Want:
+	// 0: float32(7)
+	// 1: [2]int32{8, 9}
+	// 2: float32(2)
+	// 3: float32(5)
+	// 4: float32(5)
+	// 5: float32(3)
+}

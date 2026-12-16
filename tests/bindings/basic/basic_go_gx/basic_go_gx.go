@@ -21,6 +21,7 @@ package basic_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -41,6 +42,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -56,7 +58,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/basic
@@ -68,8 +70,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -90,7 +92,6 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheBasicAdd           core.Func
 	cacheBasicAddPrivate    core.Func
@@ -100,6 +101,10 @@ type Funcs struct {
 	cacheReturnMultiple     core.Func
 	cacheNew                core.Func
 	cacheAddPrivate         core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -111,8 +116,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -156,7 +161,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 
 // ReturnFloat32 returns a float32.
 func (f *Funcs) ReturnFloat32() (_ types.Atom[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheReturnFloat32.Build(nil, args)
 	if err != nil {
@@ -180,7 +185,7 @@ func (f *Funcs) ReturnFloat32() (_ types.Atom[float32], err error) {
 
 // ReturnArrayFloat32 returns a float32 tensor.
 func (f *Funcs) ReturnArrayFloat32() (_ types.Array[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheReturnArrayFloat32.Build(nil, args)
 	if err != nil {
@@ -204,7 +209,7 @@ func (f *Funcs) ReturnArrayFloat32() (_ types.Array[float32], err error) {
 
 // ReturnMultiple returns multiple values.
 func (f *Funcs) ReturnMultiple() (_ types.Atom[int32], _ types.Atom[float32], _ types.Atom[float64], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheReturnMultiple.Build(nil, args)
 	if err != nil {
@@ -242,7 +247,7 @@ func (f *Funcs) ReturnMultiple() (_ types.Atom[int32], _ types.Atom[float32], _ 
 
 // New returns a new instance of the basic structure.
 func (f *Funcs) New() (_ *Basic, err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNew.Build(nil, args)
 	if err != nil {
@@ -267,9 +272,9 @@ func (f *Funcs) New() (_ *Basic, err error) {
 
 // AddPrivate returns the sum of two private fields.
 func (f *Funcs) AddPrivate(arg0 *Basic) (_ types.Atom[int32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // b basic.Basic
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // b basic.Basic
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheAddPrivate.Build(nil, args)
 	if err != nil {
@@ -313,11 +318,6 @@ func (h *handleEmpty) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleEmpty) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleEmpty) String() string {
 	bld := strings.Builder{}
@@ -341,6 +341,12 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleEmpty) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleEmpty) GXValue() hostio.Value {
+	return h.owner.value
 }
 
 // MarshalEmpty populates the receiver fields with device handles.
@@ -382,7 +388,7 @@ func (t *Types) NewEmpty() *Empty {
 	s := &Empty{}
 	typ := t.handle.IR().Decls.TypeByName("Empty")
 	s.handle = handleEmpty{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -436,11 +442,6 @@ func (h *handleBasic) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleBasic) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleBasic) String() string {
 	bld := strings.Builder{}
@@ -486,6 +487,34 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleBasic) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleBasic) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Int != nil {
+		structVal.SetField("Int", h.owner.Int.Bridge().GXValue())
+	}
+	if h.owner.Float != nil {
+		structVal.SetField("Float", h.owner.Float.Bridge().GXValue())
+	}
+	if h.owner.Array != nil {
+		structVal.SetField("Array", h.owner.Array.Bridge().GXValue())
+	}
+	if h.owner.privateA != nil {
+		structVal.SetField("privateA", h.owner.privateA.Bridge().GXValue())
+	}
+	if h.owner.privateB != nil {
+		structVal.SetField("privateB", h.owner.privateB.Bridge().GXValue())
+	}
+	if h.owner.length != nil {
+		structVal.SetField("length", h.owner.length.Bridge().GXValue())
+	}
+	if h.owner.index != nil {
+		structVal.SetField("index", h.owner.index.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalBasic populates the receiver fields with device handles.
@@ -583,7 +612,7 @@ func (t *Types) NewBasic() *Basic {
 	s := &Basic{}
 	typ := t.handle.IR().Decls.TypeByName("Basic")
 	s.handle = handleBasic{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -710,9 +739,9 @@ func (h *handleBasic) SetField(field *ir.Field, val types.Bridge) error {
 
 // Add returns the sum of two private fields.
 func (recv *Basic) Add(arg0 *Basic) (_ types.Atom[int32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // a basic.Basic
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // a basic.Basic
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheBasicAdd.Build(recv.value, args)
 	if err != nil {
@@ -736,7 +765,7 @@ func (recv *Basic) Add(arg0 *Basic) (_ types.Atom[int32], err error) {
 
 // AddPrivate returns the sum of two private fields.
 func (recv *Basic) AddPrivate() (_ types.Atom[int32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheBasicAddPrivate.Build(recv.value, args)
 	if err != nil {
@@ -760,9 +789,9 @@ func (recv *Basic) AddPrivate() (_ types.Atom[int32], err error) {
 
 // SetFloat sets the Float field.
 func (recv *Basic) SetFloat(arg0 types.Atom[float32]) (_ *Basic, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheBasicSetFloat.Build(recv.value, args)
 	if err != nil {

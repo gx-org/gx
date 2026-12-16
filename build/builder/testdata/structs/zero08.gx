@@ -1,0 +1,26 @@
+package zero08
+
+type mybool bool
+
+type mask [2]bool
+
+type S struct {
+	a bool
+	b [2][3]bool
+	c mybool
+	d mask
+}
+
+func Test() S {
+	return S{}
+	// Want:
+	// S{
+	// 	a: bool(false),
+	// 	b: [2][3]bool{
+	// 		{false, false, false},
+	// 		{false, false, false},
+	// 	},
+	// 	c: mybool(bool(false)),
+	// 	d: mask([2]bool{false, false}),
+	// }
+}

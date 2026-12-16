@@ -20,6 +20,7 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/interp/elements"
 )
 
@@ -39,12 +40,12 @@ type InputConverter interface {
 	ElementFromArgValue(ev ir.Evaluator, field *ir.Field, index int, val Value) (ir.Element, error)
 }
 
-func checkMissingParams(fn ir.Func, got []Value, want []*ir.Field) error {
+func checkMissingParams(fType *ir.FuncType, got []Value, want []*ir.Field) error {
 	if len(got) == len(want) {
 		return nil
 	}
 	if len(got) > len(want) {
-		return errors.Errorf("too many arguments in call to %s: have %d but want %d", fn.FuncType().ReferString(nil), len(got), len(want))
+		return errors.Errorf("too many arguments in call to %s: have %d but want %d", fType.ReferString(nil), len(got), len(want))
 	}
 	missingParams := want[len(got):]
 	builder := strings.Builder{}
@@ -65,8 +66,14 @@ func isStructType(typ ir.Type) bool {
 // InputTypeError returns an error when an input value does not match the expected type.
 func InputTypeError(name string, want ir.Type, got ir.Element) error {
 	gotDesc := fmt.Sprintf("%T", got)
-	if got != nil && got.Type() != nil && !ir.IsUnknown(got.Type()) {
-		gotDesc = got.Type().ReferString(nil)
+	if gt, ok := got.(*elements.GenericType); ok {
+		if gt != nil && gt.Value() != nil {
+			gotDesc = gt.Value().ReferString(nil)
+		}
+	} else if got != nil {
+		if typ := got.Type(); typ != nil && !ir.IsUnknown(typ) {
+			gotDesc = typ.ReferString(nil)
+		}
 	}
 	if name == "" {
 		return errors.Errorf("cannot use %s as %s", gotDesc, want.ReferString(nil))
@@ -81,18 +88,10 @@ func fieldName(field *ir.Field) string {
 	return field.Name.Name
 }
 
-func staticInt(x ir.Expr) *ir.NumberInt {
-	if cast, ok := x.(*ir.NumberCastExpr); ok {
-		x = cast.X
-	}
-	n, _ := x.(*ir.NumberInt)
-	return n
-}
-
 func matchStaticExpr(want, got ir.Expr) bool {
-	if w := staticInt(want); w != nil {
-		g := staticInt(got)
-		return g == nil || w.Val.Cmp(g.Val) == 0
+	if w, ok := ir.IntLiteral(want); ok {
+		g, ok := ir.IntLiteral(got)
+		return !ok || w == g
 	}
 	wSlice, ok := want.(*ir.SliceLitExpr)
 	if !ok {
@@ -189,56 +188,18 @@ func matchStaticType(want, got ir.Type) bool {
 	}
 }
 
-type staticCheckFactory struct {
-	name string
-}
-
-var _ elements.Factory[ir.Element] = staticCheckFactory{}
-
-func (f staticCheckFactory) check(name string, want ir.Type, got ir.Element) error {
-	if got == nil || got.Type() == nil || !matchStaticType(want, got.Type()) {
-		return InputTypeError(name, want, got)
+func elementType(el ir.Element) (ir.Type, bool) {
+	// Guard nil/empty GenericType before Type() because GenericType.Type assumes non-nil.
+	if gt, ok := el.(*elements.GenericType); ok {
+		if gt == nil || gt.Value() == nil {
+			return nil, true
+		}
+		return gt.Type(), true
 	}
-	return nil
-}
-
-func (f staticCheckFactory) NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error) {
-	if valNamed, ok := typ.(*ir.NamedType); ok {
-		if err := f.check(f.name, valNamed.Underlying.Val(), under); err != nil {
-			return nil, err
-		}
+	if el == nil {
+		return nil, false
 	}
-	return elements.NewNamedType(typ, under), nil
-}
-
-func (f staticCheckFactory) NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error) {
-	for _, field := range typ.Fields.Fields() {
-		if !ir.ValidIdent(field.Name) {
-			continue
-		}
-		fName := field.Name.Name
-		childName := fName
-		if f.name != "" {
-			childName = f.name + "." + fName
-		}
-		if err := f.check(childName, field.Type(), fields[fName]); err != nil {
-			return nil, err
-		}
-	}
-	return elements.NewStruct(typ, fields)
-}
-
-func (f staticCheckFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error) {
-	if sliceType, ok := ir.Underlying(typ).(*ir.SliceType); ok {
-		if elementType, ok := sliceType.ElementType(); ok {
-			for i, item := range values {
-				if err := f.check(fmt.Sprintf("%s[%d]", f.name, i), elementType, item); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
-	return elements.NewSlice(typ, values)
+	return el.Type(), false
 }
 
 // CheckType validates that got matches field for types that do not require evaluating generic parameters.
@@ -246,31 +207,64 @@ func CheckType(field *ir.Field, got Value) error {
 	typ := field.Type()
 	name := fieldName(field)
 	if !isStructType(typ) {
-		if got == nil || got.Type() == nil {
+		elTyp, isGen := elementType(got)
+		if elTyp == nil || (isGen && ir.IsNonTypeGeneric(typ)) {
 			return InputTypeError(name, typ, got)
 		}
 		return nil
 	}
-	factory := staticCheckFactory{name: name}
-	if err := factory.check(name, typ, got); err != nil {
-		return err
-	}
-	_, err := elements.TransformWith(factory, func(leaf ir.Element) (ir.Element, error) {
-		return leaf, nil
-	}, got)
-	return err
+	return elements.Walk(func(path string, want ir.Type, el ir.Element) error {
+		if elTyp, _ := elementType(el); elTyp == nil || !matchStaticType(want, elTyp) {
+			return InputTypeError(strings.TrimPrefix(name+path, "."), want, el)
+		}
+		return nil
+	}, typ, got)
 }
 
 func checkType(ev ir.TypeEval, field *ir.Field, el ir.Element) error {
 	typ := field.Type()
-	if el == nil || el.Type() == nil || (ir.IsUnknown(el.Type()) && isStructType(typ)) {
-		return InputTypeError(fieldName(field), typ, el)
+	var gotType ir.Type
+	if gt, ok := el.(*elements.GenericType); ok {
+		if gt == nil || gt.Value() == nil || ir.IsNonTypeGeneric(typ) {
+			return InputTypeError(fieldName(field), typ, el)
+		}
+		gotType = gt.Value()
+	} else {
+		if el != nil {
+			gotType = el.Type()
+		}
+		if gotType == nil {
+			return InputTypeError(fieldName(field), typ, el)
+		}
+		var err error
+		if typ, err = concrete.Concrete(ev, typ); err != nil {
+			return err
+		}
+		if ir.IsUnknown(gotType) && isStructType(typ) {
+			return InputTypeError(fieldName(field), typ, el)
+		}
 	}
-	ok, err := ir.AssignableTo(ev, el.Type(), typ)
+	ok, err := ir.AssignableTo(ev, gotType, typ)
 	if err != nil || ok {
 		return err
 	}
 	return InputTypeError(fieldName(field), typ, el)
+}
+
+// CheckArgs returns an error if args cannot be passed as the parameters of a function type:
+// the number of arguments must match the number of parameters and each argument must be
+// assignable to its parameter. The receiver and the generic parameters are not checked.
+func CheckArgs(ev ir.TypeEval, fType *ir.FuncType, args []Value) error {
+	params := fType.Params.Fields()
+	if err := checkMissingParams(fType, args, params); err != nil {
+		return err
+	}
+	for i, arg := range args {
+		if err := checkType(ev, params[i], arg); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func convertArgument(conv InputConverter, ev ir.TypeEval, field *ir.Field, index int, val Value) (ir.Element, error) {
@@ -298,7 +292,7 @@ func FuncInputsToElements(conv InputConverter, ev ir.TypeEval, fn ir.Func, recei
 		return nil, errors.Errorf("function %s has no receiver but a receiver value was passed", fType.ReferString(nil))
 	}
 	params := fType.AllParams()
-	if err := checkMissingParams(fn, args, params); err != nil {
+	if err := checkMissingParams(fType, args, params); err != nil {
 		return nil, err
 	}
 	numGen := fType.GenParams.Fields.Len()

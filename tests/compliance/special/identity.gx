@@ -1,0 +1,12 @@
+package identity
+
+import "num"
+
+// Upstream: SpecialOps/Identity
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L24-L38
+func TestIdentity() bfloat16 {
+	x := bfloat16([1]bfloat16{7})
+	return num.Identity(x)
+	// Want:
+	// bfloat16(7)
+}

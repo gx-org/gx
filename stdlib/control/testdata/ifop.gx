@@ -1,0 +1,166 @@
+package ifop
+
+import (
+	"control"
+	"dtype"
+	"math"
+	"num"
+)
+
+type (
+	point struct {
+		x int32
+		y float32
+	}
+	rect struct {
+		origin point
+		dims   [2]int32
+	}
+	scale     float32
+	vec2      [2]int32
+	loopState struct {
+		i, acc int32
+	}
+	sliceBox struct {
+		vals []int32
+		tag  int32
+	}
+)
+
+func (s scale) apply(v float32) float32 { return float32(s) * v }
+func branchTrue() int32                 { return 11 }
+func branchFalse() int32                { return 22 }
+
+func chooseInt(pred bool) int32 {
+	return control.If(pred, func() int32 { return 10 }, func() int32 { return 20 })
+}
+
+func TestIfScalarsAndNamedFuncs() (int32, int32, int32, int32, int32, int32) {
+	a := [2]float32{1, 5}
+	b := [2]float32{2, 2}
+	return control.If(true, func() int32 { return 7 }, func() int32 { return 9 }),
+		control.If(false, func() int32 { return 7 }, func() int32 { return 9 }),
+		chooseInt(num.Sum[[]int{0}](a) > num.Sum[[]int{0}](b)),
+		chooseInt(num.Sum[[]int{0}](a) < num.Sum[[]int{0}](b)),
+		control.If(true, branchTrue, branchFalse),
+		control.If(false, branchTrue, branchFalse)
+	// Want:
+	// 0: int32(7)
+	// 1: int32(9)
+	// 2: int32(10)
+	// 3: int32(20)
+	// 4: int32(11)
+	// 5: int32(22)
+}
+
+func TestIfArrayAndMultiReturn() ([2][2]float32, int32, [2]float32) {
+	arr := control.If(
+		float32(1) > float32(2),
+		func() [2][2]float32 { return [2][2]float32{{1, 2}, {3, 4}} },
+		func() [2][2]float32 { return [2][2]float32{{-1, -2}, {-3, -4}} },
+	)
+	count, roots := control.If(
+		true,
+		func() (int32, [2]float32) { return 5, math.Sqrt([2]float32{4, 9}) },
+		func() (int32, [2]float32) { return -5, [2]float32{9, 9} },
+	)
+	return arr, count, roots
+	// Want:
+	// 0: [2][2]float32{
+	// 	{-1, -2},
+	// 	{-3, -4},
+	// }
+	// 1: int32(5)
+	// 2: [2]float32{2, 3}
+}
+
+func TestIfNestedStructAndNamed() (rect, float32, vec2) {
+	r := control.If(
+		false,
+		func() rect { return rect{origin: point{x: 1, y: 2.5}, dims: [2]int32{3, 4}} },
+		func() rect { return rect{origin: point{x: -1, y: -2.5}, dims: [2]int32{5, 6}} },
+	)
+	s := control.If(true, func() scale { return scale(2.5) }, func() scale { return scale(0.5) })
+	v := control.If(false, func() vec2 { return vec2([2]int32{1, 2}) }, func() vec2 { return vec2([2]int32{3, 4}) })
+	return r, s.apply(4), v
+	// Want:
+	// 0: rect{
+	// 	origin: point{
+	// 		x: int32(-1),
+	// 		y: float32(-2.5),
+	// 	},
+	// 	dims: [2]int32{5, 6},
+	// }
+	// 1: float32(10)
+	// 2: vec2([2]int32{3, 4})
+}
+
+func nestedIf(cond bool) int32 {
+	return control.If(
+		cond,
+		func() int32 {
+			return control.If(float32(3) > float32(2), func() int32 { return 1 }, func() int32 { return 2 })
+		},
+		func() int32 {
+			return control.If(float32(1) > float32(5), func() int32 { return 3 }, func() int32 { return 4 })
+		},
+	)
+}
+
+func TestIfNestedAndWhile() (int32, int32, int32) {
+	final := control.While(
+		loopState{i: 0, acc: 0},
+		func(s loopState) bool { return s.i < 5 },
+		func(s loopState) loopState {
+			step := control.If(s.i%2 == 0, func() int32 { return 10 }, func() int32 { return 1 })
+			return loopState{i: s.i + 1, acc: s.acc + step}
+		},
+	)
+	return nestedIf(true), nestedIf(false), final.acc
+	// Want:
+	// 0: int32(1)
+	// 1: int32(4)
+	// 2: int32(32)
+}
+
+func genericIf[N int, T dtype.Floats](pred bool) [N]T {
+	return control.If(pred, func() [N]T { return [N]T{} + 1 }, func() [N]T { return [N]T{} + 2 })
+}
+
+func genericIfScalar[T dtype.Floats](pred bool) T {
+	return control.If(pred, func() T { return 1.5 }, func() T { return 2.5 })
+}
+
+func TestIfGeneric() ([3]float32, [2]float64, float32, float64) {
+	return genericIf[3, float32](true),
+		genericIf[2, float64](false),
+		genericIfScalar[float32](true),
+		genericIfScalar[float64](false)
+	// Want:
+	// 0: [3]float32{1, 1, 1}
+	// 1: [2]float64{2, 2}
+	// 2: float32(1.5)
+	// 3: float64(2.5)
+}
+
+func TestIfUntypedAndSlices() (scale, []int32, sliceBox) {
+	s := control.If(true, func() scale { return 2.5 }, func() scale { return 0.5 })
+	sl := control.If(
+		false,
+		func() []int32 { return []int32{1, 2} },
+		func() []int32 { return []int32{3, 4} },
+	)
+	box := control.If(
+		true,
+		func() sliceBox { return sliceBox{vals: []int32{5, 6}, tag: 7} },
+		func() sliceBox { return sliceBox{vals: []int32{8, 9}, tag: 10} },
+	)
+	return s, sl, box
+	// Want:
+	// 0: scale(2.5)
+	// 1: []int32{3, 4}
+	// 2: sliceBox{
+	// 	vals: []int32{5, 6},
+	// 	tag: int32(7),
+	// }
+}

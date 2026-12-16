@@ -23,6 +23,7 @@ import (
 var Package = builtin.PackageBuilder{
 	FullPath: "control",
 	Builders: []builtin.Builder{
+		builtin.BuildFunc(ifFunc{}),
 		builtin.BuildFunc(while{}),
 	},
 }

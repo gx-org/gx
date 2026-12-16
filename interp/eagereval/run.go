@@ -20,6 +20,7 @@ import (
 	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/api/options"
+	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
@@ -27,7 +28,7 @@ import (
 )
 
 // Run a function on the device.
-func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.Value, options []options.PackageOption) (_ []hostio.Value, err error) {
+func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.Value, options []options.PackageOption, tracer trace.Callback) (_ []hostio.Value, err error) {
 	defer func() {
 		if err != nil {
 			recvName := ""
@@ -44,7 +45,7 @@ func Run(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hostio.
 	}
 	// Create an evaluator for the interpreter executing operations eagerly on the backend.
 	builder := dev.Runtime().Backend().Builder(fn.FullyQualifiedName())
-	reg, ops := newRegistry(bck, dev.Runtime().Builder(), builder.Main(), fn.FType)
+	reg, ops := newRegistry(bck, dev.Runtime().Builder(), builder.Main(), fn.FType, tracer)
 	// Create the interpreter.
 	itp, err := interp.New(reg, options)
 	if err != nil {

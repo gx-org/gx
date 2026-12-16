@@ -98,12 +98,21 @@ func CanBeOnDevice(tp ir.Type) error {
 	if tp.Kind() == irkind.String {
 		return fmt.Errorf("cannot store %s on device", tp.Kind().String())
 	}
-	if _, ok := tp.(ir.ArrayType); ok {
-		return nil
+	if arr, ok := tp.(ir.ArrayType); ok {
+		if arr.Rank().IsAtomic() {
+			return nil
+		}
+		return CanBeOnDevice(arr.DataType())
 	}
 	switch typT := tp.(type) {
 	case *ir.NamedType:
-		return CanBeOnDevice(typT.OriginNamed().Underlying.Val())
+		origin := typT.OriginNamed()
+		for _, field := range origin.GenParams.Fields.Fields() {
+			if !ir.IsNonTypeGeneric(field.Type()) {
+				return fmt.Errorf("cannot store generic type %s on device", origin.Name())
+			}
+		}
+		return CanBeOnDevice(origin.Underlying.Val())
 	case *ir.StructType:
 		return canBeOnDeviceStruct(typT)
 	case *ir.SliceType:

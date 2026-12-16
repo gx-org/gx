@@ -21,6 +21,7 @@ package math_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -44,6 +45,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -59,7 +61,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package math
@@ -71,8 +73,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -96,8 +98,10 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
 
 }
 
@@ -110,8 +114,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.

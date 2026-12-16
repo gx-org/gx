@@ -968,3 +968,99 @@ func f(x [S...]float32) [F()...]float32 {
 	}
 }
 
+func TestSlice3Omitted(t *testing.T) {
+	const src = `package p
+
+func f() {
+	_ = s[1::2]
+	_ = s[::2]
+	_ = s[:4:2]
+	_ = s[1:4:]
+	_ = s[1::]
+	_ = s[:4:]
+	_ = s[::]
+	_ = a[1::2][:4:]
+	_ = s[a+1::c]
+	_ = s[a+1:b:]
+	_ = s[a+1::]
+	_ = g(s[a+1:b:])
+	_ = g(s[a+1:b:], s[a+1::c])
+}
+`
+	const want = `package p
+
+func f() {
+	_ = s[1::2]
+	_ = s[::2]
+	_ = s[:4:2]
+	_ = s[1:4:]
+	_ = s[1::]
+	_ = s[:4:]
+	_ = s[::]
+	_ = a[1::2][:4:]
+	_ = s[a+1 :: c]
+	_ = s[a+1 : b :]
+	_ = s[a+1::]
+	_ = g(s[a+1 : b :])
+	_ = g(s[a+1:b:], s[a+1::c])
+}
+`
+	got, err := format([]byte(src), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Fatalf("format got:\n%s\nwant:\n%s\n", got, want)
+	}
+	reformatted, err := format(got, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(reformatted) != want {
+		t.Fatalf("second format not idempotent:\n%s\nwant:\n%s\n", reformatted, want)
+	}
+
+	ident := func(name string) ast.Expr { return &ast.Ident{Name: name} }
+	unpositionedTests := []struct {
+		expr *ast.SliceExpr
+		want string
+	}{
+		{
+			expr: &ast.SliceExpr{X: ident("s"), Low: ident("a"), Max: ident("c"), Slice3: true},
+			want: "s[a::c]",
+		},
+		{
+			expr: &ast.SliceExpr{X: ident("s"), Max: ident("c"), Slice3: true},
+			want: "s[::c]",
+		},
+		{
+			expr: &ast.SliceExpr{X: ident("s"), High: ident("b"), Max: ident("c"), Slice3: true},
+			want: "s[:b:c]",
+		},
+		{
+			expr: &ast.SliceExpr{X: ident("s"), Low: ident("a"), High: ident("b"), Slice3: true},
+			want: "s[a:b:]",
+		},
+		{
+			expr: &ast.SliceExpr{X: ident("s"), Low: ident("a"), Slice3: true},
+			want: "s[a::]",
+		},
+		{
+			expr: &ast.SliceExpr{X: ident("s"), High: ident("b"), Slice3: true},
+			want: "s[:b:]",
+		},
+		{
+			expr: &ast.SliceExpr{X: ident("s"), Slice3: true},
+			want: "s[::]",
+		},
+	}
+	for _, test := range unpositionedTests {
+		var buf bytes.Buffer
+		if err := Fprint(&buf, token.NewFileSet(), test.expr); err != nil {
+			t.Fatalf("Fprint(%s) failed: %v", test.want, err)
+		}
+		if got := buf.String(); got != test.want {
+			t.Errorf("Fprint = %q, want %q", got, test.want)
+		}
+	}
+}

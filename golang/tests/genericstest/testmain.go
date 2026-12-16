@@ -29,8 +29,25 @@ var tests = []struct{
   test func(*testing.T)
 }{
 	{name: "TestNewUseS", test: TestNewUseS},
+	{name: "TestNewUseGenTag", test: TestNewUseGenTag},
+	{name: "TestTakeConcreteArray", test: TestTakeConcreteArray},
+	{name: "TestVecF32CannotInfer", test: TestVecF32CannotInfer},
 	{name: "TestVecF32", test: TestVecF32},
+	{name: "TestArray2DF32", test: TestArray2DF32},
 	{name: "TestArrayF32", test: TestArrayF32},
+	{name: "TestCstVecF32", test: TestCstVecF32},
+	{name: "TestCstArrayF32", test: TestCstArrayF32},
+	{name: "TestAddVecF32", test: TestAddVecF32},
+	{name: "TestAddArrayF32", test: TestAddArrayF32},
+	{name: "TestAddArrayF32CacheError", test: TestAddArrayF32CacheError},
+	{name: "TestAddArrayF32Spec", test: TestAddArrayF32Spec},
+	{name: "TestAddStVecsSpec", test: TestAddStVecsSpec},
+	{name: "TestAddVecF32Infer", test: TestAddVecF32Infer},
+	{name: "TestIdentityArray2DF32Infer", test: TestIdentityArray2DF32Infer},
+	{name: "TestIdentityArray2DF32InferMismatch", test: TestIdentityArray2DF32InferMismatch},
+	{name: "TestAddVecF32InferRankMismatch", test: TestAddVecF32InferRankMismatch},
+	{name: "TestAddVecF32Funcs", test: TestAddVecF32Funcs},
+	{name: "TestAddPair", test: TestAddPair},
 
 }
 

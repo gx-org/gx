@@ -26,6 +26,7 @@ import (
 	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/interp/compeval"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/cfunc"
@@ -36,74 +37,71 @@ import (
 	"github.com/gx-org/gx/interp/materialise"
 )
 
-// New returns a new evaluator given a elements.
-func New(importer ir.Importer, pr *processor.Processor, gr compute.Function) (*engine.Registry, *Ops) {
-	ao := &Ops{
-		graph:   gr,
-		process: pr,
-	}
+func registryForOps(importer ir.Importer, ao *Ops) *engine.Registry {
 	return &engine.Registry{
 		Importer:       importer,
 		CompEvalEngine: compeval.Engine(),
 		HostEngine:     ao,
-		Processor:      pr,
+		Processor:      ao.process,
 		Runners:        interp.Runners(),
-		Trace:          pr.RegisterTrace,
-	}, ao
-}
-
-func unpackTypes(file *ir.File, src ir.Node, tp ir.Type) (*ir.StructType, []*ir.NamedType, error) {
-	switch tpT := tp.(type) {
-	case *ir.NamedType:
-		sType, nTypes, err := unpackTypes(file, src, tpT.Underlying.Val())
-		if err != nil {
-			return nil, nil, err
-		}
-		nTypes = append(nTypes, tpT)
-		return sType, nTypes, nil
-	case *ir.StructType:
-		return tpT, nil, nil
-	default:
-		return nil, nil, fmterr.InternalAt(file.FileSet(), src.Node(), "cannot unpack a tuple to type %T: not supported", tp)
+		Trace:          ao.process.RegisterTrace,
 	}
 }
 
-// GraphFromElement returns a graph given an element.
-func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, args []ir.Element) (compute.Function, error) {
+// newRegistry returns a new evaluator given a elements.
+func newRegistry(importer ir.Importer, pr *processor.Processor, gr compute.Function) (*engine.Registry, *Ops) {
+	ao := &Ops{
+		graph:   gr,
+		process: pr,
+	}
+	return registryForOps(importer, ao), ao
+}
+
+// GraphFromElement returns a graph and its output template elements given an element.
+// Used for control.While.
+func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, args []ir.Element) (compute.Function, []ir.Element, error) {
 	fn, ok := el.(engine.Func)
 	if !ok {
-		return nil, errors.Errorf("cannot get a graph from %T", el)
+		return nil, nil, errors.Errorf("cannot get a graph from %T", el)
 	}
 	subGraph, err := env.Engine().Graph().Closure()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	proc := processor.New()
-	subReg, subOps := New(env.Registry().Importer, proc, subGraph)
+	subOps := &Ops{
+		graph:   subGraph,
+		process: proc,
+	}
+	subReg := registryForOps(env.Registry().Importer, subOps)
 	fnIR := fn.FuncIR()
-	vis := newInputVisitor(subOps, fnIR)
-	paramFields := fnIR.FuncType().Params.Fields()
+	fType, err := cast.To[*ir.FuncType](fn.Type())
+	if err != nil {
+		return nil, nil, err
+	}
+	vis := newInputVisitor(subOps, fType, fnIR.File())
+	paramFields := fType.Params.Fields()
 	subArgs := make([]ir.Element, len(paramFields))
 	for i, param := range paramFields {
 		var err error
 		subArgs[i], err = vis.visitArg(param, i, args[i])
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	subEnv := env.Sub(subReg, subOps)
-	outElts, err := fn.Call(subEnv, call, nil, subArgs)
+	outElts, err := fn.Call(subEnv, call, fType, nil, subArgs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	outNodes, _, err := materialise.Flatten(subOps, outElts...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := subGraph.Return(outNodes, nil); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return subGraph, nil
+	return subGraph, outElts, nil
 }
 
 // CompiledFunc is a function compiled for a given receiver and argument shapes
@@ -111,6 +109,42 @@ func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, arg
 type CompiledFunc interface {
 	// Run the function for the given GX values.
 	Run(receiver hostio.Value, args []hostio.Value, tracer trace.Callback) ([]hostio.Value, error)
+}
+
+// FuncEval evaluates a function given some argument.
+type FuncEval struct {
+	itp *interp.Base
+	bld compute.Builder
+	mat *Ops
+}
+
+// New returns a new graph func evaluator.
+func New(dev *api.Device, name string, options []options.PackageOption) (*FuncEval, error) {
+	return newFuncEval(dev, name, options, processor.New())
+}
+
+func newFuncEval(dev *api.Device, name string, options []options.PackageOption, proc *processor.Processor) (*FuncEval, error) {
+	builder := dev.Runtime().Backend().Builder(name)
+	reg, mat := newRegistry(dev.Runtime().Builder(), proc, builder.Main())
+	itp, err := interp.New(reg, options)
+	if err != nil {
+		return nil, err
+	}
+	return &FuncEval{
+		itp: itp,
+		mat: mat,
+		bld: builder,
+	}, nil
+}
+
+// Interpreter used by the evaluator.
+func (fe *FuncEval) Interpreter() *interp.Base {
+	return fe.itp
+}
+
+// InputConverter returns the converter of the inputs of a function into elements.
+func (fe *FuncEval) InputConverter(fn ir.Func) hostio.InputConverter {
+	return newInputVisitor(fe.mat, fn.FuncType(), fn.File())
 }
 
 // Trace a function and returns a runner to run the function on the device.
@@ -125,25 +159,24 @@ func Trace(dev *api.Device, fn *ir.FuncDecl, receiver hostio.Value, args []hosti
 		}
 		err = fmterr.ToStackTraceError(err)
 	}()
-	// Create a new graph and evaluator for the interpreter.
-	proc := processor.New()
+	// Process arguments init.
 	fc := &togo.FuncInputs{Receiver: receiver, Args: hostio.ToElements(args)}
-	proc.ProcessInits(fc)
-	builder := dev.Runtime().Backend().Builder(fn.FullyQualifiedName())
-	reg, mat := New(dev.Runtime().Builder(), proc, builder.Main())
-	// Create the interpreter.
-	itp, err := interp.New(reg, options)
+	proc, err := processor.New().ProcessInits(fc)
+	if err != nil {
+		return nil, err
+	}
+	fe, err := newFuncEval(dev, fn.FullyQualifiedName(), options, proc)
 	if err != nil {
 		return nil, err
 	}
 	// Interpret the function with the evaluator to build the graph.
 	// The evaluation returns a single output element.
-	outs, err := itp.EvalFunc(newInputVisitor(mat, fn), fn, receiver, args)
+	outs, err := fe.itp.EvalFunc(newInputVisitor(fe.mat, fn.FuncType(), fn.File()), fn, receiver, args)
 	if err != nil {
 		return nil, err
 	}
 	// Compile the resulting graph given the output element.
-	return cfunc.Compile(dev, fn, proc, mat, builder, outs)
+	return cfunc.Compile(dev, fn, proc, fe.mat, fe.bld, outs)
 }
 
 // TraceAndRun traces fn, runs it on dev, transfers its outputs to the host,

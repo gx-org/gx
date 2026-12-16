@@ -1,0 +1,132 @@
+package pad
+
+import "shape"
+
+// Upstream: SpecialOps/Pad/EdgePadding
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1907-L1928
+func TestPadEdgePadding() [4][4]float32 {
+	x := [2][2]float32{
+		{1, 2},
+		{3, 4},
+	}
+	fill := float32(-1)
+	return shape.Pad[[][]int{{1, 1, 0}, {2, 0, 0}}](x, fill)
+	// Want:
+	// [4][4]float32{
+	// 	{-1, -1, -1, -1},
+	// 	{-1, -1, 1, 2},
+	// 	{-1, -1, 3, 4},
+	// 	{-1, -1, -1, -1},
+	// }
+}
+
+// Upstream: SpecialOps/Pad/InteriorPadding
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1930-L1951
+func TestPadInteriorPadding() [4][5]float32 {
+	x := [2][2]float32{
+		{1, 2},
+		{3, 4},
+	}
+	fill := float32(0)
+	return shape.Pad[[][]int{{1, 0, 1}, {0, 1, 2}}](x, fill)
+	// Want:
+	// [4][5]float32{
+	// 	{0, 0, 0, 0, 0},
+	// 	{1, 0, 0, 2, 0},
+	// 	{0, 0, 0, 0, 0},
+	// 	{3, 0, 0, 4, 0},
+	// }
+}
+
+// Upstream: SpecialOps/Pad/NegativeAndInteriorPadding
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1953-L1968
+func TestPadNegativeAndInteriorPadding() [3]float32 {
+	x := [3]float32{10, 20, 30}
+	fill := float32(-1)
+	return shape.Pad[[][]int{{-1, -1, 1}}](x, fill)
+	// Want:
+	// [3]float32{-1, 20, -1}
+}
+
+// Upstream: SpecialOps/Pad/NegativePadding
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1970-L1983
+func TestPadNegativePadding() [3]float32 {
+	x := [5]float32{10, 20, 30, 40, 50}
+	fill := float32(0)
+	return shape.Pad[[][]int{{-1, -1, 0}}](x, fill)
+	// Want:
+	// [3]float32{20, 30, 40}
+}
+
+// Upstream: SpecialOps/Pad/InteriorAndNegative2D
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1985-L2007
+func TestPadInteriorAndNegative2D() [3][5]int32 {
+	x := [2][3]int32{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	fill := int32(9)
+	return shape.Pad[[][]int{{1, -1, 1}, {-1, 1, 1}}](x, fill)
+	// Want:
+	// [3][5]int32{
+	// 	{9, 9, 9, 9, 9},
+	// 	{9, 2, 9, 3, 9},
+	// 	{9, 9, 9, 9, 9},
+	// }
+}
+
+// Upstream: SpecialOps/Pad/CropAllElements
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2009-L2023
+func TestPadCropAllElements() [2]float32 {
+	x := [3]float32{1, 2, 3}
+	fill := float32(7)
+	return shape.Pad[[][]int{{-4, 3, 0}}](x, fill)
+	// Want:
+	// [2]float32{7, 7}
+}
+
+// Upstream: SpecialOps/Pad/CropAllElementsFromEnd
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2025-L2039
+func TestPadCropAllElementsFromEnd() [2]float32 {
+	x := [3]float32{1, 2, 3}
+	fill := float32(7)
+	return shape.Pad[[][]int{{3, -4, 0}}](x, fill)
+	// Want:
+	// [2]float32{7, 7}
+}
+
+// Upstream: SpecialOps/Pad/NegativeStartAndEnd2D
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2041-L2065
+func TestPadNegativeStartAndEnd2D() [3][3]float32 {
+	x := [3][4]float32{
+		{1, 2, 3, 4},
+		{5, 6, 7, 8},
+		{9, 10, 11, 12},
+	}
+	fill := float32(0)
+	return shape.Pad[[][]int{{-1, 1, 0}, {1, -2, 0}}](x, fill)
+	// Want:
+	// [3][3]float32{
+	// 	{0, 5, 6},
+	// 	{0, 9, 10},
+	// 	{0, 0, 0},
+	// }
+}
+
+// Upstream: SpecialOps/Pad/PartialAxesConfigWithNegative
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2067-L2092
+func TestPadPartialAxesConfigWithNegative() [3][2]int32 {
+	x := [3][2]int32{
+		{1, 2},
+		{3, 4},
+		{5, 6},
+	}
+	fill := int32(0)
+	return shape.Pad[[][]int{{-1, -1, 1}}](x, fill)
+	// Want:
+	// [3][2]int32{
+	// 	{0, 0},
+	// 	{3, 4},
+	// 	{0, 0},
+	// }
+}

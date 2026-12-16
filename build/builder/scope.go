@@ -83,8 +83,8 @@ func defineStoreWithValue(scope localScope, store ir.Storage, value ir.Expr) boo
 	return scope.update(store, el) && evalOk && linkOk
 }
 
-func defineStoresFromCall(scope localScope, stmt *ir.AssignCallStmt) bool {
-	el, ok := evalExpr(scope, stmt.Call)
+func defineStoresFromCall(scope localScope, node ast.Node, call ir.Expr, storages []ir.Storage) bool {
+	el, ok := evalExpr(scope, call)
 	if !ok {
 		return false
 	}
@@ -92,18 +92,17 @@ func defineStoresFromCall(scope localScope, stmt *ir.AssignCallStmt) bool {
 	if err != nil {
 		return false
 	}
-	elts := tuple.Elements()
-	for i, el := range tuple.Elements() {
-		storage := stmt.List[i]
+	for i, elt := range tuple.Elements() {
+		storage := storages[i]
 		if storage == nil {
 			continue
 		}
-		elts[i], err = srcstore.Link(storage, el)
+		linked, err := srcstore.Link(storage, elt)
 		if err != nil {
-			ok = scope.Err().AppendAt(stmt.Node(), err)
+			ok = scope.Err().AppendAt(node, err)
 			continue
 		}
-		if !scope.update(storage, elts[i]) {
+		if !scope.update(storage, linked) {
 			ok = false
 		}
 	}

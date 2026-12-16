@@ -49,30 +49,63 @@ type gradMacro struct {
 	elements.MacroCall
 	unames *uname.Unique
 
-	wrt      wrt.WRT
+	target   ir.PkgFunc
+	recv     ir.Expr
+	wrtField *ir.Field
 	revgraph *revgraph.Graph
 }
 
 var _ ir.FuncASTBuilder = (*gradMacro)(nil)
 
-func findParamStorage(file *ir.File, src ir.Node, fn ir.Func, name string) (wrt.WRT, error) {
-	ftype := fn.FuncType()
-	recv := ftype.ReceiverField()
-	if recv != nil && recv.Name != nil {
-		if recv.Name.Name == name {
-			return wrt.BuildFromField(nil, recv)
+func findParamField(file *ir.File, src ir.Node, fn ir.Func, name string) (*ir.Field, error) {
+	if ir.ValidName(name) {
+		ftype := fn.FuncType()
+		if recv := ftype.ReceiverField(); recv != nil && recv.Name != nil && recv.Name.Name == name {
+			return recv, nil
+		}
+		if ftype.Params != nil {
+			if field := ftype.Params.FindField(name); field != nil {
+				return field, nil
+			}
 		}
 	}
-	field := fn.FuncType().Params.FindField(name)
-	if field == nil {
-		return nil, fmterr.Errorf(file.FileSet(), src.Node(), "no parameter named \"%s\" in %s", name, fn.ReferString(file))
+	return nil, fmterr.Errorf(file.FileSet(), src.Node(), "no parameter named %q in %s", name, fn.ReferString(file))
+}
+
+func registerPackageDecls(unames *uname.Unique, decls *ir.Declarations) {
+	for _, spec := range decls.Consts {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				unames.Register(expr.VName.Name)
+			}
+		}
 	}
-	return wrt.BuildFromField(nil, field)
+	for _, tp := range decls.Types {
+		if ir.ValidName(tp.Name()) {
+			unames.Register(tp.Name())
+		}
+	}
+	for _, fn := range decls.Funcs {
+		if ir.ValidName(fn.Name()) {
+			unames.Register(fn.Name())
+		}
+	}
+	for _, spec := range decls.Vars {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				unames.Register(expr.VName.Name)
+			}
+		}
+	}
 }
 
 // FuncGrad computes the gradient of a function.
 func FuncGrad(file *ir.File, call *ir.FuncCallExpr, mac *ir.Macro, args []ir.Element) (ir.MacroElement, error) {
 	fn, err := interp.PkgFuncFromElement(args[0])
+	if err != nil {
+		return nil, err
+	}
+	recv, err := extractReceiverIR(fn, call.Args[0])
 	if err != nil {
 		return nil, err
 	}
@@ -84,21 +117,35 @@ func FuncGrad(file *ir.File, call *ir.FuncCallExpr, mac *ir.Macro, args []ir.Ele
 	if err != nil {
 		return nil, err
 	}
-	wrtF, err := findParamStorage(file, call, fn, wrtS)
+	wrtField, err := findParamField(file, call, fn, wrtS)
 	if err != nil {
 		return nil, err
 	}
 	m := &gradMacro{
 		MacroCall: elements.NewMacroCall(mac, file, call),
 		unames:    uname.New(),
-		wrt:       wrtF,
+		target:    fn,
+		recv:      recv,
+		wrtField:  wrtField,
 	}
 	if m.revgraph, err = revgraph.New(&m.MacroCall, fn); err != nil {
 		return nil, err
 	}
+	m.unames.RegisterFieldNames(fType.GenParams.Fields)
 	m.unames.RegisterFieldNames(fType.Receiver)
 	m.unames.RegisterFieldNames(fType.Params)
 	m.unames.RegisterFieldNames(fType.Results)
+	if ir.ValidName(fn.Name()) {
+		m.unames.Register(fn.Name())
+	}
+	targetFile := fn.File()
+	for _, imp := range targetFile.Imports {
+		if ir.ValidName(imp.Name()) {
+			m.unames.Register(imp.Name())
+		}
+	}
+	registerPackageDecls(m.unames, targetFile.Package.Decls)
+	m.unames.Register(file.FindImport(mac.File().Package.Path()).Name())
 	return m, nil
 }
 
@@ -109,29 +156,61 @@ func typeParamsOf(fields *ir.FieldList) *ast.FieldList {
 	return fields.Src
 }
 
+func fieldGroupType(grp *ir.FieldGroup) ast.Expr {
+	if grp.Src != nil && grp.Src.Type != nil {
+		return grp.Src.Type
+	}
+	return grp.Type.Expr()
+}
+
+func nameFields(unames *uname.Unique, root string, list *ir.FieldList) *ast.FieldList {
+	if list == nil {
+		return nil
+	}
+	namedList := &ast.FieldList{
+		List: make([]*ast.Field, len(list.List)),
+	}
+	for iGroup, grp := range list.List {
+		var names []*ast.Ident
+		if len(grp.Fields) == 0 {
+			names = []*ast.Ident{{Name: unames.Name(root)}}
+		} else {
+			names = make([]*ast.Ident, len(grp.Fields))
+			for iField, field := range grp.Fields {
+				if ir.ValidIdent(field.Name) {
+					names[iField] = field.Name
+				} else {
+					names[iField] = &ast.Ident{Name: unames.Name(root)}
+				}
+			}
+		}
+		namedList.List[iGroup] = &ast.Field{
+			Names: names,
+			Type:  fieldGroupType(grp),
+		}
+	}
+	return namedList
+}
+
 func (m *gradMacro) BuildDecl(fn ir.PkgFunc) (*ir.File, ir.Expr, *ast.FuncDecl, bool) {
-	target := m.revgraph.Func()
-	fType := target.FuncType()
+	fType := m.target.FuncType()
 	results := &ast.FieldList{List: []*ast.Field{
-		&ast.Field{
-			Type: fType.Results.Fields()[0].Group.Type.Expr(),
+		{Type: fieldGroupType(fType.Results.Fields()[0].Group)},
+		{Type: fieldGroupType(m.wrtField.Group)},
+	}}
+	params := nameFields(m.unames, "par", fType.Params)
+	if params == nil {
+		params = &ast.FieldList{}
+	}
+	fDecl := &ast.FuncDecl{
+		Recv: nameFields(m.unames, "recv", fType.Receiver),
+		Type: &ast.FuncType{
+			TypeParams: typeParamsOf(fType.GenParams.Fields),
+			Params:     params,
+			Results:    results,
 		},
-	}}
-	for _, param := range fType.Params.Fields() {
-		results.List = append(results.List, &ast.Field{
-			Type: param.Group.Type.Expr(),
-		})
 	}
-	fDecl := &ast.FuncDecl{Type: &ast.FuncType{
-		TypeParams: typeParamsOf(fType.GenParams.Fields),
-		Params:     fType.Params.Src,
-		Results:    results,
-	}}
-	recv := fType.Receiver
-	if recv != nil {
-		fDecl.Recv = recv.Src
-	}
-	return target.File(), nil, fDecl, true
+	return m.target.File(), m.recv, fDecl, true
 }
 
 func (m *gradMacro) BuildBody(fetcher ir.Fetcher, fn ir.Func) (*ast.BlockStmt, bool) {
@@ -139,16 +218,29 @@ func (m *gradMacro) BuildBody(fetcher ir.Fetcher, fn ir.Func) (*ast.BlockStmt, b
 	imp := m.CallFile().FindImport(gradPkgFullName)
 	y := &ast.Ident{Name: m.unames.Name("y")}
 	resIdent := &ast.Ident{Name: m.unames.Name("res")}
-	outType := m.revgraph.Func().FuncType().Results.Fields()[0].Type()
+	outType := m.target.FuncType().Results.Fields()[0].Type()
 	vjps := m.revgraph.VJPs()
 	vjpVars := make([]ast.Expr, len(vjps))
-	vjpCalls := make([]ast.Expr, len(vjps))
+	var wrtVJP ast.Expr
 	for i, vjp := range vjps {
-		vjpVars[i] = &ast.Ident{Name: m.unames.Name(wrt.ToName(vjp.Name()) + "VJP")}
-		vjpCalls[i] = &ast.CallExpr{
-			Fun:  vjpVars[i],
-			Args: []ast.Expr{resIdent},
+		if vjp.Same([]*ir.Field{m.wrtField}) {
+			wrtVJP = &ast.Ident{Name: m.unames.Name(wrt.ToName(vjp.Name()) + "VJP")}
+			vjpVars[i] = wrtVJP
+		} else {
+			vjpVars[i] = &ast.Ident{Name: ir.Blank}
 		}
+	}
+	reverseArg := m.Call().Args[0].Expr()
+	if recvField := fn.FuncType().ReceiverField(); recvField != nil {
+		reverseArg = &ast.SelectorExpr{
+			X:   recvField.Name,
+			Sel: &ast.Ident{Name: m.target.Name()},
+		}
+	}
+	params := fn.FuncType().Params.Fields()
+	callArgs := make([]ast.Expr, len(params))
+	for i, param := range params {
+		callArgs[i] = param.Name
 	}
 	return &ast.BlockStmt{List: []ast.Stmt{
 		&ast.AssignStmt{
@@ -161,9 +253,9 @@ func (m *gradMacro) BuildBody(fetcher ir.Fetcher, fn ir.Func) (*ast.BlockStmt, b
 							X:   imp.NameDef(),
 							Sel: &ast.Ident{Name: "Reverse"},
 						},
-						Args: []ast.Expr{m.Call().Args[0].Expr()},
+						Args: []ast.Expr{reverseArg},
 					},
-					Args: []ast.Expr{fn.FuncType().Params.Fields()[0].Name},
+					Args: callArgs,
 				},
 			},
 		},
@@ -173,7 +265,13 @@ func (m *gradMacro) BuildBody(fetcher ir.Fetcher, fn ir.Func) (*ast.BlockStmt, b
 			Rhs: []ast.Expr{special.OneExpr().CastIfRequired(outType).AST()},
 		},
 		&ast.ReturnStmt{
-			Results: append([]ast.Expr{y}, vjpCalls...),
+			Results: []ast.Expr{
+				y,
+				&ast.CallExpr{
+					Fun:  wrtVJP,
+					Args: []ast.Expr{resIdent},
+				},
+			},
 		},
 	}}, true
 }

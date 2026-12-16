@@ -21,6 +21,7 @@ package shape_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -35,6 +36,7 @@ import (
 
 	gxdep0 "github.com/gx-org/gx/stdlib/bindings/go/cperrors_go_gx"
 	gxdep1 "github.com/gx-org/gx/stdlib/bindings/go/dtype_go_gx"
+	gxdep2 "github.com/gx-org/gx/stdlib/bindings/go/math/grad_go_gx"
 )
 
 // Force some package dependencies.
@@ -42,6 +44,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -57,7 +60,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package shape
@@ -69,13 +72,14 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
 	gxdep0 *gxdep0.PackageHandle
 	gxdep1 *gxdep1.PackageHandle
+	gxdep2 *gxdep2.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -92,9 +96,15 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
+	cacheCheckAxis      core.Func
+	cacheCheckAxisShape core.Func
+	cacheAxisSlice      core.Func
 	cacheCheckBroadcast core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -106,8 +116,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -123,8 +133,26 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
+	handle.gxdep2, err = gxdep2.Build(
+		handle.PackageCompileSetup.Setup(),
+	)
+	if err != nil {
+		return nil, err
+	}
 
 	// Initialise function and method caches.
+	handle.Funcs.cacheCheckAxis, err = handle.NewFunc("", "CheckAxis")
+	if err != nil {
+		return nil, err
+	}
+	handle.Funcs.cacheCheckAxisShape, err = handle.NewFunc("", "CheckAxisShape")
+	if err != nil {
+		return nil, err
+	}
+	handle.Funcs.cacheAxisSlice, err = handle.NewFunc("", "AxisSlice")
+	if err != nil {
+		return nil, err
+	}
 	handle.Funcs.cacheCheckBroadcast, err = handle.NewFunc("", "CheckBroadcast")
 	if err != nil {
 		return nil, err
@@ -133,12 +161,145 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	return handle, nil
 }
 
+// CheckAxis verifies that axis is a valid non-negative index into axes and returns axis.
+//
+// gx:compeval
+func (f *Funcs) CheckAxis(arg0 *types.Slice[types.Atom[int]], arg1 types.Atom[int]) (_ types.Atom[int], err error) {
+	var args []hostio.Value = core.GXValues(
+		arg0, // axes []int
+		arg1, // axis int
+	)
+	var rn grapheval.CompiledFunc
+	rn, err = f.cacheCheckAxis.Build(nil, args)
+	if err != nil {
+		return
+	}
+	var outputs []hostio.Value
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
+	if err != nil {
+		return
+	}
+
+	out0Value, ok := outputs[0].(hostio.Array)
+	if !ok {
+		err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+		return
+	}
+	out0 := types.NewAtom[int](out0Value)
+
+	return out0, nil
+}
+
+// CheckAxisShape verifies that axis is a valid non-negative index into axes and returns axes.
+//
+// gx:compeval
+func (f *Funcs) CheckAxisShape(arg0 *types.Slice[types.Atom[int]], arg1 types.Atom[int]) (_ *types.Slice[types.Atom[int]], err error) {
+	var args []hostio.Value = core.GXValues(
+		arg0, // axes []int
+		arg1, // axis int
+	)
+	var rn grapheval.CompiledFunc
+	rn, err = f.cacheCheckAxisShape.Build(nil, args)
+	if err != nil {
+		return
+	}
+	var outputs []hostio.Value
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
+	if err != nil {
+		return
+	}
+
+	out0Slice, ok := outputs[0].(*elements.Slice)
+	if !ok {
+		err = fmt.Errorf("cannot use value %T to set []<no value>: not a slice", outputs[0])
+		return
+	}
+	out0Elements := make([]types.Atom[int], out0Slice.Len())
+	for i, out0Element := range out0Slice.Elements() {
+		out0HandleI, ok := out0Element.(hostio.Value)
+		if !ok {
+			err = fmt.Errorf("cannot use element %d of type %T: not a GX value", i, out0Element)
+			return
+		}
+
+		out0ElmtIValue, ok := out0HandleI.(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", out0HandleI, reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0ElmtI := types.NewAtom[int](out0ElmtIValue)
+
+		out0Elements[i] = out0ElmtI
+	}
+	out0, err := types.NewSlice[types.Atom[int]](
+		out0Slice.Type(),
+		out0Elements,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return out0, nil
+}
+
+// AxisSlice validates axis against axes and returns it as a single-element slice.
+//
+// gx:compeval
+func (f *Funcs) AxisSlice(arg0 *types.Slice[types.Atom[int]], arg1 types.Atom[int]) (_ *types.Slice[types.Atom[int]], err error) {
+	var args []hostio.Value = core.GXValues(
+		arg0, // axes []int
+		arg1, // axis int
+	)
+	var rn grapheval.CompiledFunc
+	rn, err = f.cacheAxisSlice.Build(nil, args)
+	if err != nil {
+		return
+	}
+	var outputs []hostio.Value
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
+	if err != nil {
+		return
+	}
+
+	out0Slice, ok := outputs[0].(*elements.Slice)
+	if !ok {
+		err = fmt.Errorf("cannot use value %T to set []<no value>: not a slice", outputs[0])
+		return
+	}
+	out0Elements := make([]types.Atom[int], out0Slice.Len())
+	for i, out0Element := range out0Slice.Elements() {
+		out0HandleI, ok := out0Element.(hostio.Value)
+		if !ok {
+			err = fmt.Errorf("cannot use element %d of type %T: not a GX value", i, out0Element)
+			return
+		}
+
+		out0ElmtIValue, ok := out0HandleI.(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", out0HandleI, reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0ElmtI := types.NewAtom[int](out0ElmtIValue)
+
+		out0Elements[i] = out0ElmtI
+	}
+	out0, err := types.NewSlice[types.Atom[int]](
+		out0Slice.Type(),
+		out0Elements,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return out0, nil
+}
+
 // gx:compeval
 func (f *Funcs) CheckBroadcast(arg0 *types.Slice[types.Atom[int]], arg1 *types.Slice[types.Atom[int]]) (_ *types.Slice[types.Atom[int]], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // s1 []int
-		arg1.Bridge().GXValue(), // s2 []int
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // s1 []int
+		arg1, // s2 []int
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheCheckBroadcast.Build(nil, args)
 	if err != nil {
@@ -205,11 +366,6 @@ func (h *handleDType) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleDType) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleDType) String() string {
 	bld := strings.Builder{}
@@ -229,6 +385,11 @@ var (
 	_ types.Bridger = (*DType)(nil)
 	_ types.Bridge  = (*handleDType)(nil)
 )
+
+// GXValue returns the GX value.
+func (h *handleDType) GXValue() hostio.Value {
+	return h.owner.value
+}
 
 func (val DType) String() string {
 	return val.handle.String()
@@ -253,7 +414,7 @@ func (t *Types) NewDType() *DType {
 	s := &DType{}
 	typ := t.handle.IR().Decls.TypeByName("DType")
 	s.handle = handleDType{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -301,11 +462,6 @@ func (h *handleShape) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleShape) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleShape) String() string {
 	bld := strings.Builder{}
@@ -336,6 +492,19 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleShape) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleShape) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.DType != nil {
+		structVal.SetField("DType", h.owner.DType.Bridge().GXValue())
+	}
+	if h.owner.Dimensions != nil {
+		structVal.SetField("Dimensions", h.owner.Dimensions.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalShape populates the receiver fields with device handles.
@@ -414,7 +583,7 @@ func (t *Types) NewShape() *Shape {
 	s := &Shape{}
 	typ := t.handle.IR().Decls.TypeByName("Shape")
 	s.handle = handleShape{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}

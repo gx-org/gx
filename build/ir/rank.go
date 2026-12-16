@@ -231,10 +231,54 @@ func (r *Rank) Specialise(spec Specialiser) (ArrayRank, bool) {
 	return &Rank{Src: r.Src, Ax: axes}, ok
 }
 
-// UnifyWith unifies the rank with a given target.
-func (r *Rank) UnifyWith(uni Unifier, arg ArrayRank) bool {
-	targets := arg.Axes()
-	for _, ax := range r.Ax {
+func isUnpackAxis(ax AxisLengths) bool {
+	_, ok := ax.AsExpr().(*UnpackExpr)
+	return ok
+}
+
+func exprHasUnifiableParam(uni Unifier, x Expr) bool {
+	switch xT := x.(type) {
+	case *Ident:
+		genParam, ok := xT.Stor.(*GenericNonTypeParam)
+		return ok && uni.HasParam(genParam)
+	case *UnpackExpr:
+		return exprHasUnifiableParam(uni, xT.X)
+	case *VarArgsIndex:
+		return exprHasUnifiableParam(uni, xT.X)
+	default:
+		return false
+	}
+}
+
+func rankHasUnifiableParam(uni Unifier, axes []AxisLengths) bool {
+	for _, ax := range axes {
+		if exprHasUnifiableParam(uni, ax.AsExpr()) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Rank) findUnpackAxis() (int, int) {
+	unpackIdx := -1
+	unpackCount := 0
+	for i, ax := range r.Ax {
+		if !isUnpackAxis(ax) {
+			continue
+		}
+		if unpackIdx < 0 {
+			unpackIdx = i
+		}
+		unpackCount++
+	}
+	return unpackIdx, unpackCount
+}
+
+func unifySingleAxes(uni Unifier, axes, targets []AxisLengths) bool {
+	for _, ax := range axes {
+		if len(targets) > 0 && isUnpackAxis(targets[0]) {
+			return uni.Err().Appendf(uni.Source(), "cannot infer single axis %s from slice unpack %s", ax.SourceString(nil), targets[0].SourceString(nil))
+		}
 		var ok bool
 		targets, ok = ax.UnifyWith(uni, targets)
 		if !ok {
@@ -242,6 +286,35 @@ func (r *Rank) UnifyWith(uni Unifier, arg ArrayRank) bool {
 		}
 	}
 	return true
+}
+
+// UnifyWith unifies the rank with a given target.
+func (r *Rank) UnifyWith(uni Unifier, arg ArrayRank) bool {
+	targets := arg.Axes()
+	unpackIdx, unpackCount := r.findUnpackAxis()
+	if unpackCount == 0 {
+		return unifySingleAxes(uni, r.Ax, targets)
+	}
+	if !rankHasUnifiableParam(uni, r.Ax) {
+		return true
+	}
+	if unpackCount > 1 {
+		return uni.Err().Appendf(uni.Source(), "cannot unify rank %s: multiple slice unpack axes are not supported", r.SourceString(nil))
+	}
+	minAxes := len(r.Ax) - 1
+	if len(targets) < minAxes {
+		return uni.Err().Appendf(uni.Source(), "cannot unify rank %s: got %d axis(es), want at least %d", r.SourceString(nil), len(targets), minAxes)
+	}
+	trailing := len(r.Ax) - unpackIdx - 1
+	split := len(targets) - trailing
+	if !unifySingleAxes(uni, r.Ax[:unpackIdx], targets[:unpackIdx]) {
+		return false
+	}
+	if !unifySingleAxes(uni, r.Ax[unpackIdx+1:], targets[split:]) {
+		return false
+	}
+	_, ok := r.Ax[unpackIdx].UnifyWith(uni, targets[unpackIdx:split])
+	return ok
 }
 
 // Instantiate the rank into another rank.

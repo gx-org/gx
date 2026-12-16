@@ -21,6 +21,7 @@ package cartpole_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -43,6 +44,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -58,7 +60,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/cartpole
@@ -70,8 +72,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -92,13 +94,16 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheCartpoleReset     core.Func
 	cacheCartpoleStep      core.Func
 	cacheCartpoleState     core.Func
 	cacheCartpoleFullState core.Func
 	cacheNew               core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -110,8 +115,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -148,7 +153,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 }
 
 func (f *Funcs) New() (_ *Cartpole, err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNew.Build(nil, args)
 	if err != nil {
@@ -191,11 +196,6 @@ func (h *handleCartpole) NamedType() *ir.NamedType {
 // Bridger returns the Go object owning this handle.
 func (h *handleCartpole) Bridger() types.Bridger {
 	return h.owner
-}
-
-// GXValue returns the GX value.
-func (h *handleCartpole) GXValue() hostio.Value {
-	return h.owner.value
 }
 
 // String representation of the handle.
@@ -264,6 +264,55 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleCartpole) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleCartpole) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.gravity != nil {
+		structVal.SetField("gravity", h.owner.gravity.Bridge().GXValue())
+	}
+	if h.owner.massCart != nil {
+		structVal.SetField("massCart", h.owner.massCart.Bridge().GXValue())
+	}
+	if h.owner.massPole != nil {
+		structVal.SetField("massPole", h.owner.massPole.Bridge().GXValue())
+	}
+	if h.owner.totalMass != nil {
+		structVal.SetField("totalMass", h.owner.totalMass.Bridge().GXValue())
+	}
+	if h.owner.length != nil {
+		structVal.SetField("length", h.owner.length.Bridge().GXValue())
+	}
+	if h.owner.poleMassLength != nil {
+		structVal.SetField("poleMassLength", h.owner.poleMassLength.Bridge().GXValue())
+	}
+	if h.owner.forceMag != nil {
+		structVal.SetField("forceMag", h.owner.forceMag.Bridge().GXValue())
+	}
+	if h.owner.tau != nil {
+		structVal.SetField("tau", h.owner.tau.Bridge().GXValue())
+	}
+	if h.owner.thetaThresholdRadians != nil {
+		structVal.SetField("thetaThresholdRadians", h.owner.thetaThresholdRadians.Bridge().GXValue())
+	}
+	if h.owner.xThreshold != nil {
+		structVal.SetField("xThreshold", h.owner.xThreshold.Bridge().GXValue())
+	}
+	if h.owner.x != nil {
+		structVal.SetField("x", h.owner.x.Bridge().GXValue())
+	}
+	if h.owner.xDot != nil {
+		structVal.SetField("xDot", h.owner.xDot.Bridge().GXValue())
+	}
+	if h.owner.theta != nil {
+		structVal.SetField("theta", h.owner.theta.Bridge().GXValue())
+	}
+	if h.owner.thetaDot != nil {
+		structVal.SetField("thetaDot", h.owner.thetaDot.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalCartpole populates the receiver fields with device handles.
@@ -417,7 +466,7 @@ func (t *Types) NewCartpole() *Cartpole {
 	s := &Cartpole{}
 	typ := t.handle.IR().Decls.TypeByName("Cartpole")
 	s.handle = handleCartpole{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -627,7 +676,7 @@ func (h *handleCartpole) SetField(field *ir.Field, val types.Bridge) error {
 }
 
 func (recv *Cartpole) Reset() (_ *Cartpole, err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheCartpoleReset.Build(recv.value, args)
 	if err != nil {
@@ -651,9 +700,9 @@ func (recv *Cartpole) Reset() (_ *Cartpole, err error) {
 }
 
 func (recv *Cartpole) Step(arg0 types.Atom[float32]) (_ *Cartpole, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // action float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // action float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheCartpoleStep.Build(recv.value, args)
 	if err != nil {
@@ -677,7 +726,7 @@ func (recv *Cartpole) Step(arg0 types.Atom[float32]) (_ *Cartpole, err error) {
 }
 
 func (recv *Cartpole) State() (_ types.Array[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheCartpoleState.Build(recv.value, args)
 	if err != nil {
@@ -700,7 +749,7 @@ func (recv *Cartpole) State() (_ types.Array[float32], err error) {
 }
 
 func (recv *Cartpole) FullState() (_ types.Array[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheCartpoleFullState.Build(recv.value, args)
 	if err != nil {

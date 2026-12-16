@@ -1,0 +1,6 @@
+package init_process_err
+
+func testInitProcessExprError() [4]float64 {
+	var a [4]float64 = [4][]float64{2, 3} // ERROR array of slices is not supported
+	return a
+}

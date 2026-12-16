@@ -1,0 +1,95 @@
+package sameorscalar
+
+import "shape"
+
+// Test options:
+// setStatic dim int 3
+
+var dim int
+
+//gx:compeval
+func TestSameOrScalarCompeval() ([]int, []int, []int, []int, []int, []int, []int, []int, []int) {
+	return shape.SameOrScalar([]int{}),
+		shape.SameOrScalar([]int{2, 3}),
+		shape.SameOrScalar([]int{}, []int{}),
+		shape.SameOrScalar([]int{}, []int{2, 3}),
+		shape.SameOrScalar([]int{2, 3}, []int{}),
+		shape.SameOrScalar([]int{2, 3}, []int{2, 3}),
+		shape.SameOrScalar([]int{}, []int{}, []int{}),
+		shape.SameOrScalar([]int{}, []int{4}, []int{}),
+		shape.SameOrScalar([]int{4}, []int{}, []int{4}, []int{4})
+	// Want:
+	// 0: []int{}
+	// 1: []int{2, 3}
+	// 2: []int{}
+	// 3: []int{2, 3}
+	// 4: []int{2, 3}
+	// 5: []int{2, 3}
+	// 6: []int{}
+	// 7: []int{4}
+	// 8: []int{4}
+}
+
+func sameOrScalar3[S1, S2, S3 []int](a [S1...]float32, b [S2...]float32, c [S3...]float32) [shape.SameOrScalar(S1, S2, S3)...]float32 {
+	var out [shape.SameOrScalar(S1, S2, S3)...]float32
+	return out
+}
+
+func sameGeneric[S []int](a, b [S...]float32) [shape.SameOrScalar(S, S)...]float32 {
+	var out [shape.SameOrScalar(S, S)...]float32
+	return out
+}
+
+func unpackedGeneric[S []int](a [2][S...]float32) [shape.SameOrScalar([]int{2, S...}, []int{})...]float32 {
+	var out [shape.SameOrScalar([]int{2, S...}, []int{})...]float32
+	return out
+}
+
+func genericWithFixed[S []int](a [S...]float32, b [2]float32) [shape.SameOrScalar(S, []int{2}, []int{})...]float32 {
+	var out [shape.SameOrScalar(S, []int{2}, []int{})...]float32
+	return out
+}
+
+func scalarThenGeneric[S []int](a float32, b [S...]float32) [shape.SameOrScalar([]int{}, S)...]float32 {
+	var out [shape.SameOrScalar([]int{}, S)...]float32
+	return out
+}
+
+func genericThenFixed[S []int](a [S...]float32, b [2]float32) [shape.SameOrScalar(S, []int{2})...]float32 {
+	var out [shape.SameOrScalar(S, []int{2})...]float32
+	return out
+}
+
+func symbolicWithScalar() [shape.SameOrScalar([]int{dim}, []int{})...]int32 {
+	var out [shape.SameOrScalar([]int{dim}, []int{})...]int32
+	return out
+}
+
+func TestSameOrScalarGenericAndSymbolic() (float32, [2]float32, [2][2]float32, [2]float32, [2]float32, float32, [2]float32, [2]float32, [2]float32, [dim]int32) {
+	x2 := [2]float32{1, 2}
+	x22 := [2][2]float32{{1, 2}, {3, 4}}
+	return sameOrScalar3(float32(5), float32(6), float32(7)),
+		sameGeneric(x2, x2),
+		unpackedGeneric(x22),
+		genericWithFixed(float32(0), x2),
+		genericWithFixed(x2, x2),
+		scalarThenGeneric(float32(1), float32(7)),
+		scalarThenGeneric(float32(1), x2),
+		genericThenFixed(float32(9), x2),
+		genericThenFixed(x2, x2),
+		symbolicWithScalar()
+	// Want:
+	// 0: float32(0)
+	// 1: [2]float32{0, 0}
+	// 2: [2][2]float32{
+	// 	{0, 0},
+	// 	{0, 0},
+	// }
+	// 3: [2]float32{0, 0}
+	// 4: [2]float32{0, 0}
+	// 5: float32(0)
+	// 6: [2]float32{0, 0}
+	// 7: [2]float32{0, 0}
+	// 8: [2]float32{0, 0}
+	// 9: [3]int32{0, 0, 0}
+}

@@ -120,7 +120,7 @@ func (s *FuncType) equal(tpcmp TypeEval, other *FuncType) (bool, error) {
 	if s == other {
 		return true, nil
 	}
-	recvOk, err := s.Receiver.Type().Equal(tpcmp, other.Receiver.Type())
+	recvOk, err := s.Receiver.EqualTypes(tpcmp, other.Receiver)
 	if !recvOk || err != nil {
 		return recvOk, err
 	}
@@ -128,15 +128,11 @@ func (s *FuncType) equal(tpcmp TypeEval, other *FuncType) (bool, error) {
 }
 
 func (s *FuncType) equalParamsResults(tpcmp TypeEval, other *FuncType) (bool, error) {
-	paramsOk, err := s.Params.Type().Equal(tpcmp, other.Params.Type())
-	if err != nil {
-		return false, err
+	paramsOk, err := s.Params.EqualTypes(tpcmp, other.Params)
+	if !paramsOk || err != nil {
+		return paramsOk, err
 	}
-	resultsOk, err := s.Results.Type().Equal(tpcmp, other.Results.Type())
-	if err != nil {
-		return false, err
-	}
-	return paramsOk && resultsOk, nil
+	return s.Results.EqualTypes(tpcmp, other.Results)
 }
 
 // ReceiverField returns a field representing the receiver of the function, or nil if the function has no receiver.
@@ -260,11 +256,8 @@ func (s *FuncType) varArgs() *VarArgsType {
 func (s *FuncType) SpecialiseFType(spec Specialiser) (*FuncType, bool) {
 	res := *s
 	res.origin = s.originFType()
-	res.GenParams.Fields = cloneFields(s.GenParams.Fields, &cloner{
-		group: cloneGroup,
-		field: skipIfDefined(spec),
-	})
-	res.GenParams.Values = spec.Values()
+	var genericsOk bool
+	res.GenParams, genericsOk = s.GenParams.Specialise(spec, spec.Target() == s)
 	var ok bool
 	cl := &cloner{
 		group: specialiseGroup(spec, &ok),
@@ -274,7 +267,7 @@ func (s *FuncType) SpecialiseFType(spec Specialiser) (*FuncType, bool) {
 	res.Params = cloneFields(s.Params, cl)
 	res.Results = cloneFields(s.Results, cl)
 	res.VarArgs = res.varArgs()
-	return &res, ok
+	return &res, genericsOk && ok
 }
 
 // ArgIndexToParamField returns the field corresponding to an argument index.

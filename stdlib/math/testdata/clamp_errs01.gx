@@ -1,0 +1,39 @@
+package clamp_errs01
+
+import "math"
+
+func testClipMinShapeMismatch() [3]float32 {
+	return math.Clip([3]float32{1, 2, 3}, [2]float32{0, 1}, float32(5)) // ERROR cannot use array of shape []int{3} as scalar or array of shape []int{2} (expect same shape)
+}
+
+func testClipMaxShapeMismatch() [2]float32 {
+	return math.Clip([2]float32{1, 2}, float32(0), [3]float32{1, 2, 3}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testClipMinMaxMismatchScalarX() [2]float32 {
+	return math.Clip(float32(1), [2]float32{0, 1}, [3]float32{1, 2, 3}) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{3} (expect same shape)
+}
+
+func testClipRankMismatch() [2]float32 {
+	return math.Clip([2]float32{1, 2}, [2][1]float32{{0}, {1}}, float32(5)) // ERROR cannot use array of shape []int{2} as scalar or array of shape []int{2, 1} (expect same shape)
+}
+
+func testClipSymbolicShapeMismatch[dimA, dimB int](x, min [dimA]float32, max [dimB]float32) [dimA]float32 {
+	return math.Clip(x, min, max) // ERROR cannot use array of shape []int{dimA} as scalar or array of shape []int{dimB} (expect same shape)
+}
+
+func testClipDTypeMismatch() [2]float32 {
+	return math.Clip(
+		[2]float32{1, 2},
+		int32(0), // ERROR type int32 does not match type float32 for T
+		float32(3),
+	)
+}
+
+func testClipBool() [2]bool {
+	return math.Clip(
+		[2]bool{true, false}, // ERROR bool does not satisfy dtype.Nums
+		false,                // ERROR bool does not satisfy dtype.Nums
+		true,                 // ERROR bool does not satisfy dtype.Nums
+	)
+}

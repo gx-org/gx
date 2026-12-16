@@ -1,0 +1,11 @@
+package init_block_err
+
+func fUint32() uint32
+
+func testInitBlockPartialError() float32 {
+	var (
+		a int32   = fUint32() // ERROR cannot use uint32 as int32 value in assignment
+		b float32 = 1
+	)
+	return b
+}

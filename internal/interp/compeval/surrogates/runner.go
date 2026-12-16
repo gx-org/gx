@@ -32,29 +32,29 @@ func Runner() engine.Runners {
 }
 
 // FuncDecl runs a function implemented in GX.
-func (runner) FuncDecl(fDecl *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return Call(call)
+func (runner) FuncDecl(fDecl *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return Call(call, fType)
 }
 
 // FuncLit runs a function literal.
-func (runner) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
-	return Call(call)
+func (runner) FuncLit(lit *ir.FuncLit, env *engine.Env, ctx *context.Context, call *ir.FuncCallExpr, fType *ir.FuncType, args []ir.Element) ([]ir.Element, error) {
+	return Call(call, fType)
 }
 
 // Builtin runs a function provided by a backend.
-func (runner) Builtin(fn *ir.FuncBuiltin, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return Call(call)
+func (runner) Builtin(fn *ir.FuncBuiltin, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return Call(call, fType)
 }
 
 // Keyword runs a keyword in GX.
-func (runner) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return Call(call)
+func (runner) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return Call(call, fType)
 }
 
 // CallFrom returns surrogate values for all results of a function simulating a function call.
 // Root is used as the parent of the surrogate values returned in the result.
-func CallFrom(root storepath.Path, call *ir.FuncCallExpr) ([]ir.Element, error) {
-	res := call.Callee.FuncType().Results.Fields()
+func CallFrom(root storepath.Path, fType *ir.FuncType) ([]ir.Element, error) {
+	res := fType.Results.Fields()
 	els := make([]ir.Element, len(res))
 	for i, ri := range res {
 		var err error
@@ -67,6 +67,6 @@ func CallFrom(root storepath.Path, call *ir.FuncCallExpr) ([]ir.Element, error) 
 }
 
 // Call returns surrogate values for all results of a function simulating a function call.
-func Call(call *ir.FuncCallExpr) ([]ir.Element, error) {
-	return CallFrom(storepath.NewUniqueIR(call), call)
+func Call(call *ir.FuncCallExpr, fType *ir.FuncType) ([]ir.Element, error) {
+	return CallFrom(storepath.NewUniqueIR(call), fType)
 }

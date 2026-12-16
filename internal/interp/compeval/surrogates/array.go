@@ -70,13 +70,10 @@ func (a *array) Type() ir.Type {
 	return a.typ
 }
 
+// EvalShape returns the shape of the array.
+// Returns an invalid shape if the shape is generic.
 func (a *array) EvalShape() (shapes.Shape, error) {
-	if a.typ.Rank().IsAtomic() {
-		return shapes.Shape{
-			DType: a.typ.DataType().Kind().DType(),
-		}, nil
-	}
-	return shapes.Invalid(), nil
+	return cpevops.EvalShape(a.typ)
 }
 
 // Length returns the evaluation of the len built-in.

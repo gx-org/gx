@@ -24,7 +24,7 @@ import (
 	"github.com/gx-org/gx/interp/engine"
 )
 
-func evalArrays(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalArrays(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	if len(genArgs) != 2 {
 		return nil, fmterr.Internalf("incorrect number of generic arguments: got %d but want 2", len(genArgs))
 	}
@@ -36,7 +36,7 @@ func evalArrays(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	if err != nil {
 		return nil, err
 	}
-	return findLeaves(env, call, genType.Value(), nums.Value(), checkFieldType)
+	return findLeaves(env, call, fType, genType.Value(), nums.Value(), checkFieldType)
 }
 
 func checkFieldType(env *engine.Env, field *ir.Field, nums ir.Type) bool {
@@ -58,7 +58,7 @@ func checkFieldType(env *engine.Env, field *ir.Field, nums ir.Type) bool {
 // nums is the type argument constraining the data type of the fields.
 type keepFunc func(env *engine.Env, field *ir.Field, nums ir.Type) bool
 
-func findLeaves(env *engine.Env, call *ir.FuncCallExpr, defType, nums ir.Type, keep keepFunc) ([]ir.Element, error) {
+func findLeaves(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, defType, nums ir.Type, keep keepFunc) ([]ir.Element, error) {
 	under := ir.Underlying(defType)
 	structType, ok := under.(*ir.StructType)
 	if !ok {
@@ -69,7 +69,7 @@ func findLeaves(env *engine.Env, call *ir.FuncCallExpr, defType, nums ir.Type, k
 	if err != nil {
 		return nil, err
 	}
-	slice, err := elements.NewSlice(call.Type(), paths)
+	slice, err := elements.NewSlice(fType.Results.Type(), paths)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func parseStruct(env *engine.Env, prefix storepath.Path, tp *ir.StructType, nums
 	return leaves, nil
 }
 
-func evalArrayFromPath(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalArrayFromPath(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	fieldIndex, err := cast.To[engine.FieldIndex](args[1])
 	if err != nil {
 		return nil, err

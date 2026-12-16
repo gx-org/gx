@@ -97,6 +97,8 @@ func New(path storepath.Path, typ ir.Type) (Element, error) {
 		return newSliceType(path, typT), nil
 	case *ir.GenericTypeParam:
 		return newGenericType(path, typT), nil
+	case *ir.TupleType:
+		return newTupleType(path, typT)
 	case ir.TypeMethods:
 		return newInterface(path, typT)
 	default:

@@ -15,9 +15,6 @@
 package types
 
 import (
-	"fmt"
-
-	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/dtypes/gotype"
 	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
@@ -45,13 +42,9 @@ var _ Atom[int64] = (*DeviceAtom[int64])(nil)
 
 // NewDeviceAtom returns a new Go array given a device value managed by GX.
 func NewDeviceAtom[T gotype.Supported](val *hostio.DeviceArray) *DeviceAtom[T] {
+	validateDeviceValue[T](val, deviceAtomBinding)
 	atomic := &DeviceAtom[T]{}
 	atomic.baseBridge = newBaseBridge(atomic, val)
-	shapeGot := val.Shape()
-	dtypeWant := dtypes.FromGenericsType[T]()
-	if shapeGot.DType != dtypeWant || !shapeGot.IsScalar() {
-		panic(fmt.Sprintf("assigning GX device value of shape %s to a Go binding atom of type %s", shapeGot.String(), dtypeWant.String()))
-	}
 	return atomic
 }
 

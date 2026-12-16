@@ -128,6 +128,7 @@ type (
 	// Unifier provides methods to unify types.
 	Unifier interface {
 		ErrSource
+		HasParam(GenericParam) bool
 		DefineType(genType *GenericTypeParam, typ Type) bool
 		DefineNonType(genAxis *GenericNonTypeParam, expr Expr) bool
 	}
@@ -593,12 +594,18 @@ type ExprWithUnify interface {
 	UnifyWith(uni Unifier, targets []AxisLengths) ([]AxisLengths, bool)
 }
 
-func unifyExpr(uni Unifier, targets []AxisLengths, x Expr) ([]AxisLengths, bool) {
-	xUni, canSpecialise := x.(ExprWithUnify)
-	if !canSpecialise {
-		return targets, true
+func consumeAxis(targets []AxisLengths) []AxisLengths {
+	if len(targets) == 0 {
+		return nil
 	}
-	return xUni.UnifyWith(uni, targets)
+	return targets[1:]
+}
+
+func unifyExpr(uni Unifier, targets []AxisLengths, x Expr) ([]AxisLengths, bool) {
+	if xUni, canUnify := x.(ExprWithUnify); canUnify {
+		return xUni.UnifyWith(uni, targets)
+	}
+	return consumeAxis(targets), true
 }
 
 // IsNonTypeGeneric returns true if the type is a non-type generic.

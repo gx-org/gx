@@ -61,7 +61,7 @@ func (f Pos) Position() token.Position {
 
 // Errorf returns a formatted compiler error for the user.
 func (f Pos) Errorf(format string, a ...any) error {
-	return f.Error(errors.Errorf(format, a...))
+	return f.Error(errors.WithStack(fmt.Errorf(format, a...)))
 }
 
 // PosString returns a position as a string that can be used for an error.

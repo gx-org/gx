@@ -21,6 +21,7 @@ import (
 	"github.com/gx-org/gx/build/importers"
 	"github.com/gx-org/gx/build/ir"
 	irh "github.com/gx-org/gx/build/ir/irhelper"
+	"github.com/gx-org/gx/src/gx/ast"
 	"github.com/gx-org/gx/stdlib"
 )
 
@@ -127,32 +128,170 @@ func F() int32 {
 `,
 			Err: "redeclared in this block",
 		},
-	)
+		func() testbuild.Decl {
+			spec := &ir.VarSpec{TypeV: ir.Float32Type()}
+			aVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("a"),
+				Val:   irh.IntNumberAs(2, ir.Float32Type()),
+			}
+			spec.Exprs = []*ir.VarExpr{aVar}
+			return testbuild.Decl{
+				Src: `
+func F() float32 {
+	var a float32 = 2
+	return a
 }
-
-func TestLocalVarErrors(t *testing.T) {
-	testbuild.Run(t,
+`,
+				Want: []ir.IR{
+					&ir.FuncDecl{
+						FType: irh.FuncType(
+							nil, nil,
+							irh.Fields(),
+							irh.Fields(ir.Float32Type()),
+						),
+						Body: irh.Block(
+							&ir.DeclStmt{Decls: []*ir.VarSpec{spec}},
+							&ir.ReturnStmt{Results: []ir.Expr{irh.Ident(aVar)}},
+						),
+					},
+				},
+			}
+		}(),
+		func() testbuild.Decl {
+			spec := &ir.VarSpec{}
+			aVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("a"),
+				Typ:   ir.IntType(),
+				Val:   irh.IntNumberAs(2, ir.IntType()),
+			}
+			spec.Exprs = []*ir.VarExpr{aVar}
+			return testbuild.Decl{
+				Src: `
+func F() int {
+	var a = 2
+	return a
+}
+`,
+				Want: []ir.IR{
+					&ir.FuncDecl{
+						FType: irh.FuncType(
+							nil, nil,
+							irh.Fields(),
+							irh.Fields(ir.IntType()),
+						),
+						Body: irh.Block(
+							&ir.DeclStmt{Decls: []*ir.VarSpec{spec}},
+							&ir.ReturnStmt{Results: []ir.Expr{irh.Ident(aVar)}},
+						),
+					},
+				},
+			}
+		}(),
+		func() testbuild.Decl {
+			spec := &ir.VarSpec{}
+			aVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("a"),
+				Typ:   ir.IntType(),
+				Val:   irh.IntNumberAs(1, ir.IntType()),
+			}
+			bVar := &ir.VarExpr{
+				Decl:  spec,
+				VName: irh.IdentAST("b"),
+				Typ:   ir.Float32Type(),
+				Val: &ir.CastExpr{
+					X:   irh.IntNumberAs(2, ir.Float32Type()),
+					Typ: ir.Float32Type(),
+				},
+			}
+			spec.Exprs = []*ir.VarExpr{aVar, bVar}
+			return testbuild.Decl{
+				Src: `
+func F() (int, float32) {
+	var a, b = 1, float32(2)
+	return a, b
+}
+`,
+				Want: []ir.IR{
+					&ir.FuncDecl{
+						FType: irh.FuncType(
+							nil, nil,
+							irh.Fields(),
+							irh.Fields(ir.IntType(), ir.Float32Type()),
+						),
+						Body: irh.Block(
+							&ir.DeclStmt{Decls: []*ir.VarSpec{spec}},
+							&ir.ReturnStmt{Results: []ir.Expr{irh.Ident(aVar), irh.Ident(bVar)}},
+						),
+					},
+				},
+			}
+		}(),
+		localVarPairCase(`
+func pair() (int32, float32) { return 1, 2 }
+func F() (int32, float32) {
+	var a, b = pair()
+	return a, b
+}
+`, nil, ir.Int32Type(), ir.Float32Type()),
+		localVarPairCase(`
+func pair() (float32, float32) { return 1, 2 }
+func F() (float32, float32) {
+	var a, b float32 = pair()
+	return a, b
+}
+`, ir.Float32Type(), ir.Float32Type(), ir.Float32Type()),
 		testbuild.Decl{
 			Src: `
-func f() uint32
-
-func F() int32 {
-	var a int32
-	a = f() // ERROR cannot use uint32 as int32 value in assignment
-	return a
+func pair() (float32, uint32) { return 1, 2 }
+func F() float32 {
+	var a, b Undef = pair() // ERROR undefined: Undef
+	return 0
 }
 `,
 		},
 		testbuild.Decl{
 			Src: `
-func f() (float32, uint32)
+//gx:compeval
+func fCompevalPairRequire(n int) (int, int) {
+	require(n > 0)
+	return n, n + 1
+}
 
-func F() int32 {
-	var a int32
-	_, a = f() // ERROR cannot use uint32 as int32 value in assignment
-	return a
+func F() int {
+	var a, b = fCompevalPairRequire(0) // ERROR condition n > 0 not satisfied
+	return a + b
 }
 `,
 		},
 	)
+}
+
+func localVarPairCase(src string, explicitType ir.Type, t0, t1 ir.Type) testbuild.Decl {
+	pairDecl := &ir.FuncDecl{
+		Src:   &ast.FuncDecl{Name: irh.IdentAST("pair")},
+		FType: irh.FuncType(nil, nil, irh.Fields(), irh.Fields(t0, t1)),
+		Body:  irh.SingleReturn(irh.IntNumberAs(1, t0), irh.IntNumberAs(2, t1)),
+	}
+	spec := &ir.VarSpec{TypeV: explicitType, Call: &ir.FuncCallExpr{Callee: irh.FuncExpr(pairDecl)}}
+	aVar, bVar := &ir.VarExpr{Decl: spec, VName: irh.IdentAST("a")}, &ir.VarExpr{Decl: spec, VName: irh.IdentAST("b")}
+	if explicitType == nil {
+		aVar.Typ, bVar.Typ = t0, t1
+	}
+	spec.Exprs = []*ir.VarExpr{aVar, bVar}
+	return testbuild.Decl{
+		Src: src,
+		Want: []ir.IR{
+			pairDecl,
+			&ir.FuncDecl{
+				FType: irh.FuncType(nil, nil, irh.Fields(), irh.Fields(t0, t1)),
+				Body: irh.Block(
+					&ir.DeclStmt{Decls: []*ir.VarSpec{spec}},
+					&ir.ReturnStmt{Results: []ir.Expr{irh.Ident(aVar), irh.Ident(bVar)}},
+				),
+			},
+		},
+	}
 }

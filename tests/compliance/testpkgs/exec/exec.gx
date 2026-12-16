@@ -1,0 +1,14 @@
+// Package exec provides GX functions for Exec backend compliance tests.
+package exec
+
+// NegAndConst negates x and returns a constant int64 array alongside it.
+//
+// Upstream: Exec/CompileAndExecute
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/exec.go#L16-L70
+//
+// Intent: compiled once via Go bindings with runtime parameter x and executed
+// repeatedly with different host and device inputs to test backend compilation,
+// input buffer transfer, and executable reuse alongside a constant output.
+func NegAndConst(x [3]float32) ([3]float32, [3]int64) {
+	return -x, [3]int64{1, 2, 3}
+}

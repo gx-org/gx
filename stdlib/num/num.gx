@@ -112,6 +112,32 @@ func vjpReduceMax[Axis []int, Shape []int, nums dtype.Nums](x [Shape...]nums) (
 // gx:@grad.SetVJP(vjpReduceMax)
 func ReduceMax[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
+func vjpReduceMaxKeep[Axis int, S []int, T dtype.Nums](x [S...]T) (
+	[shape.CheckAxisShape(S, Axis)...]T,
+	func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T,
+) {
+	fwd := ReduceMaxKeep[Axis](x)
+	vjp := func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T {
+		// Location indicators: 1 where x is equal to its maximum along Axis, 0 elsewhere.
+		locations := [S...]T(x == [S...]T(fwd))
+		axis := shape.AxisSlice(S, Axis)
+		// Split the gradient evenly across tied maximums.
+		counts := Sum[axis](locations)
+		totalRes := Sum[axis]([S...]T(res))
+		d := [shape.AxesSetOnes(S, Axis)...]T(totalRes / counts)
+		return locations * shape.Broadcast[S](d)
+	}
+	return fwd, vjp
+}
+
+// ReduceMaxKeep computes maximums along Axis while keeping the input shape via broadcasting.
+//
+// gx:@grad.SetVJP(vjpReduceMaxKeep)
+func ReduceMaxKeep[Axis int, S []int, T dtype.Nums](x [S...]T) [shape.CheckAxisShape(S, Axis)...]T {
+	m := ReduceMax[shape.AxisSlice(S, Axis)](x)
+	return [shape.CheckAxisShape(S, Axis)...]T(shape.Broadcast[S]([shape.AxesSetOnes(S, Axis)...]T(m)))
+}
+
 // ReduceMin computes minimums along the specified axes.
 func ReduceMin[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
 
@@ -136,8 +162,41 @@ func ReduceLogicalOr[Axis []int, Shape []int](x [Shape...]bool) [shape.ReduceAxe
 // ReduceLogicalXor computes the logical XOR along the specified axes.
 func ReduceLogicalXor[Axis []int, Shape []int](x [Shape...]bool) [shape.ReduceAxes(Shape, Axis...)...]bool
 
+// Vector-Jacobian Product (VJP) closure for reverse-mode automatic differentiation.
+func vjpSum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) (
+	[shape.ReduceAxes(Shape, Axis...)...]DType,
+	func(res [shape.ReduceAxes(Shape, Axis...)...]DType) [Shape...]DType,
+) {
+	fwd := Sum[Axis](x)
+	vjp := func(res [shape.ReduceAxes(Shape, Axis...)...]DType) [Shape...]DType {
+		resKeepAxes := [shape.AxesSetOnes(Shape, Axis...)...]DType(res)
+		return shape.Broadcast[Shape](resKeepAxes)
+	}
+	return fwd, vjp
+}
+
 // Sum along axes.
+// gx:@grad.SetVJP(vjpSum)
 func Sum[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [shape.ReduceAxes(Shape, Axis...)...]DType
+
+func vjpReduceSumKeep[Axis int, S []int, T dtype.Nums](x [S...]T) (
+	[shape.CheckAxisShape(S, Axis)...]T,
+	func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T,
+) {
+	fwd := ReduceSumKeep[Axis](x)
+	vjp := func(res [shape.CheckAxisShape(S, Axis)...]T) [S...]T {
+		return [S...]T(ReduceSumKeep[Axis]([S...]T(res)))
+	}
+	return fwd, vjp
+}
+
+// ReduceSumKeep computes sums along Axis while keeping the input shape via broadcasting.
+//
+// gx:@grad.SetVJP(vjpReduceSumKeep)
+func ReduceSumKeep[Axis int, S []int, T dtype.Nums](x [S...]T) [shape.CheckAxisShape(S, Axis)...]T {
+	s := Sum[shape.AxisSlice(S, Axis)](x)
+	return [shape.CheckAxisShape(S, Axis)...]T(shape.Broadcast[S]([shape.AxesSetOnes(S, Axis)...]T(s)))
+}
 
 // Iota generates an array given a shape where elements starts from 0 and are incremented by 1 along a given axis index.
 func Iota[S []int, nums dtype.Nums](ax int) [S...]nums
@@ -170,12 +229,36 @@ func EinsumOut[XContract, XBatch, YContract, YBatch []int, Output dtype.Nums, XS
 // Accumulator as the accumulator dtype and Output as the output dtype.
 func EinsumAccOut[XContract, XBatch, YContract, YBatch []int, Accumulator, Output dtype.Nums, XShape, YShape []int, T dtype.Nums](x [XShape...]T, y [YShape...]T) [einsumAxes(XShape, XContract, XBatch, YShape, YContract, YBatch)...]Output
 
-//gx:compeval
-func whereShape(sc, st, sf []int) []int
+// Reduce all axes when Target is scalar (AllAxes(Target) is empty); otherwise drop all axes.
+func reduceScalar[T dtype.Nums, Target, Out []int](x [Out...]T) [Target...]T {
+	return [Target...]T(Sum[shape.ReduceAxes(shape.AllAxes(Out), shape.AllAxes(Target)...)](x))
+}
+
+func vjpWhere[T dtype.Nums, SC, ST, SF []int](cond [SC...]bool, onTrue [ST...]T, onFalse [SF...]T) (
+	[shape.SameOrScalar(SC, ST, SF)...]T,
+	func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SC...]bool,
+	func(res [shape.SameOrScalar(SC, ST, SF)...]T) [ST...]T,
+	func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SF...]T,
+) {
+	fwd := Where(cond, onTrue, onFalse)
+	vjpCond := func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SC...]bool {
+		return [SC...]bool(false)
+	}
+	// Mask via Where rather than multiplying by float(cond) so Inf/NaN in unselected lanes yields 0.
+	vjpOnTrue := func(res [shape.SameOrScalar(SC, ST, SF)...]T) [ST...]T {
+		return reduceScalar[T, ST](Where(cond, res, T(0)))
+	}
+	vjpOnFalse := func(res [shape.SameOrScalar(SC, ST, SF)...]T) [SF...]T {
+		return reduceScalar[T, SF](Where(cond, T(0), res))
+	}
+	return fwd, vjpCond, vjpOnTrue, vjpOnFalse
+}
 
 // Where returns elements chosen from onTrue or onFalse depending on cond.
 // Each operand may be a scalar or an array; all non-scalar operands must have the same shape.
-func Where[T dtype.Nums, SC, ST, SF []int](cond [SC...]bool, onTrue [ST...]T, onFalse [SF...]T) [whereShape(SC, ST, SF)...]T
+//
+// gx:@grad.SetVJP(vjpWhere)
+func Where[T dtype.Nums, SC, ST, SF []int](cond [SC...]bool, onTrue [ST...]T, onFalse [SF...]T) [shape.SameOrScalar(SC, ST, SF)...]T
 
 //gx:compeval
 func convGeneralShape(
@@ -231,3 +314,29 @@ func ReduceWindowMax[Window, Strides, BaseDilations, WindowDilations []int, Padd
 // Empty Window, BaseDilations, and WindowDilations default to 1 per axis; empty Strides defaults
 // to Window; empty Paddings defaults to {0, 0} per axis.
 func ReduceWindowMin[Window, Strides, BaseDilations, WindowDilations []int, Paddings [][]int, Shape []int, T dtype.Nums](x [Shape...]T) [reduceWindowShape(Shape, Window, Strides, BaseDilations, WindowDilations, Paddings)...]T
+
+// Identity returns an array or scalar with the same value as x.
+func Identity[T dtype.Nums, S []int](x [S...]T) [S...]T
+
+//gx:compeval
+func selectAndScatterShape(operandShape, sourceShape, window, strides []int, paddings [][]int) []int
+
+// SelectAndScatterMax runs sliding windows over operand, selects the maximum element in each
+// window (breaking ties by first index in row-major order), and scatters source values by addition
+// to the selected positions in the output.
+// Empty Window defaults to 1 per axis; empty Strides defaults to Window; empty Paddings defaults
+// to {0, 0} per axis.
+func SelectAndScatterMax[Window, Strides []int, Paddings [][]int, OperandShape, SourceShape []int, T dtype.Nums](operand [OperandShape...]T, source [SourceShape...]T) [selectAndScatterShape(OperandShape, SourceShape, Window, Strides, Paddings)...]T
+
+// SelectAndScatterMin runs sliding windows over operand, selects the minimum element in each
+// window (breaking ties by first index in row-major order), and scatters source values by addition
+// to the selected positions in the output.
+// Empty Window defaults to 1 per axis; empty Strides defaults to Window; empty Paddings defaults
+// to {0, 0} per axis.
+func SelectAndScatterMin[Window, Strides []int, Paddings [][]int, OperandShape, SourceShape []int, T dtype.Nums](operand [OperandShape...]T, source [SourceShape...]T) [selectAndScatterShape(OperandShape, SourceShape, Window, Strides, Paddings)...]T
+
+//gx:compeval
+func checkReverseAxes(shape, axes []int) []int
+
+// Reverse reverses elements of x along the specified axes.
+func Reverse[Axes []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [checkReverseAxes(Shape, Axes)...]DType

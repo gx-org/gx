@@ -1,0 +1,51 @@
+package conv_input_dilations
+
+import "num"
+
+// Upstream: DynamicOps/ConvGeneralInputDilations/StaticInputDilations
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dynamic.go#L1126-L1149
+func TestStaticInputDilations() [1][1][5]float32 {
+	input := [1][1][3]float32{{{1, 2, 3}}}
+	kernel := [1][1][3]float32{{{1, 2, 3}}}
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{1, 0, 2},
+		[]int{0, 1, 2},
+		[]int{1},
+		[][]int{{1, 1}},
+		[]int{2},
+		[]int{},
+		1,
+		1,
+	](input, kernel)
+	// Want:
+	// [1][1][5]float32{
+	// 	{
+	// 		{2, 7, 4, 11, 6},
+	// 	},
+	// }
+}
+
+// Upstream: DynamicOps/ConvGeneralInputDilations/NegativePaddingAndInputDilations
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/dynamic.go#L1151-L1173
+func TestNegativePaddingAndInputDilations() [1][1][1]float32 {
+	input := [1][1][3]float32{{{1, 2, 3}}}
+	kernel := [1][1][3]float32{{{1, 2, 3}}}
+	return num.ConvGeneral[
+		[]int{0, 1, 2},
+		[]int{1, 0, 2},
+		[]int{0, 1, 2},
+		[]int{1},
+		[][]int{{-1, -1}},
+		[]int{2},
+		[]int{},
+		1,
+		1,
+	](input, kernel)
+	// Want:
+	// [1][1][1]float32{
+	// 	{
+	// 		{4},
+	// 	},
+	// }
+}

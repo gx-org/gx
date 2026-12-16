@@ -97,6 +97,18 @@ struct cgx_function_find_result {
 	cgx_error error;
 };
 
+// cgx_function_spec_result is the return value for cgx_function_spec().
+struct cgx_function_spec_result {
+	cgx_function function;
+	cgx_error error;
+};
+
+// cgx_function_infer_result is the return value for cgx_function_infer().
+struct cgx_function_infer_result {
+	cgx_function function;
+	cgx_error error;
+};
+
 // cgx_function_run_result is the return value for cgx_function_run().
 struct cgx_function_run_result {
 	cgx_value* values;
@@ -161,6 +173,13 @@ struct cgx_value_host_buffer_result {
 // cgx_value_field_get_result is the return value for cgx_value_get_struct.
 struct cgx_value_field_get_result {
 	cgx_value value;
+	cgx_error error;
+};
+
+// cgx_value_slice_elements_result is the return value for cgx_value_slice_elements().
+struct cgx_value_slice_elements_result {
+	cgx_value* elements;
+	uint32_t num_elements;
 	cgx_error error;
 };
 
@@ -262,6 +281,8 @@ extern void cgx_free_list_interfaces_result(struct cgx_list_interfaces_result* r
 extern struct cgx_type_find_result cgx_type_find(cgx_package cgxPackage, cchar_t* cname);
 extern GoUint8 cgx_function_has(cgx_package cgxPackage, cchar_t* funcNamePtr);
 extern struct cgx_function_find_result cgx_function_find(cgx_package cgxPackage, cchar_t* funcNamePtr);
+extern struct cgx_function_spec_result cgx_function_spec(cgx_function cgxFunction, int genArgCount, cgx_value* cgxGenArgs);
+extern struct cgx_function_infer_result cgx_function_infer(cgx_function cgxFunction, int argCount, cgx_value* args);
 extern struct cgx_function_run_result cgx_function_run(cgx_function cgxFunction, cgx_value cgxReceiver, int argCount, cgx_value* args);
 extern cchar_t* cgx_function_name(cgx_function cgxFunction);
 extern cchar_t* cgx_function_string(cgx_function cgxFunction);
@@ -291,6 +312,8 @@ extern struct cgx_value_get_uint64_result cgx_value_get_uint64(cgx_value cgxValu
 extern struct cgx_value_host_buffer_result cgx_value_host_buffer(cgx_value cgxValue);
 extern cgx_error cgx_value_field_set(cgx_value crecv, cchar_t* fieldNamePtr, cgx_value cval);
 extern struct cgx_value_field_get_result cgx_value_field_get(cgx_value crecv, cchar_t* fieldNamePtr);
+extern struct cgx_value_slice_elements_result cgx_value_slice_elements(cgx_value cgxValue);
+extern void cgx_free_value_slice_elements_result(struct cgx_value_slice_elements_result* res);
 extern cgx_type cgx_value_get_type(cgx_package cgxPackage, cgx_value cgxValue);
 extern cchar_t* cgx_value_string(cgx_value cgxValue);
 extern cgx_shape cgx_shape_new(enum cgx_value_kind dtype, cint64_t* axisLengths, int axisLengthsSize);

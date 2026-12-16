@@ -1,0 +1,33 @@
+package const06
+
+import "math/grad"
+
+const (
+	fwd0 = float32(3)
+	res  = float32(2)
+)
+
+func f(x float32) float32 {
+	return (x + fwd0) / res
+}
+
+func TestConstNameCollision() (float32, float32) {
+	vjp := grad.Reverse(f)
+	trace(vjp)
+	y, bck := vjp(5)
+	return y, bck(1)
+	// Want:
+	// 0: float32(4)
+	// 1: float32(0.5)
+	// Trace:
+	// const06.gx:0
+	// 	func(x float32) (float32, func(res_1 float32) float32) {
+	// 		fwd0_1 := x + fwd0
+	// 		fwd1 := fwd0_1 / res
+	// 		selfVJPFunc := func(res_1 float32) float32 {
+	// 			bck1x := res_1 / res
+	// 			return bck1x
+	// 		}
+	// 		return fwd1, selfVJPFunc
+	// 	}
+}

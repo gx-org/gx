@@ -1,0 +1,40 @@
+package transpose
+
+import "shape"
+
+// Upstream: SpecialOps/Transpose
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L1627-L1654
+func TestTranspose() [4][2][3]float32 {
+	x := [2][3][4]float32{
+		{
+			{0, 1, 2, 3},
+			{4, 5, 6, 7},
+			{8, 9, 10, 11},
+		},
+		{
+			{12, 13, 14, 15},
+			{16, 17, 18, 19},
+			{20, 21, 22, 23},
+		},
+	}
+	return shape.TransposeAxes[[]int{2, 0, 1}](x)
+	// Want:
+	// [4][2][3]float32{
+	// 	{
+	// 		{0, 4, 8},
+	// 		{12, 16, 20},
+	// 	},
+	// 	{
+	// 		{1, 5, 9},
+	// 		{13, 17, 21},
+	// 	},
+	// 	{
+	// 		{2, 6, 10},
+	// 		{14, 18, 22},
+	// 	},
+	// 	{
+	// 		{3, 7, 11},
+	// 		{15, 19, 23},
+	// 	},
+	// }
+}

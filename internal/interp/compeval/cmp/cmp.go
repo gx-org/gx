@@ -20,6 +20,7 @@ import (
 
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/internal/interp/coreiface"
 	"github.com/gx-org/gx/interp/engine"
 )
 
@@ -57,7 +58,7 @@ func ToAlgExpr(eva ir.Evaluator, el ir.Element) (Expr, error) {
 
 // Equal compares if elements are equal.
 func Equal(eva ir.Evaluator, x, y ir.Element) (bool, error) {
-	if ir.IsUnknown(x.Type(), y.Type()) {
+	if coreiface.HasUnknown(x) || coreiface.HasUnknown(y) {
 		return true, nil
 	}
 	xAlg, err := ToAlgExpr(eva, x)

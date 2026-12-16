@@ -190,3 +190,16 @@ func CastNumber(fetcher FileWithError, expr Expr, target Type) (*NumberCastExpr,
 	}
 	return cast, true
 }
+
+// IntLiteral returns the value of an integer literal, possibly cast to a type.
+// Returns false if x is not an integer literal or if its value does not fit in an int64.
+func IntLiteral(x Expr) (int, bool) {
+	if cast, ok := x.(*NumberCastExpr); ok {
+		x = cast.X
+	}
+	lit, ok := x.(*NumberInt)
+	if !ok || !lit.Val.IsInt64() {
+		return 0, false
+	}
+	return int(lit.Val.Int64()), true
+}

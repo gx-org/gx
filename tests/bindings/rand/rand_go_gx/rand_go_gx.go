@@ -21,6 +21,7 @@ package rand_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -43,6 +44,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -58,7 +60,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/rand
@@ -70,8 +72,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -92,12 +94,15 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheNew                  core.Func
 	cacheSample               core.Func
 	cacheSampleBool           core.Func
 	cacheSampleUniformFloat64 core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -109,8 +114,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -144,9 +149,9 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 
 // New returns a new Rand instance given a seed.
 func (f *Funcs) New(arg0 types.Atom[int64]) (_ *gxdep0.Rand, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // seed int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // seed int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNew.Build(nil, args)
 	if err != nil {
@@ -171,9 +176,9 @@ func (f *Funcs) New(arg0 types.Atom[int64]) (_ *gxdep0.Rand, err error) {
 
 // Sample the first few numbers from a number generator.
 func (f *Funcs) Sample(arg0 types.Atom[int64]) (_ types.Array[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // seed int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // seed int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheSample.Build(nil, args)
 	if err != nil {
@@ -197,9 +202,9 @@ func (f *Funcs) Sample(arg0 types.Atom[int64]) (_ types.Array[float32], err erro
 
 // SampleBool the first few booleans from a number generator.
 func (f *Funcs) SampleBool(arg0 types.Atom[int64]) (_ types.Array[bool], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // seed int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // seed int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheSampleBool.Build(nil, args)
 	if err != nil {
@@ -223,9 +228,9 @@ func (f *Funcs) SampleBool(arg0 types.Atom[int64]) (_ types.Array[bool], err err
 
 // SampleUniformFloat64 a million uniform float64s from a number generator.
 func (f *Funcs) SampleUniformFloat64(arg0 types.Atom[int64]) (_ types.Array[float64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // seed int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // seed int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheSampleUniformFloat64.Build(nil, args)
 	if err != nil {

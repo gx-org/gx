@@ -56,7 +56,6 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("EinsumAcc", evalEinsumAcc),
 		builtin.ImplementBuiltin("EinsumOut", evalEinsumOut),
 		builtin.ImplementBuiltin("EinsumAccOut", evalEinsumAccOut),
-		builtin.ImplementBuiltin("whereShape", evalWhereShape),
 		builtin.ImplementBuiltin("Where", evalWhere),
 		builtin.ImplementBuiltin("convGeneralShape", evalConvGeneralShape),
 		builtin.ImplementBuiltin("ConvGeneral", evalConvGeneral),
@@ -65,10 +64,29 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("ReduceWindowProduct", evalReduceWindow(compute.ReduceOpProduct)),
 		builtin.ImplementBuiltin("ReduceWindowMax", evalReduceWindow(compute.ReduceOpMax)),
 		builtin.ImplementBuiltin("ReduceWindowMin", evalReduceWindow(compute.ReduceOpMin)),
+		builtin.ImplementBuiltin("Identity", evalIdentity),
+		builtin.ImplementBuiltin("selectAndScatterShape", evalSelectAndScatterShape),
+		buildSelectAndScatter("SelectAndScatterMax", func(g compute.Function) selectAndScatterFunc { return g.SelectAndScatterMax }),
+		buildSelectAndScatter("SelectAndScatterMin", func(g compute.Function) selectAndScatterFunc { return g.SelectAndScatterMin }),
+		builtin.ImplementBuiltin("checkReverseAxes", checkReverseAxes),
+		builtin.ImplementBuiltin("Reverse", evalReverse),
 	},
 }
 
-func evalDotGeneral(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalIdentity(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	mat := builtin.Materialiser(env)
+	x, err := materialise.Element(mat, args[0])
+	if err != nil {
+		return nil, err
+	}
+	op, err := env.Engine().Graph().Identity(x)
+	if err != nil {
+		return nil, err
+	}
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
+}
+
+func evalDotGeneral(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	xNode, xShape, err := materialise.ElementWithShape(mat, args[0])
 	if err != nil {
@@ -83,10 +101,10 @@ func evalDotGeneral(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, gen
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
-func evalArgMinMax(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element, outputDType dtypes.DType, isMin bool) ([]ir.Element, error) {
+func evalArgMinMax(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element, outputDType dtypes.DType, isMin bool) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	argNode, err := materialise.Element(mat, args[0])
 	if err != nil {
@@ -101,34 +119,34 @@ func evalArgMinMax(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.El
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
-func evalArgMax(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return evalArgMinMax(env, call, genArgs, args, irkind.Int.DType(), false)
+func evalArgMax(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalArgMinMax(env, call, fType, genArgs, args, irkind.Int.DType(), false)
 }
 
-func evalArgMin(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return evalArgMinMax(env, call, genArgs, args, irkind.Int.DType(), true)
+func evalArgMin(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalArgMinMax(env, call, fType, genArgs, args, irkind.Int.DType(), true)
 }
 
-func evalArgMaxOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalArgMaxOut(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	outputDType, err := elements.DTypeFromElement(genArgs[1])
 	if err != nil {
 		return nil, err
 	}
-	return evalArgMinMax(env, call, genArgs, args, outputDType, false)
+	return evalArgMinMax(env, call, fType, genArgs, args, outputDType, false)
 }
 
-func evalArgMinOut(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalArgMinOut(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	outputDType, err := elements.DTypeFromElement(genArgs[1])
 	if err != nil {
 		return nil, err
 	}
-	return evalArgMinMax(env, call, genArgs, args, outputDType, true)
+	return evalArgMinMax(env, call, fType, genArgs, args, outputDType, true)
 }
 
-func evalReduce(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element, reduce func(x compute.Value, axes ...int) (compute.Value, error)) ([]ir.Element, error) {
+func evalReduce(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element, reduce func(x compute.Value, axes ...int) (compute.Value, error)) ([]ir.Element, error) {
 	axisIndices, err := elements.Map(elements.IntFromElement, genArgs[0])
 	if err != nil {
 		return nil, err
@@ -145,21 +163,21 @@ func evalReduce(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
-func evalReduceSum(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return evalReduce(env, call, recv, genArgs, args, env.Engine().Graph().ReduceSum)
+func evalReduceSum(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalReduce(env, call, fType, recv, genArgs, args, env.Engine().Graph().ReduceSum)
 }
 
-func evalReduceMax(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return evalReduce(env, call, recv, genArgs, args, env.Engine().Graph().ReduceMax)
+func evalReduceMax(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return evalReduce(env, call, fType, recv, genArgs, args, env.Engine().Graph().ReduceMax)
 }
 
 type reduceFunc = func(x compute.Value, axes ...int) (compute.Value, error)
 
 func buildReduce(name string, f func(graph compute.Function) reduceFunc) builtin.Builder {
-	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-		return evalReduce(env, call, recv, genArgs, args, f(env.Engine().Graph()))
+	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+		return evalReduce(env, call, fType, recv, genArgs, args, f(env.Engine().Graph()))
 	})
 }

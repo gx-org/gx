@@ -29,6 +29,22 @@ func TestGenericSlice(t *testing.T) {
 	gocgx.TestGenericSlice(t)
 }
 
+func TestFunctionSpec(t *testing.T) {
+	gocgx.TestFunctionSpec(t)
+}
+
+func TestFunctionSpecMultipleArgs(t *testing.T) {
+	gocgx.TestFunctionSpecMultipleArgs(t)
+}
+
+func TestFunctionSpecParams(t *testing.T) {
+	gocgx.TestFunctionSpecParams(t)
+}
+
+func TestFunctionInfer(t *testing.T) {
+	gocgx.TestFunctionInfer(t)
+}
+
 func TestValueHostBufferToHostError(t *testing.T) {
 	gocgx.TestValueHostBufferToHostError(t)
 }
@@ -37,6 +53,14 @@ func TestValueGetFetchError(t *testing.T) {
 	gocgx.TestValueGetFetchError(t)
 }
 
+func TestValueSliceElements(t *testing.T) {
+	gocgx.TestValueSliceElements(t)
+}
+
 func TestInvalidHandlePanic(t *testing.T) {
 	gocgx.TestInvalidHandlePanic(t)
+}
+
+func TestValueShapeAfterFinalize(t *testing.T) {
+	gocgx.TestValueShapeAfterFinalize(t)
 }

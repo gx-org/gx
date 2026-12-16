@@ -12,17 +12,82 @@ type UseS struct {
 	s S[float32]
 }
 
+type GenTag[T any] struct {
+	a float32
+}
+
+type UseGenTag struct {
+	g GenTag[float32]
+}
+
+type ConcreteFloat float32
+
+// StVec is a generic structure storing a vector of float32 given its size.
+type StVec[Size int] struct {
+	Val [Size]float32
+}
+
 // Floats returns an array of generic floats.
 func Floats[T dtype.Floats]() [2]T {
 	return [2]T{2, 3}
 }
 
-// VecF32 returns an vector of float32 given a size.
-func VecF32[Size int]() [Size]float32 {
+// TakeGenArray takes an array of generic floats.
+func TakeGenArray[T dtype.Floats](x [2]T) float32 {
+	return 0
+}
+
+// TakeConcreteArray takes an array of a concrete named float32 type.
+func TakeConcreteArray(x [2]ConcreteFloat) float32 {
+	return float32(x[0])
+}
+
+// ZeroVecF32 returns an vector of float32 given a size.
+func ZeroVecF32[Size int]() [Size]float32 {
 	return [Size]float32{}
 }
 
-// ArrayF32 returns an array of float32 given a shape.
-func ArrayF32[Size []int]() [Size...]float32 {
+// ZeroArray2DF32 returns an array of float32 given a shape.
+func ZeroArray2DF32[Rows, Cols int]() [Rows][Cols]float32 {
+	return [Rows][Cols]float32{}
+}
+
+// ZeroArrayF32 returns an array of float32 given a shape.
+func ZeroArrayF32[Size []int]() [Size...]float32 {
 	return [Size...]float32{}
+}
+
+// CstVecF32 returns an vector of float32 given a size.
+func CstVecF32[Size int](c float32) [Size]float32 {
+	return [Size]float32(c)
+}
+
+// CstArrayF32 returns an array of float32 given a shape.
+func CstArrayF32[Size []int](c float32) [Size...]float32 {
+	return [Size...]float32(c)
+}
+
+// AddVecF32 adds two vectors of float32 given their size.
+func AddVecF32[Size int](x, y [Size]float32) [Size]float32 {
+	return x + y
+}
+
+// AddArrayF32 adds two arrays of float32 given their shape.
+func AddArrayF32[Size []int](x, y [Size...]float32) [Size...]float32 {
+	return x + y
+}
+
+// IdentityArray2DF32 returns its argument, a 2D array of float32 given its axis lengths.
+func IdentityArray2DF32[Rows, Cols int](x [Rows][Cols]float32) [Rows][Cols]float32 {
+	return x
+}
+
+// NewStVec returns a vector structure given its size.
+func NewStVec[Size int](val [Size]float32) StVec[Size] {
+	return StVec[Size]{Val: val}
+}
+
+// AddStVecs adds two vector structures given their size.
+func AddStVecs[Size int](x, y StVec[Size]) StVec[Size] {
+	return StVec[Size]{Val: x.Val + y.Val}
 }

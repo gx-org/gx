@@ -51,8 +51,20 @@ const (
 // Abs returns the absolute value of x.
 func Abs[T dtype.Nums, S []int]([S...]T) [S...]T
 
+// BitCount returns the number of bits set to one in each element of x.
+func BitCount[T dtype.Ints, S []int](x [S...]T) [S...]T
+
 // Ceil returns the ceiling of x.
 func Ceil[T dtype.Nums, S []int]([S...]T) [S...]T
+
+// Clip clamps each element of x to the inclusive range [min, max].
+// Each operand may be a scalar or an array sharing the same shape; a scalar x
+// is broadcast when either bound is an array. When min > max, behavior follows
+// the backend Clamp op and may differ from jax.numpy.clip (which returns max).
+func Clip[T dtype.Nums, SX, SMin, SMax []int](x [SX...]T, min [SMin...]T, max [SMax...]T) [shape.SameOrScalar(SX, SMin, SMax)...]T
+
+// Clz returns the number of leading zero bits in each element of x.
+func Clz[T dtype.Ints, S []int](x [S...]T) [S...]T
 
 // Cos returns the cosine of x.
 func Cos[T dtype.Nums, S []int]([S...]T) [S...]T
@@ -98,26 +110,31 @@ func inverse[T dtype.Nums, S []int](x [S...]T) [S...]T {
 // gx:@grad.Set(inverse)
 func Log[T dtype.Nums, S []int]([S...]T) [S...]T
 
-//gx:compeval
-func checkSameOrScalar(s1, s2 []int) []int
-
 // Min returns the minimum value between two arguments.
-func Min[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, S2)...]T
+func Min[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [shape.SameOrScalar(S1, S2)...]T
 
 // Max returns the maximum value between two arguments.
-func Max[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, S2)...]T
+func Max[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [shape.SameOrScalar(S1, S2)...]T
 
 // Pow returns the first argument to the power of the second.
-func Pow[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, S2)...]T
+func Pow[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [shape.SameOrScalar(S1, S2)...]T
 
 // Rem returns the remainder of dividing the first argument by the second.
-func Rem[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [checkSameOrScalar(S1, S2)...]T
+func Rem[T dtype.Nums, S1, S2 []int]([S1...]T, [S2...]T) [shape.SameOrScalar(S1, S2)...]T
 
 // Round returns the nearest integer of x.
 func Round[T dtype.Nums, S []int]([S...]T) [S...]T
 
+func vjpRsqrt[T dtype.Floats, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
+	y := Rsqrt(x)
+	return y, func(res [S...]T) [S...]T {
+		return -0.5 * res * y * y * y
+	}
+}
+
 // Rsqrt returns 1/sqrt(x).
-func Rsqrt[T dtype.Nums, S []int]([S...]T) [S...]T
+// gx:@grad.SetVJP(vjpRsqrt)
+func Rsqrt[T dtype.Floats, S []int](x [S...]T) [S...]T
 
 // Sign returns the sign of x.
 func Sign[T dtype.Nums, S []int]([S...]T) [S...]T
@@ -126,8 +143,16 @@ func Sign[T dtype.Nums, S []int]([S...]T) [S...]T
 // gx:@grad.Set(Cos)
 func Sin[T dtype.Nums, S []int]([S...]T) [S...]T
 
+func vjpSqrt[T dtype.Floats, S []int](x [S...]T) ([S...]T, func(res [S...]T) [S...]T) {
+	y := Sqrt(x)
+	return y, func(res [S...]T) [S...]T {
+		return 0.5 * res / y
+	}
+}
+
 // Sqrt returns sqrt(x).
-func Sqrt[T dtype.Nums, S []int]([S...]T) [S...]T
+// gx:@grad.SetVJP(vjpSqrt)
+func Sqrt[T dtype.Floats, S []int](x [S...]T) [S...]T
 
 // Tanh returns the hyperbolic tangent of x.
 func Tanh[T dtype.Nums, S []int]([S...]T) [S...]T

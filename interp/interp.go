@@ -140,7 +140,7 @@ func (fitp *Interpreter) Sub(file *ir.File, vals map[string]ir.Element) (ir.Eval
 // EvalFunc evaluates a function.
 func (fitp *Interpreter) EvalFunc(f ir.PkgFunc, call *ir.FuncCallExpr, args []ir.Element) ([]ir.Element, error) {
 	fnEl := elements.NewFunc(f, nil)
-	return fnEl.Call(fitp.env, call, nil, args)
+	return fnEl.Call(fitp.env, call, f.FuncType(), nil, args)
 }
 
 // Context used by the interpreter.

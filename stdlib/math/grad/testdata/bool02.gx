@@ -1,0 +1,56 @@
+package bool02
+
+import (
+	"math/grad"
+	"num"
+)
+
+func vjpWhereArr[S []int](cond [S...]bool, onTrue, onFalse [S...]float32) (
+	[S...]float32,
+	func(res [S...]float32) [S...]bool,
+	func(res [S...]float32) [S...]float32,
+	func(res [S...]float32) [S...]float32,
+) {
+	fwd := num.Where(cond, onTrue, onFalse)
+	vjpCond := func(res [S...]float32) [S...]bool {
+		return [S...]bool(false)
+	}
+	vjpOnTrue := func(res [S...]float32) [S...]float32 {
+		return num.Where(cond, res, float32(0))
+	}
+	vjpOnFalse := func(res [S...]float32) [S...]float32 {
+		return num.Where(cond, float32(0), res)
+	}
+	return fwd, vjpCond, vjpOnTrue, vjpOnFalse
+}
+
+// gx:@grad.SetVJP(vjpWhereArr)
+func whereArr[S []int](cond [S...]bool, onTrue, onFalse [S...]float32) [S...]float32 {
+	return num.Where(cond, onTrue, onFalse)
+}
+
+func reluArr(x [4]float32) [4]float32 {
+	return whereArr(x > 0, x, [4]float32(0))
+}
+
+func TestArrayComparisonWhere() ([4]float32, [4]float32) {
+	vjp := grad.Reverse(reluArr)
+	trace(vjp)
+	y, bck := vjp([4]float32{-2, 0, 3, -1})
+	return y, bck([4]float32{1, 1, 1, 1})
+	// Want:
+	// 0: [4]float32{0, 0, 3, 0}
+	// 1: [4]float32{0, 0, 1, 0}
+	// Trace:
+	// bool02.gx:0
+	// 	func(x [4]float32) ([4]float32, func(res [4]float32) [4]float32) {
+	// 		fwd0 := x > 0
+	// 		fwd1 := [4]float32(0)
+	// 		fwd2, whereArrVJPcond, whereArrVJPonTrue, whereArrVJPonFalse := grad.Reverse(whereArr)(fwd0, x, fwd1)
+	// 		selfVJPFunc := func(res [4]float32) [4]float32 {
+	// 			bck2onTrue := whereArrVJPonTrue(res)
+	// 			return bck2onTrue
+	// 		}
+	// 		return fwd2, selfVJPFunc
+	// 	}
+}

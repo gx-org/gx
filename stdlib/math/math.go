@@ -21,14 +21,10 @@ import (
 	"go/token"
 	"math"
 	"math/big"
-	"reflect"
 
-	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
-	"github.com/gx-org/gx/internal/interp/compeval/cmp"
-	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -46,7 +42,10 @@ var Package = builtin.PackageBuilder{
 		buildConstScalar("NegInfFloat64", math.Inf(-1)),
 		builtin.ParseSource(),
 		buildUnary("Abs", func(g compute.Function) unaryFunc { return g.Abs }),
+		buildUnary("BitCount", func(g compute.Function) unaryFunc { return g.BitCount }),
 		buildUnary("Ceil", func(g compute.Function) unaryFunc { return g.Ceil }),
+		builtin.ImplementBuiltin("Clip", evalClip),
+		buildUnary("Clz", func(g compute.Function) unaryFunc { return g.Clz }),
 		buildUnary("Cos", func(g compute.Function) unaryFunc { return g.Cos }),
 		buildUnary("Erf", func(g compute.Function) unaryFunc { return g.Erf }),
 		buildUnary("Expm1", func(g compute.Function) unaryFunc { return g.Expm1 }),
@@ -67,35 +66,7 @@ var Package = builtin.PackageBuilder{
 		buildUnary("Sin", func(g compute.Function) unaryFunc { return g.Sin }),
 		buildUnary("Sqrt", func(g compute.Function) unaryFunc { return g.Sqrt }),
 		buildUnary("Tanh", func(g compute.Function) unaryFunc { return g.Tanh }),
-		builtin.ImplementBuiltin("checkSameOrScalar", checkSameOrScalar),
 	},
-}
-
-func checkSameOrScalar(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
-	ax1, isSlice := args[0].(*elements.Slice)
-	if !isSlice {
-		return nil, errors.Errorf("cannot convert %T to %s", args[0], reflect.TypeFor[*elements.Slice]().String())
-	}
-	ax2, isSlice := args[1].(*elements.Slice)
-	if !isSlice {
-		return nil, errors.Errorf("cannot convert %T to %s", args[1], reflect.TypeFor[*elements.Slice]().String())
-	}
-	if ax1.Len() == 0 {
-		return []ir.Element{ax2}, nil
-	}
-	if ax2.Len() == 0 {
-		return []ir.Element{ax1}, nil
-	}
-	same, err := cmp.Equal(env.ExprEval(), ax1, ax2)
-	if err != nil {
-		return nil, err
-	}
-	if !same {
-		ax1S := ir.ExprString(env.ExprEval(), call.Expr(), ax1)
-		ax2S := ir.ExprString(env.ExprEval(), call.Expr(), ax2)
-		return []ir.Element{args[0]}, ir.CompileErrorF("cannot use array of shape %s as scalar or array of shape %s (expect same shape)", ax1S, ax2S)
-	}
-	return []ir.Element{ax1}, err
 }
 
 type goFloats interface {
@@ -122,7 +93,7 @@ func buildConstScalar[T goFloats](name string, value T) builtin.Builder {
 type unaryFunc = func(compute.Value) (compute.Value, error)
 
 func buildUnary(name string, f func(graph compute.Function) unaryFunc) builtin.Builder {
-	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 		mat := builtin.Materialiser(env)
 		x, err := materialise.Element(mat, args[0])
 		if err != nil {
@@ -133,14 +104,14 @@ func buildUnary(name string, f func(graph compute.Function) unaryFunc) builtin.B
 		if err != nil {
 			return nil, err
 		}
-		return materialise.ElementFromNode(env.ExprEval(), mat, node, call.Type())
+		return materialise.ElementFromNode(env.ExprEval(), mat, node, fType.Results.Type())
 	})
 }
 
 type binaryFunc = func(x, y compute.Value) (compute.Value, error)
 
 func buildBinary(name string, f func(graph compute.Function) binaryFunc) builtin.Builder {
-	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return builtin.ImplementBuiltin(name, func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 		mat := builtin.Materialiser(env)
 		x, err := materialise.Element(mat, args[0])
 		if err != nil {
@@ -155,6 +126,6 @@ func buildBinary(name string, f func(graph compute.Function) binaryFunc) builtin
 		if err != nil {
 			return nil, err
 		}
-		return materialise.ElementFromNode(env.ExprEval(), mat, node, call.Type())
+		return materialise.ElementFromNode(env.ExprEval(), mat, node, fType.Results.Type())
 	})
 }

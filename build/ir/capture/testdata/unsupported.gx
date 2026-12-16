@@ -1,0 +1,53 @@
+package unsupported
+
+type recv struct {
+	v float32
+}
+
+func CallerParamFieldStorage(p float32) float32 {
+	fn := func(a float32) float32 {
+		return a + p
+	}
+	return fn(p)
+}
+
+func CallerParamOpassign(p float32) float32 {
+	fn := func(a float32) float32 {
+		p += a
+		return a
+	}
+	return fn(p)
+}
+
+func (r recv) CallerReceiverFieldStorage() float32 {
+	fn := func(a float32) float32 {
+		return a + r.v
+	}
+	return fn(1)
+}
+
+func NestedFuncLitCapturesEnclosingFuncLitParam(x float32) float32 {
+	fn := func(a float32) float32 {
+		inner := func(b float32) float32 {
+			return b + a
+		}
+		return inner(a)
+	}
+	return fn(x)
+}
+
+func CallerVarDeclStorage(p float32) float32 {
+	var v float32
+	v = p
+	fn := func(a float32) float32 {
+		return a + v
+	}
+	return fn(p)
+}
+
+func CallerGenericParamValueRef[M int](x [M]float32) float32 {
+	fn := func(a float32) float32 {
+		return a + float32(M)
+	}
+	return fn(1)
+}

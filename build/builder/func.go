@@ -378,7 +378,7 @@ func (f *funcDecl) buildScopeBody(rscope resolveScope, extF *irFunc) (*funcResol
 	if !ok {
 		return nil, false
 	}
-	ftype, ok = instantiateFType(ce, nil, ftype)
+	ftype, ok = instantiateFType(ce, ir.NewFuncValExpr(ir.NewIdent(extF.irFunc), extF.irFunc), ftype)
 	if !ok {
 		return nil, false
 	}

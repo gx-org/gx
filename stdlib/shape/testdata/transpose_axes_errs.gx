@@ -1,0 +1,39 @@
+package transpose_axes_errs
+
+import "shape"
+
+func testPermTooShort() [2]float32 {
+	return shape.TransposeAxes[[]int{0}]([2][3]float32{}) // ERROR shape.TransposeAxes: len(perm)=1 does not match operand rank 2
+}
+
+func testPermTooLong() [2][3][1]float32 {
+	return shape.TransposeAxes[[]int{0, 1, 2}]([2][3]float32{}) // ERROR shape.TransposeAxes: len(perm)=3 does not match operand rank 2
+}
+
+func testNegativeAxis() [3][2]float32 {
+	return shape.TransposeAxes[[]int{-1, 0}]([2][3]float32{}) // ERROR transpose axis -1 out of bound for array with 2 axes
+}
+
+func testAxisOutOfBounds() [3][2]float32 {
+	return shape.TransposeAxes[[]int{0, 2}]([2][3]float32{}) // ERROR transpose axis 2 out of bound for array with 2 axes
+}
+
+func testDuplicateAxis() [2][2]float32 {
+	return shape.TransposeAxes[[]int{0, 0}]([2][3]float32{}) // ERROR duplicate transpose axis 0
+}
+
+func testScalarWithNonEmptyPerm() float32 {
+	return shape.TransposeAxes[[]int{0}](float32(1)) // ERROR shape.TransposeAxes: len(perm)=1 does not match operand rank 0
+}
+
+func testMissingPerm() [3][2]float32 {
+	return shape.TransposeAxes([2][3]float32{}) // ERROR in call to shape.TransposeAxes, cannot infer type Perm
+}
+
+func testBoolUnsupported() [3][2]bool {
+	return shape.TransposeAxes[[]int{1, 0}]([2][3]bool{}) // ERROR bool does not satisfy dtype.Nums
+}
+
+func testSymbolicReturnMismatch[N int](x [4][N]float32) [4][N]float32 {
+	return shape.TransposeAxes[[]int{1, 0}](x) // ERROR cannot use [N][4]float32 as [4][N]float32 value in return statement
+}

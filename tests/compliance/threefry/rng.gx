@@ -1,0 +1,103 @@
+package rng
+
+import (
+	"math"
+	"num"
+	"rand"
+)
+
+const (
+	numSamples = 50000
+	numBins    = 10
+)
+
+// Upstream: SpecialOps/RNGBitsGenerator/Algorithm/three_fry
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/rng.go#L362-L379
+func TestThreeFryUniformHistogram() bool {
+	// Initial state from upstream compute.RNGThreeFry.StateFromSeed(12345):
+	// splitMix64Step(12345) = 0x22118258a9d111a0, counter = 0.
+	src := rand.NewThreeFry([2]uint64{0x22118258a9d111a0, 0})
+	_, vals := src.Uint32[[]int{numSamples}]()
+	valsF64 := [numSamples]float64(vals) * (1.0 / 4294967296.0)
+	bins := [numSamples]int32(valsF64 * numBins)
+	oneHot := num.OneHot[numBins](bins)
+	counts := num.Sum[[]int{0}]([numSamples][numBins]int32(oneHot))
+	expectedPerBin := float64(numSamples / numBins)
+	maxDeviation := expectedPerBin * 0.1
+	deviations := math.Abs([numBins]float64(counts) - expectedPerBin)
+	return num.ReduceMax[[]int{0}](deviations) <= maxDeviation
+	// Want:
+	// bool(true)
+}
+
+// Upstream: SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint32[6]
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/rng.go#L119-L125
+func TestThreeFryUint32_6() (rand.ThreeFry, [6]uint32) {
+	src := rand.NewThreeFry([2]uint64{0x0123456789abcdef, 0})
+	return src.Uint32[[]int{6}]()
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 3},
+	// }
+	// 1: [6]uint32{2862930057, 1798685940, 1973758215, 3554510355, 902882801, 2396094436}
+}
+
+// Upstream: SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint32[3]_Offset1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/rng.go#L127-L133
+func TestThreeFryUint32_3_Offset1() (rand.ThreeFry, [3]uint32) {
+	src := rand.NewThreeFry([2]uint64{0x0123456789abcdef, 1})
+	return src.Uint32[[]int{3}]()
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 3},
+	// }
+	// 1: [3]uint32{1973758215, 3554510355, 902882801}
+}
+
+// Upstream: SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint32[4]_CounterWrap
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/rng.go#L135-L141
+func TestThreeFryUint32_4_CounterWrap() (rand.ThreeFry, [4]uint32) {
+	src := rand.NewThreeFry([2]uint64{0x0123456789abcdef, math.MaxUint64})
+	return src.Uint32[[]int{4}]()
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 1},
+	// }
+	// 1: [4]uint32{188576916, 2901984476, 2862930057, 1798685940}
+}
+
+// Upstream: SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint64[3]_Offset1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/rng.go#L143-L149
+func TestThreeFryUint64_3_Offset1() (rand.ThreeFry, [3]uint64) {
+	src := rand.NewThreeFry([2]uint64{0x0123456789abcdef, 1})
+	return src.Uint64[[]int{3}]()
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 4},
+	// }
+	// 1: [3]uint64{15266505729992108295, 10291147241650447857, 181511655089183192}
+}
+
+// Upstream: SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Uint64[4]_CounterWrap
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/rng.go#L151-L157
+func TestThreeFryUint64_4_CounterWrap() (rand.ThreeFry, [4]uint64) {
+	src := rand.NewThreeFry([2]uint64{0x0123456789abcdef, math.MaxUint64})
+	return src.Uint64[[]int{4}]()
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{81985529216486895, 3},
+	// }
+	// 1: [4]uint64{12463928418108273812, 7725297290937948297, 15266505729992108295, 10291147241650447857}
+}
+
+// Upstream: SpecialOps/RNGBitsGenerator/Algorithm/three_fry/ThreeFry/Scalar
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/rng.go#L159-L165
+func TestThreeFryScalar() (rand.ThreeFry, uint32) {
+	src := rand.NewThreeFry([2]uint64{42, 0})
+	return src.Uint32[[]int{}]()
+	// Want:
+	// 0: rand.ThreeFry{
+	// 	state: [2]uint64{42, 1},
+	// }
+	// 1: uint32(3732534457)
+}

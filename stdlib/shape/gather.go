@@ -26,7 +26,7 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func gatherAxis(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func gatherAxis(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	inputSlice, err := elements.SliceFromElement(args[0])
 	if err != nil {
 		return nil, err
@@ -59,7 +59,7 @@ func gatherAxis(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	return builtin.ToShapeResult(out...)
 }
 
-func evalGather(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalGather(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	inputShape, err := elements.Map(elements.IntFromElement, genArgs[0])
 	if err != nil {
 		return nil, err
@@ -117,7 +117,7 @@ func evalGather(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
 func sliceIfDef(el ir.Element) ([]ir.Element, error) {
@@ -153,7 +153,7 @@ func validateSortedUniqueAxes(axes []int, rank int, name, rankName string) (map[
 	return seen, nil
 }
 
-func gatherSlicesShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func gatherSlicesShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	input, err := sliceIfDef(args[0])
 	if err != nil {
 		return nil, err
@@ -306,7 +306,7 @@ func gatherSlicesShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, 
 //
 //	0: x [InputShape...]T
 //	1: indices [IndicesShape...]I
-func evalGatherSlices(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalGatherSlices(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	indexVectorAxis, err := elements.IntFromElement(genArgs[0])
 	if err != nil {
 		return nil, err
@@ -345,5 +345,5 @@ func evalGatherSlices(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, g
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

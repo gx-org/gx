@@ -47,7 +47,7 @@ func newName(r *Root, numberSuffix int) Name {
 		numberSuffix: numberSuffix,
 	}
 	s := n.String()
-	for r.unique.has(s) {
+	for r.unique.Has(s) {
 		n.uniqueSuffix = r.unique.nextUniqueSuffix(s)
 		s = n.String()
 	}
@@ -137,7 +137,8 @@ func (n *Unique) Name(root string) (name string) {
 	return r.Next().String()
 }
 
-func (n *Unique) has(s string) bool {
+// Has reports whether s has already been registered.
+func (n *Unique) Has(s string) bool {
 	_, ok := n.done[s]
 	return ok
 }

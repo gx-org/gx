@@ -16,12 +16,14 @@
 package materialise
 
 import (
+	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/interp/flatten"
+	"github.com/gx-org/gx/interp/engine"
 )
 
 type (
@@ -68,6 +70,14 @@ func ElementWithShape(mat Materialiser, el ir.Element) (compute.Value, shapes.Sh
 // Element converts an element into a graph node.
 // Returns an error if the element is not a numerical element.
 func Element(am Materialiser, el ir.Element) (compute.Value, error) {
+	// Dynamic axis lengths materialise to their runtime value.
+	// They cannot implement ElementMaterialiser because of an import cycle.
+	if dyn, ok := el.(engine.DynamicDimensioner); ok {
+		if val := dyn.DynamicDimensionSpec().Value; val != nil {
+			return val, nil
+		}
+		return nil, errors.Errorf("dynamic axis length %s has no runtime value", dyn.DynamicDimensionSpec().Name)
+	}
 	materialiser, err := cast.To[ElementMaterialiser](el)
 	if err != nil {
 		return nil, err

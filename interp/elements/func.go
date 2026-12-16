@@ -23,25 +23,25 @@ import (
 )
 
 // FuncBuiltin defines a builtin function provided by a backend.
-type FuncBuiltin func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error)
+type FuncBuiltin func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error)
 
-type caller func(env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error)
+type caller func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error)
 
 func funcDeclCaller(f *ir.FuncDecl) caller {
-	return func(env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
-		return env.Runners().FuncDecl(f, env.For(f.FType.Nature), call, recv, genArgs, args)
+	return func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
+		return env.Runners().FuncDecl(f, env.For(f.FType.Nature), call, fType, recv, genArgs, args)
 	}
 }
 
 func funcBuiltinCaller(f *ir.FuncBuiltin) caller {
-	return func(env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
-		return env.Runners().Builtin(f, env.For(call.Callee.FuncType().Nature), call, recv, genArgs, args)
+	return func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
+		return env.Runners().Builtin(f, env.For(fType.Nature), call, fType, recv, genArgs, args)
 	}
 }
 
 func funcKeywordCaller(f *ir.FuncKeyword) caller {
-	return func(env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
-		return env.Runners().Keyword(f, env.For(call.Callee.FuncType().Nature), call, recv, genArgs, args)
+	return func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
+		return env.Runners().Keyword(f, env.For(fType.Nature), call, fType, recv, genArgs, args)
 	}
 }
 
@@ -114,7 +114,7 @@ func (f *elFunc) Store() ir.Storage {
 }
 
 // Call the function.
-func (f *elFunc) Call(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir.Element) ([]ir.Element, error) {
+func (f *elFunc) Call(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, genArgs, args []ir.Element) ([]ir.Element, error) {
 	if f.call == nil {
 		return nil, fmterr.InternalAt(env.File().FileSet(), f.fn.Node(), "function type %T not supported", f.fn)
 	}
@@ -122,7 +122,7 @@ func (f *elFunc) Call(env *engine.Env, call *ir.FuncCallExpr, genArgs, args []ir
 	if f.Recv() != nil {
 		recv = f.Recv().Element
 	}
-	return f.call(env, call, recv, genArgs, args)
+	return f.call(env, call, fType, recv, genArgs, args)
 }
 
 // String representation of the node.

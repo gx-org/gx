@@ -1,0 +1,12 @@
+package init_eval_err
+
+//gx:compeval
+func checkPos(n int) int {
+	require(n > 0)
+	return n
+}
+
+func testInitEvalError() int {
+	var x int = checkPos(0) // ERROR condition n > 0 not satisfied
+	return x
+}

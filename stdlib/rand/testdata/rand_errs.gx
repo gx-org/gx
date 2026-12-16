@@ -8,3 +8,25 @@ func testRandUint32() int32 {
 	_, a = rnd.Uint32[[]int{}]() // ERROR cannot use uint32 as [1]int32 value in assignment
 	return a[0]
 }
+
+func testThreeFrySeedLen() rand.ThreeFry {
+	return rand.NewThreeFry([3]uint64{1, 2, 3}) // ERROR cannot use type [3]uint64 as [2]uint64 in argument to rand.NewThreeFry
+}
+
+func testDefaultSeedLen() rand.Default {
+	return rand.NewDefault([2]uint64{1, 2}) // ERROR cannot use type [2]uint64 as [3]uint64 in argument to rand.NewDefault
+}
+
+func testThreeFryUint32() int32 {
+	src := rand.NewThreeFry([2]uint64{0, 0})
+	var a [1]int32
+	_, a = src.Uint32[[]int{}]() // ERROR cannot use uint32 as [1]int32 value in assignment
+	return a[0]
+}
+
+func testDefaultUint64() int64 {
+	src := rand.NewDefault([3]uint64{0, 0, 0})
+	var a [1]int64
+	_, a = src.Uint64[[]int{}]() // ERROR cannot use uint64 as [1]int64 value in assignment
+	return a[0]
+}

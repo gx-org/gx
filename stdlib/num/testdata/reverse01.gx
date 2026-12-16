@@ -1,0 +1,66 @@
+package reverse01
+
+import (
+	"dtype"
+	"num"
+)
+
+// Test options:
+// setStatic dim int 3
+
+var dim int
+
+func TestReverse1D() [4]int32 {
+	return num.Reverse[[]int{0}]([4]int32{1, 2, 3, 4})
+	// Want:
+	// [4]int32{4, 3, 2, 1}
+}
+
+func TestReverse2DSingleAxis() ([2][3]float32, [2][3]float32) {
+	x := [2][3]float32{{1, 2, 3}, {4, 5, 6}}
+	return num.Reverse[[]int{0}](x), num.Reverse[[]int{1}](x)
+	// Want:
+	// 0: [2][3]float32{
+	// 	{4, 5, 6},
+	// 	{1, 2, 3},
+	// }
+	// 1: [2][3]float32{
+	// 	{3, 2, 1},
+	// 	{6, 5, 4},
+	// }
+}
+
+func TestReverse2DBothAxes() [2][2]float32 {
+	return num.Reverse[[]int{0, 1}]([2][2]float32{{1, 2}, {3, 4}})
+	// Want:
+	// [2][2]float32{
+	// 	{4, 3},
+	// 	{2, 1},
+	// }
+}
+
+func TestReverseNoAxes() (float32, [3]int32) {
+	return num.Reverse[[]int{}](float32(5)),
+		num.Reverse[[]int{}]([3]int32{1, 2, 3})
+	// Want:
+	// 0: float32(5)
+	// 1: [3]int32{1, 2, 3}
+}
+
+func reverseNoop[S []int, T dtype.Nums](x [S...]T) [S...]T {
+	return num.Reverse[[]int{}](x)
+}
+
+func reverseAxis0[S []int, T dtype.Nums](x [S...]T) [S...]T {
+	return num.Reverse[[]int{0}](x)
+}
+
+func TestReverseGenericAndStaticDim() ([2]float32, [2]float32, [dim]int32) {
+	return reverseNoop([2]float32{7, 8}),
+		reverseAxis0([2]float32{7, 8}),
+		num.Reverse[[]int{0}](num.Iota[[]int{dim}, int32](0))
+	// Want:
+	// 0: [2]float32{7, 8}
+	// 1: [2]float32{8, 7}
+	// 2: [3]int32{2, 1, 0}
+}

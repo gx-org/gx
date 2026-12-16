@@ -21,6 +21,7 @@ package encoding_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -41,6 +42,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -56,7 +58,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/encoding
@@ -68,8 +70,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -90,9 +92,12 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheScalarsGetTotal core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -104,8 +109,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -141,11 +146,6 @@ func (h *handleScalars) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleScalars) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleScalars) String() string {
 	bld := strings.Builder{}
@@ -179,6 +179,22 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleScalars) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleScalars) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Int != nil {
+		structVal.SetField("Int", h.owner.Int.Bridge().GXValue())
+	}
+	if h.owner.Float32 != nil {
+		structVal.SetField("Float32", h.owner.Float32.Bridge().GXValue())
+	}
+	if h.owner.Float64 != nil {
+		structVal.SetField("Float64", h.owner.Float64.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalScalars populates the receiver fields with device handles.
@@ -244,7 +260,7 @@ func (t *Types) NewScalars() *Scalars {
 	s := &Scalars{}
 	typ := t.handle.IR().Decls.TypeByName("Scalars")
 	s.handle = handleScalars{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -323,7 +339,7 @@ func (h *handleScalars) SetField(field *ir.Field, val types.Bridge) error {
 
 // GetTotal returns the sum of all fields.
 func (recv *Scalars) GetTotal() (_ types.Atom[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheScalarsGetTotal.Build(recv.value, args)
 	if err != nil {
@@ -367,11 +383,6 @@ func (h *handleArrays) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleArrays) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleArrays) String() string {
 	bld := strings.Builder{}
@@ -399,6 +410,16 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleArrays) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleArrays) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.ArrayF32 != nil {
+		structVal.SetField("ArrayF32", h.owner.ArrayF32.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalArrays populates the receiver fields with device handles.
@@ -448,7 +469,7 @@ func (t *Types) NewArrays() *Arrays {
 	s := &Arrays{}
 	typ := t.handle.IR().Decls.TypeByName("Arrays")
 	s.handle = handleArrays{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -523,11 +544,6 @@ func (h *handleEncoding) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleEncoding) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleEncoding) String() string {
 	bld := strings.Builder{}
@@ -561,6 +577,22 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleEncoding) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleEncoding) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Scalars != nil {
+		structVal.SetField("Scalars", h.owner.Scalars.Bridge().GXValue())
+	}
+	if h.owner.DataAsSlices != nil {
+		structVal.SetField("DataAsSlices", h.owner.DataAsSlices.Bridge().GXValue())
+	}
+	if h.owner.DataAsArrays != nil {
+		structVal.SetField("DataAsArrays", h.owner.DataAsArrays.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalEncoding populates the receiver fields with device handles.
@@ -619,7 +651,7 @@ func (t *Types) NewEncoding() *Encoding {
 	s := &Encoding{}
 	typ := t.handle.IR().Decls.TypeByName("Encoding")
 	s.handle = handleEncoding{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -718,11 +750,6 @@ func (h *handleSlice) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleSlice) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleSlice) String() string {
 	bld := strings.Builder{}
@@ -753,6 +780,19 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleSlice) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleSlice) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Instance != nil {
+		structVal.SetField("Instance", h.owner.Instance.Bridge().GXValue())
+	}
+	if h.owner.Slice != nil {
+		structVal.SetField("Slice", h.owner.Slice.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalSlice populates the receiver fields with device handles.
@@ -828,7 +868,7 @@ func (t *Types) NewSlice() *Slice {
 	s := &Slice{}
 	typ := t.handle.IR().Decls.TypeByName("Slice")
 	s.handle = handleSlice{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}

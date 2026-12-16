@@ -1,0 +1,69 @@
+package closures
+
+import "control"
+
+type loopState struct {
+	index       int32
+	accumulator int32
+}
+
+type innerLoopState struct {
+	index       int32
+	row         int32
+	accumulator int32
+}
+
+// Upstream: Functions/ClosureCreation
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/function.go#L23-L43
+// GX cannot observe Function.Parent(); this is a functional test of closure
+// creation via control.While.
+func TestClosureCreation() int32 {
+	limit := int32(5)
+	result := control.While(
+		loopState{index: 0, accumulator: 0},
+		func(state loopState) bool { return state.index < limit },
+		func(state loopState) loopState {
+			return loopState{
+				index:       state.index + 1,
+				accumulator: state.accumulator + state.index,
+			}
+		},
+	)
+	return result.accumulator
+	// Want:
+	// int32(10)
+}
+
+// Upstream: Functions/NestedClosures
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/function.go#L45-L72
+// GX cannot observe Function.Parent(); this is a functional test of nested
+// closures via a control.While nested in another control.While body.
+func TestNestedClosures() int32 {
+	outerLimit := int32(3)
+	innerLimit := int32(4)
+	result := control.While(
+		loopState{index: 0, accumulator: 0},
+		func(outer loopState) bool { return outer.index < outerLimit },
+		func(outer loopState) loopState {
+			inner := control.While(
+				innerLoopState{
+					index:       0,
+					row:         outer.index,
+					accumulator: outer.accumulator,
+				},
+				func(state innerLoopState) bool { return state.index < innerLimit },
+				func(state innerLoopState) innerLoopState {
+					return innerLoopState{
+						index:       state.index + 1,
+						row:         state.row,
+						accumulator: state.accumulator + state.row*10 + state.index + 1,
+					}
+				},
+			)
+			return loopState{index: outer.index + 1, accumulator: inner.accumulator}
+		},
+	)
+	return result.accumulator
+	// Want:
+	// int32(150)
+}

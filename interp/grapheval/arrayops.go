@@ -54,7 +54,10 @@ func (ao *Ops) SubGraph(name string) (engine.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Ops{graph: sub}, nil
+	return &Ops{
+		graph:   sub,
+		process: processor.New(),
+	}, nil
 }
 
 // Einsum calls an einstein sum on x and y given the expression in ref.
@@ -138,7 +141,7 @@ func (ao *Ops) Concat(ctx ir.Evaluator, expr ir.Expr, xs []engine.NumericalEleme
 }
 
 // Set a slice in an array.
-func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element) (ir.Element, error) {
+func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element, typ ir.Type) (ir.Element, error) {
 	xNode, xShape, err := materialise.ElementWithShape(ao, x)
 	if err != nil {
 		return nil, err
@@ -180,7 +183,7 @@ func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Elemen
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(ao, expr.Type(), setNode)
+	return NewBackendNode(ao, typ, setNode)
 }
 
 func constantFromBytes(g compute.Function, data []byte, sh shapes.Shape) (compute.Value, error) {
@@ -234,45 +237,34 @@ func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
 	return constants.Convert(constants.CBool, el)
 }
 
-func (ao *Ops) elementsFromTupleNode(tupleNodes []compute.Value, tupleType *ir.TupleType) ([]ir.Element, error) {
-	elts := make([]ir.Element, len(tupleNodes))
-	for i, node := range tupleNodes {
+// ElementsFromTuple rebuilds elements with the same structure as templates
+// from nodes flattened by materialise.Flatten.
+func (ao *Ops) ElementsFromTuple(nodes []compute.Value, templates []ir.Element) ([]ir.Element, error) {
+	outs := make([]ir.Element, len(templates))
+	next := 0
+	for i, tmpl := range templates {
 		var err error
-		elts[i], err = NewBackendNode(ao, tupleType.Types[i], node)
+		outs[i], err = elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+			if leaf == nil {
+				return nil, errors.New("cannot unflatten nil template element")
+			}
+			if next >= len(nodes) {
+				return nil, errors.Errorf("not enough nodes to unflatten %T", leaf)
+			}
+			node := nodes[next]
+			next++
+			return NewBackendNode(ao, leaf.Type(), node)
+		}, tmpl)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return elts, nil
-}
-
-// ElementFromTuple creates an interpreter element of a given type from a graph tuple.
-func (ao *Ops) ElementFromTuple(file *ir.File, expr ir.Expr, tpl []compute.Value, shps []shapes.Shape, targetType ir.Type) (ir.Element, error) {
-	structTyp, namedTypes, err := unpackTypes(file, expr, targetType)
-	if err != nil {
-		return nil, err
+	if next != len(nodes) {
+		return nil, errors.Errorf("%d unexpected trailing nodes", len(nodes)-next)
 	}
-	// Construct dummy expressions for all the fields of the structure to keep track of the value types.
-	structTuple := &ir.TupleType{Types: make([]ir.Type, structTyp.NumFields())}
-	for i, field := range structTyp.Fields.Fields() {
-		structTuple.Types[i] = field.Type()
-	}
-	els, err := ao.elementsFromTupleNode(tpl, structTuple)
-	if err != nil {
-		return nil, err
-	}
-	var el engine.Copier
-	el, err = elements.NewStructFromElements(structTyp, els)
-	for _, nType := range namedTypes {
-		el = elements.NewNamedType(nType, el)
-	}
-	return el, err
+	return outs, nil
 }
 
 func (ao *Ops) convertToElement(ev ir.Evaluator, field *ir.Field, arg hostio.Value) (ir.Element, error) {
-	array, isArray := arg.(hostio.Array)
-	if !isArray {
-		return arg, nil
-	}
-	return interp.HostArrayToElement(ao, ev, field, array)
+	return interp.HostValueToElement(ao, ev, field, arg)
 }

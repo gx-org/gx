@@ -21,6 +21,7 @@ package dtypes_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -41,6 +42,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -56,7 +58,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/dtypes
@@ -68,8 +70,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -90,7 +92,6 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheBool         core.Func
 	cacheFloat32      core.Func
@@ -108,6 +109,10 @@ type Funcs struct {
 	cacheArrayInt64   core.Func
 	cacheArrayUint32  core.Func
 	cacheArrayUint64  core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -119,8 +124,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -195,9 +200,9 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 }
 
 func (f *Funcs) Bool(arg0 types.Atom[bool]) (_ types.Atom[bool], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x bool
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x bool
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheBool.Build(nil, args)
 	if err != nil {
@@ -220,9 +225,9 @@ func (f *Funcs) Bool(arg0 types.Atom[bool]) (_ types.Atom[bool], err error) {
 }
 
 func (f *Funcs) Float32(arg0 types.Atom[float32]) (_ types.Atom[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheFloat32.Build(nil, args)
 	if err != nil {
@@ -245,9 +250,9 @@ func (f *Funcs) Float32(arg0 types.Atom[float32]) (_ types.Atom[float32], err er
 }
 
 func (f *Funcs) Float64(arg0 types.Atom[float64]) (_ types.Atom[float64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x float64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x float64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheFloat64.Build(nil, args)
 	if err != nil {
@@ -270,9 +275,9 @@ func (f *Funcs) Float64(arg0 types.Atom[float64]) (_ types.Atom[float64], err er
 }
 
 func (f *Funcs) Int(arg0 types.Atom[int]) (_ types.Atom[int], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x int
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x int
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheInt.Build(nil, args)
 	if err != nil {
@@ -295,9 +300,9 @@ func (f *Funcs) Int(arg0 types.Atom[int]) (_ types.Atom[int], err error) {
 }
 
 func (f *Funcs) Int32(arg0 types.Atom[int32]) (_ types.Atom[int32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x int32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x int32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheInt32.Build(nil, args)
 	if err != nil {
@@ -320,9 +325,9 @@ func (f *Funcs) Int32(arg0 types.Atom[int32]) (_ types.Atom[int32], err error) {
 }
 
 func (f *Funcs) Int64(arg0 types.Atom[int64]) (_ types.Atom[int64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheInt64.Build(nil, args)
 	if err != nil {
@@ -345,9 +350,9 @@ func (f *Funcs) Int64(arg0 types.Atom[int64]) (_ types.Atom[int64], err error) {
 }
 
 func (f *Funcs) Uint32(arg0 types.Atom[uint32]) (_ types.Atom[uint32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x uint32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x uint32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheUint32.Build(nil, args)
 	if err != nil {
@@ -370,9 +375,9 @@ func (f *Funcs) Uint32(arg0 types.Atom[uint32]) (_ types.Atom[uint32], err error
 }
 
 func (f *Funcs) Uint64(arg0 types.Atom[uint64]) (_ types.Atom[uint64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x uint64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x uint64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheUint64.Build(nil, args)
 	if err != nil {
@@ -395,9 +400,9 @@ func (f *Funcs) Uint64(arg0 types.Atom[uint64]) (_ types.Atom[uint64], err error
 }
 
 func (f *Funcs) ArrayBool(arg0 types.Array[bool]) (_ types.Array[bool], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]bool
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]bool
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayBool.Build(nil, args)
 	if err != nil {
@@ -420,9 +425,9 @@ func (f *Funcs) ArrayBool(arg0 types.Array[bool]) (_ types.Array[bool], err erro
 }
 
 func (f *Funcs) ArrayFloat32(arg0 types.Array[float32]) (_ types.Array[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayFloat32.Build(nil, args)
 	if err != nil {
@@ -445,9 +450,9 @@ func (f *Funcs) ArrayFloat32(arg0 types.Array[float32]) (_ types.Array[float32],
 }
 
 func (f *Funcs) ArrayFloat64(arg0 types.Array[float64]) (_ types.Array[float64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]float64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]float64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayFloat64.Build(nil, args)
 	if err != nil {
@@ -470,9 +475,9 @@ func (f *Funcs) ArrayFloat64(arg0 types.Array[float64]) (_ types.Array[float64],
 }
 
 func (f *Funcs) ArrayInt(arg0 types.Array[int]) (_ types.Array[int], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]int
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]int
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayInt.Build(nil, args)
 	if err != nil {
@@ -495,9 +500,9 @@ func (f *Funcs) ArrayInt(arg0 types.Array[int]) (_ types.Array[int], err error) 
 }
 
 func (f *Funcs) ArrayInt32(arg0 types.Array[int32]) (_ types.Array[int32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]int32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]int32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayInt32.Build(nil, args)
 	if err != nil {
@@ -520,9 +525,9 @@ func (f *Funcs) ArrayInt32(arg0 types.Array[int32]) (_ types.Array[int32], err e
 }
 
 func (f *Funcs) ArrayInt64(arg0 types.Array[int64]) (_ types.Array[int64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayInt64.Build(nil, args)
 	if err != nil {
@@ -545,9 +550,9 @@ func (f *Funcs) ArrayInt64(arg0 types.Array[int64]) (_ types.Array[int64], err e
 }
 
 func (f *Funcs) ArrayUint32(arg0 types.Array[uint32]) (_ types.Array[uint32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]uint32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]uint32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayUint32.Build(nil, args)
 	if err != nil {
@@ -570,9 +575,9 @@ func (f *Funcs) ArrayUint32(arg0 types.Array[uint32]) (_ types.Array[uint32], er
 }
 
 func (f *Funcs) ArrayUint64(arg0 types.Array[uint64]) (_ types.Array[uint64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [2][3]uint64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2][3]uint64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheArrayUint64.Build(nil, args)
 	if err != nil {

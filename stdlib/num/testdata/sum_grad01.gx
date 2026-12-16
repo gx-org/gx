@@ -1,0 +1,232 @@
+package sum_grad01
+
+import (
+	"dtype"
+	"math/grad"
+	"num"
+)
+
+func TestSumGrad1D() (float64, [3]float64) {
+	vjp := grad.Reverse(num.Sum)
+	trace(vjp)
+	x := [3]float64{2, 3, 5}
+	z, bckX := vjp[[]int{0}](x)
+	res := float64(17)
+	return z, bckX(res)
+	// Want:
+	// 0: float64(10)
+	// 1: [3]float64{17, 17, 17}
+	// Trace:
+	// sum_grad01.gx:0
+	// 	func[Axis []int, Shape []int, DType dtype.Nums](x [Shape...]DType) ([shape.ReduceAxes(Shape, Axis...)...]DType, func(res [shape.ReduceAxes(Shape, Axis...)...]DType) [Shape...]DType) {
+	// 		return num.vjpSum[Axis][Shape][DType](x)
+	// 	}
+}
+
+func TestSumGradAxis0() ([3]float64, [2][3]float64) {
+	vjp := grad.Reverse(num.Sum)
+	x := [2][3]float64{
+		{2, 3, 5},
+		{7, 11, 13},
+	}
+	z, bckX := vjp[[]int{0}](x)
+	res := [3]float64{17, 19, 23}
+	return z, bckX(res)
+	// Want:
+	// 0: [3]float64{9, 14, 18}
+	// 1: [2][3]float64{
+	// 	{17, 19, 23},
+	// 	{17, 19, 23},
+	// }
+}
+
+func TestSumGradAxis1() ([3]float64, [3][2]float64) {
+	vjp := grad.Reverse(num.Sum)
+	x := [3][2]float64{
+		{2, 3},
+		{5, 7},
+		{11, 13},
+	}
+	z, bckX := vjp[[]int{1}](x)
+	res := [3]float64{17, 19, 23}
+	return z, bckX(res)
+	// Want:
+	// 0: [3]float64{5, 12, 24}
+	// 1: [3][2]float64{
+	// 	{17, 17},
+	// 	{19, 19},
+	// 	{23, 23},
+	// }
+}
+
+func TestSumGradAllAxes() (float64, [2][3]float64) {
+	vjp := grad.Reverse(num.Sum)
+	x := [2][3]float64{
+		{2, 3, 5},
+		{7, 11, 13},
+	}
+	z, bckX := vjp[[]int{0, 1}](x)
+	res := float64(17)
+	return z, bckX(res)
+	// Want:
+	// 0: float64(41)
+	// 1: [2][3]float64{
+	// 	{17, 17, 17},
+	// 	{17, 17, 17},
+	// }
+}
+
+func TestSumGradNoAxes() ([2][3]float64, [2][3]float64) {
+	vjp := grad.Reverse(num.Sum)
+	x := [2][3]float64{
+		{2, 3, 5},
+		{7, 11, 13},
+	}
+	z, bckX := vjp[[]int{}](x)
+	res := [2][3]float64{
+		{17, 19, 23},
+		{29, 31, 37},
+	}
+	return z, bckX(res)
+	// Want:
+	// 0: [2][3]float64{
+	// 	{2, 3, 5},
+	// 	{7, 11, 13},
+	// }
+	// 1: [2][3]float64{
+	// 	{17, 19, 23},
+	// 	{29, 31, 37},
+	// }
+}
+
+func TestSumGradScalar() (float64, float64) {
+	vjp := grad.Reverse(num.Sum)
+	x := float64(5)
+	z, bckX := vjp[[]int{}](x)
+	res := float64(17)
+	return z, bckX(res)
+	// Want:
+	// 0: float64(5)
+	// 1: float64(17)
+}
+
+func TestSumGradAxes02() ([2]float64, [2][2][3]float64) {
+	vjp := grad.Reverse(num.Sum)
+	x := [2][2][3]float64{
+		{
+			{1, 2, 3},
+			{4, 5, 6},
+		},
+		{
+			{7, 8, 9},
+			{10, 11, 12},
+		},
+	}
+	z, bckX := vjp[[]int{0, 2}](x)
+	res := [2]float64{17, 19}
+	return z, bckX(res)
+	// Want:
+	// 0: [2]float64{30, 48}
+	// 1: [2][2][3]float64{
+	// 	{
+	// 		{17, 17, 17},
+	// 		{19, 19, 19},
+	// 	},
+	// 	{
+	// 		{17, 17, 17},
+	// 		{19, 19, 19},
+	// 	},
+	// }
+}
+
+func TestSumGradAxes21() ([2]float64, [2][2][3]float64) {
+	vjp := grad.Reverse(num.Sum)
+	x := [2][2][3]float64{
+		{
+			{1, 2, 3},
+			{4, 5, 6},
+		},
+		{
+			{7, 8, 9},
+			{10, 11, 12},
+		},
+	}
+	z, bckX := vjp[[]int{2, 1}](x)
+	res := [2]float64{17, 19}
+	return z, bckX(res)
+	// Want:
+	// 0: [2]float64{21, 57}
+	// 1: [2][2][3]float64{
+	// 	{
+	// 		{17, 17, 17},
+	// 		{17, 17, 17},
+	// 	},
+	// 	{
+	// 		{19, 19, 19},
+	// 		{19, 19, 19},
+	// 	},
+	// }
+}
+
+func sumSquares(x [2][3]float64) float64 {
+	return num.Sum[[]int{0, 1}](x * x)
+}
+
+// gx:=grad.Func(sumSquares, "x")
+func gradSumSquares()
+
+func TestSumGradFuncComposed() (float64, [2][3]float64) {
+	x := [2][3]float64{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	return gradSumSquares(x)
+	// Want:
+	// 0: float64(91)
+	// 1: [2][3]float64{
+	// 	{2, 4, 6},
+	// 	{8, 10, 12},
+	// }
+}
+
+func rowSumSquares(x [2][3]float32) [2]float32 {
+	return num.Sum[[]int{1}](x * x)
+}
+
+func TestSumGradReverseComposed() ([2]float32, [2][3]float32) {
+	vjp := grad.Reverse(rowSumSquares)
+	x := [2][3]float32{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	z, bckX := vjp(x)
+	res := [2]float32{10, 100}
+	return z, bckX(res)
+	// Want:
+	// 0: [2]float32{14, 77}
+	// 1: [2][3]float32{
+	// 	{20, 40, 60},
+	// 	{800, 1000, 1200},
+	// }
+}
+
+func genericSumSquares[M, N int, T dtype.Floats](x [M][N]T) [N]T {
+	return num.Sum[[]int{0}](x * x)
+}
+
+func TestSumGradGenericComposed() ([3]float32, [2][3]float32) {
+	vjp := grad.Reverse(genericSumSquares)
+	x := [2][3]float32{
+		{1, 2, 3},
+		{4, 5, 6},
+	}
+	z, bckX := vjp(x)
+	res := [3]float32{10, 100, 1000}
+	return z, bckX(res)
+	// Want:
+	// 0: [3]float32{17, 29, 45}
+	// 1: [2][3]float32{
+	// 	{20, 400, 6000},
+	// 	{80, 1000, 12000},
+	// }
+}

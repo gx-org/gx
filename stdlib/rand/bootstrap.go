@@ -121,7 +121,7 @@ func (arg *randBootstrapArg) Ops() *grapheval.Ops {
 	return arg.rb.eval
 }
 
-func evalNewBootstrapGenerator(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalNewBootstrapGenerator(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	bootstrap := &randBootstrap{call: call}
 	var err error
 	switch seedNode := args[0].(type) {
@@ -151,12 +151,12 @@ func evalNewBootstrapGenerator(env *engine.Env, call *ir.FuncCallExpr, recv ir.E
 		return nil, err
 	}
 	return []ir.Element{elements.NewNamedType(
-		call.Type().(*ir.NamedType),
+		fType.Results.Type().(*ir.NamedType),
 		bootstrap,
 	)}, nil
 }
 
-func evalBootstrapGeneratorNext(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalBootstrapGeneratorNext(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	under, err := coreiface.Underlying(recv)
 	if err != nil {
 		return nil, err

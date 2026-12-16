@@ -1,0 +1,20 @@
+package philox
+
+import (
+	"num"
+	"rand"
+)
+
+func TestPhiloxState() bool {
+	src := rand.NewPhilox([3]uint64{0x0123456789abcdef, 0, 0})
+	src, first := src.Uint64[[]int{2, 3}]()
+	state := src.State()
+	cloned := rand.NewPhilox(state)
+	_, a := src.Uint64[[]int{2, 3}]()
+	_, b := cloned.Uint64[[]int{2, 3}]()
+	same := num.ReduceLogicalAnd[[]int{0, 1}](a == b)
+	advanced := num.ReduceLogicalOr[[]int{0, 1}](a != first)
+	return same && advanced
+	// Want:
+	// bool(true)
+}

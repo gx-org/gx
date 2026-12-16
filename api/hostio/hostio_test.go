@@ -10,12 +10,12 @@ import (
 	"github.com/gomlx/compute/dtypes/bfloat16"
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/dtypes/gotype"
-	"github.com/gomlx/compute/gobackend"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
 	"github.com/gx-org/gx/fmt/fmtarray"
+	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -156,10 +156,7 @@ func testDTypeCase[T gotype.Supported](
 			t.Errorf("fmt.Sprint(mat.GoValue()) = %q, want %q", got, wantMatSprint)
 		}
 
-		bck, err := gobackend.New("")
-		if err != nil {
-			t.Fatalf("gobackend.New failed: %v", err)
-		}
+		bck := gxtest.NewDevice(t, nil).Backend()
 		devScalar, err := scalar.ToDevice(bck, 0)
 		if err != nil {
 			t.Fatalf("scalar.ToDevice failed: %v", err)
@@ -434,10 +431,19 @@ func newAnonymousStruct(name string, typ ir.Type) *ir.StructType {
 	return st
 }
 
+func newFloatsType(file *ir.File) *ir.NamedType {
+	return &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Floats")},
+		File:       file,
+		Underlying: ir.TypeExpr(nil, ir.NewInterface(&ast.InterfaceType{}, []ir.Type{ir.Float32Type(), ir.Float64Type()}, nil)),
+	}
+}
+
 func TestInputTypeError(t *testing.T) {
 	file := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "pkg"}}}
 	sa := newNamedStruct(file, "SA")
 	sb := newNamedStruct(file, "SB")
+	floats := newFloatsType(file)
 	anonymousStruct := newAnonymousStruct("v", ir.Float32Type())
 
 	for _, tc := range []struct {
@@ -452,6 +458,10 @@ func TestInputTypeError(t *testing.T) {
 		{"unknown_struct", "b", sa, stubValue{typ: ir.UnknownType()}, "cannot use hostio_test.stubValue as pkg.SA for argument b"},
 		{"unknown_anonymous_struct", "b", anonymousStruct, stubValue{typ: ir.UnknownType()}, "cannot use hostio_test.stubValue as " + anonymousStruct.ReferString(nil) + " for argument b"},
 		{"nil_non_struct", "n", ir.Int32Type(), nil, "cannot use <nil> as int32 for argument n"},
+		{"generic_type_with_arg", "T", floats, elements.NewGenType(ir.Int32Type()), "cannot use int32 as pkg.Floats for argument T"},
+		{"generic_type_unnamed", "", floats, elements.NewGenType(ir.Int32Type()), "cannot use int32 as pkg.Floats"},
+		{"generic_type_empty_value", "T", floats, elements.NewGenType(nil), "cannot use *elements.GenericType as pkg.Floats for argument T"},
+		{"generic_type_typed_nil", "T", floats, (*elements.GenericType)(nil), "cannot use *elements.GenericType as pkg.Floats for argument T"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := hostio.InputTypeError(tc.arg, tc.want, tc.got)
@@ -504,6 +514,12 @@ func TestCheckType(t *testing.T) {
 		File:       file,
 		Underlying: ir.TypeExpr(nil, sliceHolderStruct),
 	}
+	outerHolderStruct := newAnonymousStruct("Inner", holder)
+	outerHolder := &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("OuterHolder")},
+		File:       file,
+		Underlying: ir.TypeExpr(nil, outerHolderStruct),
+	}
 	mustStruct := func(typ *ir.StructType, fields map[string]ir.Element) *elements.Struct {
 		t.Helper()
 		s, err := elements.NewStruct(typ, fields)
@@ -545,7 +561,9 @@ func TestCheckType(t *testing.T) {
 		{"runtime_struct_unnamed_receiver_field_mismatch", &ir.Field{Group: &ir.FieldGroup{Type: ir.TypeExpr(nil, holder)}}, elements.NewNamedType(holder, mustStruct(holderStruct, map[string]ir.Element{"B": stubValue{typ: box2}})), "cannot use pkg.Box[2] as pkg.SB for argument B"},
 		{"runtime_struct_blank_field", irhelper.Field("h", blankHolder, nil), elements.NewNamedType(blankHolder, mustStruct(blankStruct, map[string]ir.Element{"B": stubValue{typ: sb}})), ""},
 		{"runtime_struct_slice_field_valid", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: sb})})), ""},
-		{"runtime_struct_slice_field_mismatch", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: box2})})), "cannot use pkg.Box[2] as pkg.SB for argument h[0]"},
+		{"runtime_struct_slice_field_mismatch", irhelper.Field("h", sliceHolder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: box2})})), "cannot use pkg.Box[2] as pkg.SB for argument h.Items[0]"},
+		{"runtime_nested_struct_field_mismatch", irhelper.Field("h", outerHolder, nil), elements.NewNamedType(outerHolder, mustStruct(outerHolderStruct, map[string]ir.Element{"Inner": elements.NewNamedType(holder, mustStruct(holderStruct, map[string]ir.Element{"B": stubValue{typ: box2}}))})), "cannot use pkg.Box[2] as pkg.SB for argument h.Inner.B"},
+		{"runtime_root_mismatch_before_children", irhelper.Field("h", holder, nil), elements.NewNamedType(sliceHolder, mustStruct(sliceHolderStruct, map[string]ir.Element{"Items": mustSlice(sbSliceType, stubValue{typ: box2})})), "cannot use pkg.SliceHolder as pkg.Holder for argument h"},
 		{"runtime_named_underlying_mismatch", irhelper.Field("h", holder, nil), elements.NewNamedType(holder, stubValue{typ: ir.Int32Type()}), "cannot use int32 as struct"},
 		{"unknown_for_pyobj", irhelper.Field("x", pyObj, nil), stubValue{typ: ir.UnknownType()}, ""},
 		{"unknown_for_array", irhelper.Field("x", irhelper.ArrayType(ir.Float32Type(), 2), nil), stubValue{typ: ir.UnknownType()}, ""},
@@ -560,6 +578,10 @@ func TestCheckType(t *testing.T) {
 		{"anonymous_struct_nested_mismatch", irhelper.Field("s", newAnonymousStruct("inner", sa), nil), stubValue{typ: newAnonymousStruct("inner", sb)}, "cannot use struct"},
 		{"nil_value", irhelper.Field("b", sa, nil), nil, "cannot use <nil> as pkg.SA for argument b"},
 		{"nil_unnamed_receiver", &ir.Field{Group: &ir.FieldGroup{Type: ir.TypeExpr(nil, sa)}}, nil, "cannot use <nil> as pkg.SA"},
+		{"generic_type_valid", irhelper.Field("T", ir.AnyType(), nil), elements.NewGenType(ir.Float32Type()), ""},
+		{"generic_type_non_type_param", irhelper.Field("N", ir.IntType(), nil), elements.NewGenType(ir.Float32Type()), "cannot use float32 as int for argument N"},
+		{"generic_type_empty_value", irhelper.Field("T", ir.AnyType(), nil), elements.NewGenType(nil), "cannot use *elements.GenericType as any for argument T"},
+		{"generic_type_typed_nil", irhelper.Field("T", ir.AnyType(), nil), (*elements.GenericType)(nil), "cannot use *elements.GenericType as any for argument T"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := hostio.CheckType(tc.field, tc.got)
@@ -803,6 +825,143 @@ func TestFuncInputsToElements(t *testing.T) {
 			_, err := hostio.FuncInputsToElements(conv, ev, tc.fn, tc.recv, tc.args)
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("FuncInputsToElements() error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestFuncInputsToElementsGenericType(t *testing.T) {
+	file := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "pkg"}}}
+	tField := irhelper.Field("T", newFloatsType(file), nil)
+	sizeField := irhelper.Field("Size", ir.IntType(), nil)
+	arrTSize := irhelper.ArrayType(ir.NewGenericTypeParam(tField), &ir.AxisExpr{X: &ir.Ident{Src: irhelper.IdentAST("Size"), Stor: sizeField.Storage()}})
+	arrF32 := irhelper.ArrayType(ir.Float32Type(), 2)
+	// func Add[T pkg.Floats, Size int](x [Size]T)
+	fn := &ir.FuncDecl{
+		Src:   &ast.FuncDecl{Name: irhelper.IdentAST("Add")},
+		FType: &ir.FuncType{GenParams: ir.GenericParams{Fields: irhelper.Fields(tField, sizeField)}, Params: irhelper.Fields(irhelper.Field("x", arrTSize, nil))},
+	}
+	genF32 := elements.NewGenType(ir.Float32Type())
+	size2 := stubValue{typ: ir.IntType(), val: 2}
+	for _, tc := range []struct {
+		name    string
+		args    []hostio.Value
+		wantErr string
+	}{
+		{"valid_type_generic_and_concrete_arg", []hostio.Value{genF32, size2, stubValue{typ: arrF32}}, ""},
+		{"unsatisfied_type_constraint", []hostio.Value{elements.NewGenType(ir.Int32Type()), size2, stubValue{typ: arrF32}}, "cannot use int32 as pkg.Floats for argument T"},
+		{"generic_type_for_non_type_param", []hostio.Value{genF32, genF32, stubValue{typ: arrF32}}, "cannot use float32 as int for argument Size"},
+		{"generic_type_empty_value", []hostio.Value{elements.NewGenType(nil), size2, stubValue{typ: arrF32}}, "cannot use *elements.GenericType as pkg.Floats for argument T"},
+		{"generic_type_typed_nil", []hostio.Value{(*elements.GenericType)(nil), size2, stubValue{typ: arrF32}}, "cannot use *elements.GenericType as pkg.Floats for argument T"},
+		{"mismatched_concretised_arg_dtype", []hostio.Value{genF32, size2, stubValue{typ: irhelper.ArrayType(ir.Float64Type(), 2)}}, "cannot use [2]float64 as [Size]float32 for argument x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := &stubTypeEval{file: file, env: map[string]ir.Element{}}
+			_, err := hostio.FuncInputsToElements(&recordingConverter{ev: ev}, ev, fn, nil, tc.args)
+			if (tc.wantErr == "") != (err == nil) || (tc.wantErr != "" && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("FuncInputsToElements() error = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestCheckArgs(t *testing.T) {
+	file := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "pkg"}}}
+	sa := newNamedStruct(file, "SA")
+	sb := newNamedStruct(file, "SB")
+	arr2 := irhelper.ArrayType(ir.Float32Type(), 2)
+	arr3 := irhelper.ArrayType(ir.Float32Type(), 3)
+	// func(x [2]float32, s SA)
+	fType := &ir.FuncType{
+		Params: irhelper.Fields(
+			irhelper.Field("x", arr2, nil),
+			irhelper.Field("s", sa, nil),
+		),
+	}
+
+	for _, tc := range []struct {
+		name    string
+		args    []hostio.Value
+		wantErr string
+	}{
+		{"matching_args", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: sa}}, ""},
+		{"unknown_for_array", []hostio.Value{stubValue{typ: ir.UnknownType()}, stubValue{typ: sa}}, ""},
+		{"wrong_array_axis", []hostio.Value{stubValue{typ: arr3}, stubValue{typ: sa}}, "cannot use [3]float32 as [2]float32 for argument x"},
+		{"wrong_struct", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: sb}}, "cannot use pkg.SB as pkg.SA for argument s"},
+		{"unknown_for_struct", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: ir.UnknownType()}}, "cannot use hostio_test.stubValue as pkg.SA for argument s"},
+		{"nil_arg", []hostio.Value{nil, stubValue{typ: sa}}, "cannot use <nil> as [2]float32 for argument x"},
+		{"missing_param", []hostio.Value{stubValue{typ: arr2}}, "missing parameter(s): s"},
+		{"too_many_args", []hostio.Value{stubValue{typ: arr2}, stubValue{typ: sa}, stubValue{typ: sa}}, "too many arguments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := &stubTypeEval{file: file, env: map[string]ir.Element{}}
+			err := hostio.CheckArgs(ev, fType, tc.args)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("CheckArgs() unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("CheckArgs() error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestDeviceArrayShapeAfterFinalize(t *testing.T) {
+	tests := []struct {
+		name            string
+		host            *hostio.HostArray
+		want            shapes.Shape
+		finalizeBackend bool
+	}{
+		{
+			name:            "scalar_int32_backend_finalize",
+			host:            mustHostArray(t, ir.Int32Type(), []int32{42}),
+			want:            shapes.Make(dtypes.Int32),
+			finalizeBackend: true,
+		},
+		{
+			name:            "matrix_float32_backend_finalize",
+			host:            mustHostArray(t, ir.Float32Type(), []float32{1, 2, 3, 4, 5, 6}, 2, 3),
+			want:            shapes.Make(dtypes.Float32, 2, 3),
+			finalizeBackend: true,
+		},
+		{
+			name:            "matrix_float32_buffer_finalize",
+			host:            mustHostArray(t, ir.Float32Type(), []float32{1, 2, 3, 4, 5, 6}, 2, 3),
+			want:            shapes.Make(dtypes.Float32, 2, 3),
+			finalizeBackend: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bck := gxtest.NewDevice(t, nil).Backend()
+
+			devArr, err := tc.host.ToDevice(bck, 0)
+			if err != nil {
+				t.Fatalf("host.ToDevice(bck, 0) unexpected error: %v", err)
+			}
+
+			before := devArr.Shape()
+			if !before.Ok() || !before.Equal(tc.want) {
+				t.Fatalf("devArr.Shape() before Finalize = %v, want %v", before, tc.want)
+			}
+
+			if tc.finalizeBackend {
+				bck.Finalize()
+			} else if err := devArr.Finalize(); err != nil {
+				t.Fatalf("devArr.Finalize() unexpected error: %v", err)
+			}
+
+			got := devArr.Shape()
+			if got.Ok() {
+				t.Errorf("devArr.Shape().Ok() after Finalize = true (%v), want false", got)
+			}
+			if !got.Equal(shapes.Invalid()) {
+				t.Errorf("devArr.Shape() after Finalize = %v, want %v", got, shapes.Invalid())
 			}
 		})
 	}

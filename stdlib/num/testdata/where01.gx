@@ -121,3 +121,10 @@ func TestWhereStaticDim() [dim]int32 {
 	// Want:
 	// [3]int32{-1, 1, 2}
 }
+
+func TestWhereRelu() [2]float32 {
+	x := [2]float32{-1, 2}
+	return num.Where(x > 0, x, 0)
+	// Want:
+	// [2]float32{0, 2}
+}

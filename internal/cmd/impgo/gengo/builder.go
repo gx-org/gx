@@ -37,6 +37,7 @@ type funcBody struct {
 	f       *types.Func
 	env     genast.IdentExpr
 	call    genast.IdentExpr
+	fType   genast.IdentExpr
 	recv    genast.IdentExpr
 	genArgs genast.IdentExpr
 	args    genast.IdentExpr
@@ -48,6 +49,7 @@ func (d *directives) newBody(f *types.Func) *funcBody {
 		f:       f,
 		env:     genast.Ident("env"),
 		call:    genast.Ident("call"),
+		fType:   genast.Ident("fType"),
 		recv:    genast.Ident("recv"),
 		genArgs: genast.Ident("genArgs"),
 		args:    genast.Ident("args"),
@@ -145,6 +147,7 @@ func (d *directives) buildFuncImpl(f *types.Func) (*ast.Ident, error) {
 			Params: genast.Fields(
 				genast.Field(body.env, d.g.engine.Select("Env").Star().X),
 				genast.Field(body.call, d.g.ir.Select("FuncCallExpr").Star().X),
+				genast.Field(body.fType, d.g.ir.Select("FuncType").Star().X),
 				genast.Field(body.recv, d.g.ir.Select("Element").X),
 				genast.Field(body.genArgs, &ast.ArrayType{
 					Elt: d.g.ir.Select("Element").X,

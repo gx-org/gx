@@ -21,6 +21,7 @@ package unexported_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -41,6 +42,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -56,7 +58,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/unexported
@@ -68,8 +70,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -90,10 +92,13 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheunexportedA core.Func
 	cacheNew         core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -105,8 +110,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -125,7 +130,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 }
 
 func (f *Funcs) New() (_ *unexported, err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNew.Build(nil, args)
 	if err != nil {
@@ -170,11 +175,6 @@ func (h *handleunexported) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleunexported) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleunexported) String() string {
 	bld := strings.Builder{}
@@ -202,6 +202,16 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleunexported) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleunexported) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.a != nil {
+		structVal.SetField("a", h.owner.a.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // Marshalunexported populates the receiver fields with device handles.
@@ -251,7 +261,7 @@ func (t *Types) Newunexported() *unexported {
 	s := &unexported{}
 	typ := t.handle.IR().Decls.TypeByName("unexported")
 	s.handle = handleunexported{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -305,7 +315,7 @@ func (h *handleunexported) SetField(field *ir.Field, val types.Bridge) error {
 }
 
 func (recv *unexported) A() (_ types.Atom[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheunexportedA.Build(recv.value, args)
 	if err != nil {

@@ -227,6 +227,28 @@ type irFunc struct {
 	irFunc   ir.PkgFunc
 }
 
+// preserveBuiltinImpl carries over Impl attached on a previous build's *ir.FuncBuiltin
+// (e.g., via builtin.ImplementBuiltin) when incremental BuildFiles rebuilds its signature.
+func preserveBuiltinImpl(pkgScope *pkgResolveScope, pNode *processNodeT[function], irFn ir.Func) {
+	newBuiltin, ok := irFn.(*ir.FuncBuiltin)
+	if !ok || newBuiltin.Impl != nil {
+		return
+	}
+	last := pkgScope.bpkg.last
+	if last == nil || last.builderState == nil || last.builderState.ibld == nil {
+		return
+	}
+	prevIR, ok := last.builderState.ibld.Cache(pNode)
+	if !ok {
+		return
+	}
+	prevBuiltin, ok := prevIR.(*ir.FuncBuiltin)
+	if !ok || prevBuiltin == nil {
+		return
+	}
+	newBuiltin.Impl = prevBuiltin.Impl
+}
+
 func (d *decls) buildFuncType(pkgScope *pkgResolveScope, pNode *processNodeT[function]) (*irFunc, bool) {
 	fScope, fnOk := pkgScope.fileScope(pNode.node.file())
 	if !fnOk {
@@ -236,6 +258,7 @@ func (d *decls) buildFuncType(pkgScope *pkgResolveScope, pNode *processNodeT[fun
 	if !fnOk {
 		return nil, false
 	}
+	preserveBuiltinImpl(pkgScope, pNode, irFn)
 	pkgFn, fnOk := irFn.(ir.PkgFunc)
 	if !fnOk {
 		return nil, pkgScope.Err().AppendInternalf(irFn.Node(), "cannot cast %T to %s", irFn, reflect.TypeFor[*ir.PkgFunc]().Name())

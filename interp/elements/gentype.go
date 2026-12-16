@@ -19,6 +19,7 @@ import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/interp/engine"
+	"github.com/gx-org/gx/src/gx/ast"
 )
 
 // GenericType is an element representing a generic type.
@@ -30,6 +31,8 @@ var (
 	_ concrete.TypeElement = (*GenericType)(nil)
 	_ engine.Selector      = (*GenericType)(nil)
 	_ engine.WithAxes      = (*GenericType)(nil)
+	_ ir.StringSourcer     = (*GenericType)(nil)
+	_ ir.WithExpr          = (*GenericType)(nil)
 )
 
 // NewGenType returns a new element for a generic type.
@@ -45,6 +48,16 @@ func (gt *GenericType) Value() ir.Type {
 // Type of the element.
 func (gt *GenericType) Type() ir.Type {
 	return gt.typ.Type()
+}
+
+// SourceString returns the GX source representation of the encapsulated type.
+func (gt *GenericType) SourceString(from *ir.File) string {
+	return gt.typ.ReferString(from)
+}
+
+// Expr converts the encapsulated type into an IR type expression.
+func (gt *GenericType) Expr(_ ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
+	return []ir.Expr{ir.TypeExpr(src, gt.typ)}, nil
 }
 
 // Select returns an element encapsulating the type of a field of the structure type.

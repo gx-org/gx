@@ -48,7 +48,8 @@ type Array interface {
 	// Type returns the GX type of the array.
 	Type() ir.Type
 
-	// Shape of the array.
+	// Shape of the array, or shapes.Invalid() if the shape cannot be queried
+	// (for example, after a device array or its backend has been finalized).
 	Shape() shapes.Shape
 
 	// ToDevice transfers the array to a device.
@@ -81,7 +82,7 @@ type DeviceArray struct {
 var (
 	_ Array               = (*DeviceArray)(nil)
 	_ coreiface.Finalizer = (*DeviceArray)(nil)
-	_ toHoster            = (*DeviceArray)(nil)
+	_ ToHoster            = (*DeviceArray)(nil)
 )
 
 // NewDeviceArray returns a new array managed by GX.
@@ -98,11 +99,6 @@ func NewDeviceArray(typ ir.Type, handle compute.Buffer) (*DeviceArray, error) {
 		baseArray: base,
 		handle:    handle,
 	}, nil
-}
-
-// ToHost transfers the value to the host.
-func (a *DeviceArray) ToHost() (ir.Element, error) {
-	return a.ToHostArray()
 }
 
 // Finalize releases the device buffer.
@@ -144,11 +140,12 @@ func (a *DeviceArray) Type() ir.Type {
 	return a.typ
 }
 
-// Shape of the array.
+// Shape of the array, or shapes.Invalid() if the buffer shape cannot be queried
+// (for example, after the buffer or backend has been finalized).
 func (a *DeviceArray) Shape() shapes.Shape {
 	sh, err := a.handle.Shape()
 	if err != nil {
-		panic(err)
+		return shapes.Invalid()
 	}
 	return sh
 }
@@ -184,7 +181,7 @@ func (a *DeviceArray) ToDevice(bck compute.Backend, dev compute.DeviceNum) (*Dev
 
 // SourceString returns the GX source code of the implementation.
 func (a *DeviceArray) SourceString(from *ir.File) string {
-	host, err := a.ToHost()
+	host, err := a.ToHostArray()
 	var hostS string
 	if err != nil {
 		hostS = err.Error()
@@ -240,7 +237,10 @@ type HostArray struct {
 	data hostData
 }
 
-var _ Array = (*HostArray)(nil)
+var (
+	_ Array    = (*HostArray)(nil)
+	_ ToHoster = (*HostArray)(nil)
+)
 
 // NewHostArrayFromData returns a new host array from a HostData structure.
 func NewHostArrayFromData[T gotype.Supported](typ ir.Type, data *HostData[T]) (*HostArray, error) {

@@ -20,6 +20,7 @@ import (
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
+	"github.com/gx-org/gx/internal/interp/compeval/srcstore"
 	"github.com/gx-org/gx/internal/interp/compeval/surrogates/storepath"
 	"github.com/gx-org/gx/internal/interp/compeval/surrogates"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -134,31 +135,47 @@ func processDeclStmt(pscope procScope, src *ast.DeclStmt) (stmtNode, bool) {
 
 		vs := &varSpec{src: valueSpec}
 
-		if valueSpec.Type == nil {
-			ok = pscope.Err().Appendf(valueSpec, "local variable declaration must have a type")
+		if valueSpec.Type != nil {
+			var typeOk bool
+			typScope := defaultTypeProcScope(pscope)
+			vs.typ, typeOk = processTypeExpr(typScope, valueSpec.Type, nil)
+			ok = ok && typeOk
+		} else if len(valueSpec.Values) == 0 {
+			ok = pscope.Err().Appendf(valueSpec, "local variable declaration must have a type or initial value")
 			continue
 		}
-		var typeOk bool
-		typScope := defaultTypeProcScope(pscope)
-		vs.typ, typeOk = processTypeExpr(typScope, valueSpec.Type, nil)
-		ok = ok && typeOk
 
-		if len(valueSpec.Values) > 0 {
-			ok = pscope.Err().Appendf(valueSpec, "local variable with an initial value is not yet supported")
+		numNames, numValues := len(valueSpec.Names), len(valueSpec.Values)
+		vals := make([]exprNode, numValues)
+		for i, expr := range valueSpec.Values {
+			var valOk bool
+			vals[i], valOk = processExpr(pscope, expr)
+			ok = ok && valOk
+		}
+		if numValues == 1 && numNames > 1 {
+			if call, isCall := vals[0].(*callExpr); isCall {
+				vs.call = call
+				vals = nil
+			}
+		}
+		if vs.call == nil && numValues > 0 && numNames != numValues {
+			ok = pscope.Err().Appendf(valueSpec, "assignment mismatch: %d variable(s) but %d value(s)", numNames, numValues)
 		}
 
 		namesInSpec := make(map[string]bool)
-		for _, name := range valueSpec.Names {
-			if namesInSpec[name.Name] {
-				ok = pscope.Err().Appendf(name, "variable %q redeclared in this block", name.Name)
-				continue
+		for i, name := range valueSpec.Names {
+			if ir.ValidIdent(name) {
+				if namesInSpec[name.Name] {
+					ok = pscope.Err().Appendf(name, "variable %q redeclared in this block", name.Name)
+					continue
+				}
+				namesInSpec[name.Name] = true
 			}
-			namesInSpec[name.Name] = true
-			vr := &varExpr{
-				spec: vs,
-				name: name,
+			var val exprNode
+			if i < len(vals) {
+				val = vals[i]
 			}
-			vs.exprs = append(vs.exprs, vr)
+			vs.exprs = append(vs.exprs, &varExpr{spec: vs, name: name, val: val})
 		}
 		n.decls = append(n.decls, vs)
 	}
@@ -170,6 +187,26 @@ func (n *declStmt) source() ast.Node {
 	return n.src
 }
 
+func defineVarExpr(scope localScope, varExpr *ir.VarExpr) bool {
+	path := storepath.NewVar(varExpr)
+	value, err := surrogates.New(path, varExpr.Type())
+	ok := true
+	if err != nil {
+		ok = scope.Err().AppendAt(varExpr.Node(), err)
+	}
+	var el ir.Element = value
+	if el == nil {
+		el = surrogates.NewInvalid()
+	}
+	if _, hasStore := el.(ir.WithStore); !hasStore {
+		el, err = srcstore.Link(varExpr, el)
+		if err != nil {
+			ok = scope.Err().AppendAt(varExpr.Node(), err)
+		}
+	}
+	return scope.update(varExpr, el) && ok
+}
+
 // buildStmt builds the IR for a declaration statement.
 func (n *declStmt) buildStmt(scope stmtResolveScope) (ir.Stmt, bool, bool) {
 	decls := make([]*ir.VarSpec, 0, len(n.decls))
@@ -179,18 +216,25 @@ func (n *declStmt) buildStmt(scope stmtResolveScope) (ir.Stmt, bool, bool) {
 		varSpec, declOk := d.buildDecl(scope)
 		if !declOk {
 			declsOk = false
-			continue
 		}
-
-		for _, varExpr := range varSpec.Exprs {
-			path := storepath.NewVar(varExpr)
-			value, err := surrogates.New(path, varExpr.Type())
-			if err != nil {
-				declsOk = scope.Err().AppendAt(varExpr.Node(), err)
+		defined := false
+		if declOk && varSpec.Call != nil {
+			storages := make([]ir.Storage, len(varSpec.Exprs))
+			for i, varExpr := range varSpec.Exprs {
+				storages[i] = varExpr
 			}
-			declsOk = scope.update(varExpr, value) && declsOk
+			defined = defineStoresFromCall(scope, varSpec.Src, varSpec.Call, storages)
+			declsOk = defined && declsOk
 		}
-
+		if !defined {
+			for _, varExpr := range varSpec.Exprs {
+				if declOk && varExpr.Val != nil {
+					declsOk = defineStoreWithValue(scope, varExpr, varExpr.Val) && declsOk
+					continue
+				}
+				declsOk = defineVarExpr(scope, varExpr) && declsOk
+			}
+		}
 		decls = append(decls, varSpec)
 	}
 

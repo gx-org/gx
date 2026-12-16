@@ -1,7 +1,11 @@
 package concrete01
 
 import (
+	"control"
 	"dtype"
+	"math"
+	"num"
+	"rand"
 	"reflect"
 	"shape"
 	"testcpundef"
@@ -405,5 +409,156 @@ func TestGenericTypeArgs() ([4]float32, NumBox[4, float32]) {
 	// 1: NumBox[4, float32]{
 	// 	val: [4]float32{3, 3, 3, 3},
 	// 	opt: float32(3),
+	// }
+}
+
+func applyTwicePlusOne[N int, T dtype.Floats](fn func([N]T) [N]T, x [N]T) [N]T {
+	return func(v [N]T) [N]T { return v + 1 }(fn(fn(x)))
+}
+
+func makeAddScale[A int, T dtype.Floats](scale T) func([testcpundef.Undef(A)]T) [testcpundef.Undef(A)]T {
+	return func(x [testcpundef.Undef(A)]T) [testcpundef.Undef(A)]T {
+		return x*scale + 1
+	}
+}
+
+func TestGenericClosure() [4]float32 {
+	fn := makeAddScale[2, float32](scalarFromArray([1]float32{2}))
+	return applyTwicePlusOne[4, float32](fn, [4]float32{1, 2, 3, 4})
+	// Want:
+	// [4]float32{8, 12, 16, 20}
+}
+
+type WhileState[A int, T dtype.Floats] struct {
+	acc   [testcpundef.Undef(A)]T
+	delta [testcpundef.Undef(A)]T
+	step  int32
+	limit int32
+}
+
+func genericWhile[A int, T dtype.Floats](init [testcpundef.Undef(A)]T, delta [testcpundef.Undef(A)]T) [testcpundef.Undef(A)]T {
+	out := control.While(
+		WhileState[A, T]{acc: init, delta: delta, step: 0, limit: 3},
+		func(s WhileState[A, T]) bool {
+			return s.step < s.limit
+		},
+		func(s WhileState[A, T]) WhileState[A, T] {
+			return WhileState[A, T]{
+				acc:   s.acc + s.delta,
+				delta: s.delta,
+				step:  s.step + 1,
+				limit: s.limit,
+			}
+		},
+	)
+	return out.acc
+}
+
+func TestGenericControlWhile() [4]float32 {
+	return genericWhile[2, float32]([4]float32{1, 2, 3, 4}, [4]float32{10, 10, 10, 10})
+	// Want:
+	// [4]float32{31, 32, 33, 34}
+}
+
+func pairGeneric[A int, T dtype.Floats](x [testcpundef.Undef(A)]T, scale T) ([testcpundef.Undef(A)]T, T) {
+	return x * scale, scale + 1
+}
+
+func combinePair[A int, T dtype.Floats](a [testcpundef.Undef(A)]T, b T) [testcpundef.Undef(A)]T {
+	return a + b
+}
+
+func genericTuplePassThrough[A int, T dtype.Floats](x [testcpundef.Undef(A)]T) ([testcpundef.Undef(A)]T, T) {
+	return pairGeneric[A, T](x, 2)
+}
+
+func TestGenericTupleReturn() ([4]float32, [4]float64) {
+	a32, b32 := genericTuplePassThrough[2, float32]([4]float32{1, 2, 3, 4})
+	a64, b64 := genericTuplePassThrough[2, float64]([4]float64{1, 2, 3, 4})
+	return combinePair[2, float32](a32, b32), combinePair[2, float64](a64, b64)
+	// Want:
+	// 0: [4]float32{5, 7, 9, 11}
+	// 1: [4]float64{5, 7, 9, 11}
+}
+
+func (b Box[N, T]) scale(s T) [N]T {
+	return b.val*s + b.opt
+}
+
+func (b Box[N, T]) scaleAndShift[M int](y [M]T, shift T) ([N]T, [M]T) {
+	return b.val * shift, y + b.opt
+}
+
+func callBoxMethods[N, M int, T dtype.Floats](v [N]T, y [M]T, opt, s T) ([N]T, [N]T, [M]T) {
+	box := Box[N, T]{val: v, opt: opt}
+	a, b := box.scaleAndShift[M](y, s)
+	return box.scale(s), a, b
+}
+
+func TestGenericMethodReceivers() ([2]float32, [2]float32, [3]float32) {
+	return callBoxMethods[2, 3, float32]([2]float32{1, 2}, [3]float32{5, 6, 7}, 10, 2)
+	// Want:
+	// 0: [2]float32{12, 14}
+	// 1: [2]float32{2, 4}
+	// 2: [3]float32{15, 16, 17}
+}
+
+func reinterpretGeneric[Out, In dtype.Nums, S []int](x [S...]In) [S...]Out {
+	return dtype.Reinterpret[Out](x)
+}
+
+func mathShapeGeneric[N int, T dtype.Floats](x [N]T) ([N]T, [N + 1]T, [2][N]T) {
+	n := N
+	absX := math.Abs(x)
+	zero := [1]T{0}
+	cat := shape.Concat[0](absX, zero)
+	bcast := shape.Broadcast[[]int{2, n}](([1][N]T)(absX))
+	return absX, cat, bcast
+}
+
+func iotaAndRandGeneric[N int, T dtype.Nums](seed [2]uint64) ([N]T, [N]uint32) {
+	n := N
+	seq := num.IotaFull[[]int{n}, T]()
+	_, rngVals := rand.NewThreeFry(seed).Uint32[[]int{n}]()
+	return seq, rngVals
+}
+
+func TestGenericBuiltins() ([2]int32, [2]float32, [2]float64, [3]float64, [2][2]float64, [4]int32, [4]uint32) {
+	bits := reinterpretGeneric[int32, float32]([2]float32{1, -2})
+	floats := reinterpretGeneric[float32, int32]([2]int32{1065353216, -1073741824})
+	absX, cat, bcast := mathShapeGeneric([2]float64{-1, 2})
+	seq, rngVals := iotaAndRandGeneric[4, int32]([2]uint64{0x0123456789abcdef, 0})
+	return bits, floats, absX, cat, bcast, seq, rngVals
+	// Want:
+	// 0: [2]int32{1065353216, -1073741824}
+	// 1: [2]float32{1, -2}
+	// 2: [2]float64{1, 2}
+	// 3: [3]float64{1, 2, 0}
+	// 4: [2][2]float64{
+	// 	{1, 2},
+	// 	{1, 2},
+	// }
+	// 5: [4]int32{0, 1, 2, 3}
+	// 6: [4]uint32{2862930057, 1798685940, 1973758215, 3554510355}
+}
+
+func setScalarGeneric[A int, T dtype.Floats](x [testcpundef.Undef(A)]T, val T, idx int32) [testcpundef.Undef(A)]T {
+	return set(x, val, idx)
+}
+
+func setMatrixGeneric[M, N int, T dtype.Floats](x [M][N]T, row [N]T, val T, rowIdx, colIdx int32) [M][N]T {
+	x = set(x, row, rowIdx)
+	return set(x, val, rowIdx-1, colIdx)
+}
+
+func TestGenericSet() ([4]float32, [2][3]float64) {
+	v := setScalarGeneric[2, float32]([4]float32{1, 2, 3, 4}, 42, 2)
+	m := setMatrixGeneric[2, 3, float64]([2][3]float64{{1, 2, 3}, {4, 5, 6}}, [3]float64{10, 20, 30}, 99, 1, 2)
+	return v, m
+	// Want:
+	// 0: [4]float32{1, 2, 42, 4}
+	// 1: [2][3]float64{
+	// 	{1, 2, 99},
+	// 	{10, 20, 30},
 	// }
 }

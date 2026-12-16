@@ -63,6 +63,9 @@ func Unary(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type, x engine.Constant) 
 // Binary evaluates an eager binary expression on given constants.
 // Returns a nil element (and no error) if the expression could not be evaluated eagerly.
 func Binary(env *engine.Env, expr *ir.BinaryExpr, typ ir.Type, x engine.Constant, y engine.NumericalElement) (engine.Constant, error) {
+	if _, yIsDyn, err := coreiface.CastOk[engine.DynamicDimensioner](y); yIsDyn || err != nil {
+		return nil, err
+	}
 	yCst, yIsConstant, err := coreiface.CastOk[engine.ConstantElement](y)
 	if !yIsConstant || err != nil {
 		return nil, err

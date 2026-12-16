@@ -20,9 +20,12 @@ import (
 	"slices"
 
 	"github.com/pkg/errors"
+	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/interp/coreiface"
+	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
@@ -38,20 +41,37 @@ var Package = builtin.PackageBuilder{
 		builtin.ImplementBuiltin("Gather", evalGather),
 		builtin.ImplementBuiltin("GatherSlices", evalGatherSlices),
 		builtin.ImplementBuiltin("GatherSlicesShape", gatherSlicesShape),
+		builtin.ImplementBuiltin("Pad", evalPad),
+		builtin.ImplementBuiltin("PadShape", padShape),
 		builtin.ImplementBuiltin("Split", evalSplit),
+		builtin.ImplementBuiltin("reduceSum", evalReduceSum),
 		builtin.ImplementBuiltin("Broadcast", evalBroadcast),
+		builtin.ImplementBuiltin("BroadcastInDim", evalBroadcastInDim),
+		builtin.ImplementBuiltin("BroadcastInDimShape", broadcastInDimShape),
 		builtin.ImplementBuiltin("Transpose", evalTranspose),
+		builtin.ImplementBuiltin("TransposeAxes", evalTransposeAxes),
+		builtin.ImplementBuiltin("TransposeAxesShape", transposeAxesShape),
 		builtin.ImplementBuiltin("Concat", evalConcat),
+		builtin.ImplementBuiltin("Slice", evalSlice),
 		builtin.ImplementBuiltin("ConcatAxis", concatAxis),
 		builtin.ImplementBuiltin("GatherAxis", gatherAxis),
+		builtin.ImplementBuiltin("SliceShape", sliceShape),
 		builtin.ImplementBuiltin("SameSlice", sameSlice),
+		builtin.ImplementBuiltin("SameOrScalar", sameOrScalar),
 		builtin.ImplementBuiltin("ReduceAxes", reduceAxes),
 		builtin.ImplementBuiltin("ReverseAxes", reverseAxes),
+		builtin.ImplementBuiltin("AllAxes", allAxes),
 		builtin.ImplementBuiltin("SplitAxis", splitAxis),
+		builtin.ImplementBuiltin("checkDynamicUpdateSliceShape", checkDynamicUpdateSliceShape),
+		builtin.ImplementBuiltin("DynamicUpdateSlice", evalDynamicUpdateSlice),
+		builtin.ImplementBuiltin("checkScatterShape", checkScatterShape),
+		builtin.ImplementBuiltin("ScatterSum", evalScatter(func(g compute.Function) scatterFunc { return g.ScatterSum })),
+		builtin.ImplementBuiltin("ScatterMax", evalScatter(func(g compute.Function) scatterFunc { return g.ScatterMax })),
+		builtin.ImplementBuiltin("ScatterMin", evalScatter(func(g compute.Function) scatterFunc { return g.ScatterMin })),
 	},
 }
 
-func evalTranspose(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalTranspose(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	argNode, argShape, err := materialise.ElementWithShape(mat, args[0])
 	if err != nil {
@@ -68,7 +88,7 @@ func evalTranspose(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genA
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
 func outOfBoundAxis(env *engine.Env, call *ir.FuncCallExpr, axes *elements.Slice, idx int, name string) error {
@@ -76,7 +96,7 @@ func outOfBoundAxis(env *engine.Env, call *ir.FuncCallExpr, axes *elements.Slice
 	return ir.CompileErrorF("%s axis %d out of bound for array with %d axes (with axis lengths: %s)", name, idx, axes.Len(), shapeS)
 }
 
-func reverseAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func reverseAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	axes, err := elements.SliceFromElement(args[0])
 	if err != nil {
 		return nil, err
@@ -90,7 +110,7 @@ func reverseAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArg
 	return []ir.Element{revAxes}, nil
 }
 
-func reduceAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func reduceAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	under, err := coreiface.Underlying(args[0])
 	if err != nil {
 		return nil, err
@@ -129,7 +149,7 @@ func reduceAxes(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	return []ir.Element{out}, err
 }
 
-func sameSlice(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func sameSlice(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("cannot call fmt.SameSlice: %w", err)
@@ -162,4 +182,23 @@ ret:
 		return nil, errors.Errorf("cannot create bool value in fmt.SameSlice")
 	}
 	return []ir.Element{boolValue}, nil
+}
+
+func allAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	axes, err := coreiface.CastIfDef[*elements.Slice](args[0])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ir.Element, axes.Len())
+	for i, elt := range axes.Elements() {
+		if elt.Type().Kind() != irkind.Int {
+			return nil, undef.Err()
+		}
+		el, err := numbers.NewElement(env, ir.IntType(), i)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = el
+	}
+	return builtin.ToShapeResult(out...)
 }

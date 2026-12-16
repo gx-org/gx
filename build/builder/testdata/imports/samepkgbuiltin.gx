@@ -1,0 +1,13 @@
+package samepkgbuiltin
+
+import "testsamepkgbuiltin"
+
+func TestConcrete() [2]float32 {
+	return testsamepkgbuiltin.Concrete([2]float32{1, 2})
+	// Want: [2]float32{1, 2}
+}
+
+func TestOuter() [2]float32 {
+	return testsamepkgbuiltin.Outer([2]float32{1, 2})
+	// Want: [2]float32{1, 2}
+}

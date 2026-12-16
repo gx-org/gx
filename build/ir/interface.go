@@ -289,6 +289,13 @@ func (s *Interface) checkTypesAssignableFrom(tpcmp TypeEval, source Type) (bool,
 	if len(s.types) == 0 {
 		return true, nil
 	}
+	if arr, ok := source.(ArrayType); ok && s.hasCapability(IsDataType) {
+		eq, err := arr.Rank().Equal(tpcmp, scalarRank)
+		if err != nil || !eq {
+			return eq, err
+		}
+		source = simplifyType(arr.DataType(), false)
+	}
 	srcSet := buildTypeSet(source)
 	// Check that all the types in the source are contained in the target.
 	for _, src := range srcSet {

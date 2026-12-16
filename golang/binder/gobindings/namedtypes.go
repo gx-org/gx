@@ -114,11 +114,6 @@ func (h *handle{{.Named.Name}}) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handle{{.Named.Name}}) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handle{{.Named.Name}}) String() string {
 	bld := strings.Builder{}
@@ -167,6 +162,11 @@ var (
 	_ types.Bridger = (*{{.Named.Name}})(nil)
 	_ types.Bridge = (*handle{{.Named.Name}})(nil)
 )
+
+// GXValue returns the GX value.
+func (h *handle{{.Named.Name}}) GXValue() hostio.Value {
+	return h.owner.value
+}
 
 func (val {{.Named.Name}}) String() string {
 	return val.handle.String()
@@ -333,6 +333,20 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handle{{.Named.Name}}) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handle{{.Named.Name}}) GXValue() hostio.Value {
+{{- if .Fields}}
+	structVal := h.StructValue()
+{{- end}}
+{{- range $field := .Fields}}
+	if h.owner.{{$field.Name}} != nil {
+		structVal.SetField("{{$field.Name}}", h.owner.{{$field.Name}}.Bridge().GXValue())
+	}
+{{- end}}
+	return h.owner.value
 }
 
 // Marshal{{.Named.Name}} populates the receiver fields with device handles.

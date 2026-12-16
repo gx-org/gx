@@ -17,6 +17,7 @@ package shape
 import (
 	"cperrors"
 	"dtype"
+	"math/grad"
 )
 
 // DType is the datatype of an array.
@@ -35,17 +36,52 @@ func ReduceAxes(axes []int, i ...int) []int
 func AxesSetOnes(axes []int, is ...int) []int {
 	axes = append([]int{}, axes...)
 	for _, i := range is {
-		axes[i] = 1
+		axes[CheckAxis(axes, i)] = 1
 	}
 	return axes
+}
+
+// CheckAxis verifies that axis is a valid non-negative index into axes and returns axis.
+//
+// gx:compeval
+func CheckAxis(axes []int, axis int) int {
+	require(axis >= 0, "axis %d cannot be negative", axis)
+	require(axis < len(axes), "axis %d out of range for %d axes", axis, len(axes))
+	return axis
+}
+
+// CheckAxisShape verifies that axis is a valid non-negative index into axes and returns axes.
+//
+// gx:compeval
+func CheckAxisShape(axes []int, axis int) []int {
+	_ = CheckAxis(axes, axis)
+	return axes
+}
+
+// AxisSlice validates axis against axes and returns it as a single-element slice.
+//
+// gx:compeval
+func AxisSlice(axes []int, axis int) []int {
+	return []int{CheckAxis(axes, axis)}
 }
 
 // gx:compeval
 func ReverseAxes(axes []int) []int
 
+// AllAxes returns [0, 1, ..., len(s)-1] covering every axis of shape s.
+//
+// gx:compeval
+func AllAxes(s []int) []int
+
 // SameSlice returns true if the x and y are the same.
 // gx:compeval
 func SameSlice(x, y []int) bool
+
+// SameOrScalar validates that all non-scalar shapes are equal and returns that shape,
+// or a scalar shape when all arguments are scalars.
+//
+// gx:compeval
+func SameOrScalar(shapes ...[]int) []int
 
 // gx:compeval
 func CheckBroadcast(s1, s2 []int) []int {
@@ -54,8 +90,44 @@ func CheckBroadcast(s1, s2 []int) []int {
 	return s2
 }
 
+// gx:compeval
+func broadcastedAxes(src, dst []int) []int {
+	axes := []int{}
+	for i, s := range src {
+		if s == 1 && dst[i] != 1 {
+			axes = append(axes, i)
+		}
+	}
+	return axes
+}
+
+func reduceSum[Axes []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [ReduceAxes(Shape, Axes...)...]DType
+
+func vjpBroadcast[Dst []int, DT dtype.Nums, Src []int](x [Src...]DT) (
+	[CheckBroadcast(Src, Dst)...]DT,
+	func(res [CheckBroadcast(Src, Dst)...]DT) [Src...]DT,
+) {
+	fwd := Broadcast[Dst](x)
+	vjp := func(res [CheckBroadcast(Src, Dst)...]DT) [Src...]DT {
+		reduced := reduceSum[broadcastedAxes(Src, Dst)](res)
+		return [Src...]DT(reduced)
+	}
+	return fwd, vjp
+}
+
 // Broadcast a shape to another.
+//
+// gx:@grad.SetVJP(vjpBroadcast)
 func Broadcast[Dst []int, DT dtype.Nums, Src []int](x [Src...]DT) [CheckBroadcast(Src, Dst)...]DT
+
+// BroadcastInDimShape validates BroadcastInDim shapes and axes and returns Dst.
+//
+// gx:compeval
+func BroadcastInDimShape(src, dst, axes []int) []int
+
+// BroadcastInDim broadcasts x to shape Dst, mapping axis i of x to axis Axes[i] of the output.
+// Axes must be strictly increasing, and each mapped input axis must have length 1 or match Dst[Axes[i]].
+func BroadcastInDim[Dst, Axes []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [BroadcastInDimShape(Shape, Dst, Axes)...]DType
 
 // gx:compeval
 // SplitAxis returns a shape after the ith axis has been split into n blocks.
@@ -75,6 +147,15 @@ func Concat[Axis int, Shapes [][]int, DType dtype.Nums](x ...[varargsindex(Shape
 // Transpose an array.
 func Transpose[Shape []int, DType dtype.Nums](x [Shape...]DType) [ReverseAxes(Shape)...]DType
 
+// TransposeAxesShape computes the output shape of a TransposeAxes operation.
+//
+// gx:compeval
+func TransposeAxesShape(shape, perm []int) []int
+
+// TransposeAxes permutes the axes of x according to Perm.
+// Output axis i has length Shape[Perm[i]].
+func TransposeAxes[Perm []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [TransposeAxesShape(Shape, Perm)...]DType
+
 // GatherAxis computes the shape of a gather operation.
 //
 // gx:compeval
@@ -90,3 +171,64 @@ func GatherSlicesShape(input, indices []int, indexVectorAxis int, offsetOutputAx
 
 // GatherSlices gathers slices from an array using full compute.Function.Gather semantics.
 func GatherSlices[IndexVectorAxis int, OffsetOutputAxes, CollapsedSliceAxes, StartIndexMap, SliceSizes []int, IndicesAreSorted bool, InputShape, IndicesShape []int, T dtype.Nums, I dtype.Ints](x [InputShape...]T, indices [IndicesShape...]I) [GatherSlicesShape(InputShape, IndicesShape, IndexVectorAxis, OffsetOutputAxes, CollapsedSliceAxes, StartIndexMap, SliceSizes)...]T
+
+// SliceShape computes the output shape of a Slice operation.
+//
+// gx:compeval
+func SliceShape(shape, starts, limits, strides []int) []int
+
+// Slice extracts a subarray from x with inclusive starts, exclusive limits, and positive strides.
+// An empty Strides slice defaults to stride 1 on every axis.
+func Slice[Starts, Limits, Strides []int, Shape []int, DType dtype.Nums](x [Shape...]DType) [SliceShape(Shape, Starts, Limits, Strides)...]DType
+
+// PadShape computes the output shape of a Pad operation.
+//
+// gx:compeval
+func PadShape(shape []int, config [][]int) []int
+
+// Pad pads x with fill using per-axis {start, end, interior} rows for the leading axes.
+// Missing trailing rows default to zero padding, and negative start or end crops elements.
+func Pad[Config [][]int, Shape []int, DType dtype.Nums](x [Shape...]DType, fill DType) [PadShape(Shape, Config)...]DType
+
+// checkDynamicUpdateSliceShape validates DynamicUpdateSlice shapes and returns the operand shape.
+//
+// gx:compeval
+func checkDynamicUpdateSliceShape(operandShape, updateShape []int) []int
+
+// DynamicUpdateSlice updates x with update at the clamped position given by starts.
+func DynamicUpdateSlice[OperandShape, UpdateShape []int, T dtype.Nums, I dtype.Ints](x [OperandShape...]T, update [UpdateShape...]T, starts ...I) [checkDynamicUpdateSliceShape(OperandShape, UpdateShape)...]T
+
+// checkScatterShape validates Scatter shapes and configuration and returns the operand shape.
+//
+// gx:compeval
+func checkScatterShape(operandShape, indicesShape, updatesShape []int, indexVectorAxis int, updateWindowAxes, insertedWindowAxes, scatterAxesToOperandAxes []int) []int
+
+// ScatterSum scatters values from updates into x at locations given by indices using summation.
+func ScatterSum[
+	IndexVectorAxis int,
+	UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes []int,
+	IndicesAreSorted, UniqueIndices bool,
+	OperandShape, IndicesShape, UpdatesShape []int,
+	T dtype.Nums,
+	I dtype.Ints,
+](x [OperandShape...]T, indices [IndicesShape...]I, updates [UpdatesShape...]T) [checkScatterShape(OperandShape, IndicesShape, UpdatesShape, IndexVectorAxis, UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes)...]T
+
+// ScatterMax scatters values from updates into x at locations given by indices taking the maximum.
+func ScatterMax[
+	IndexVectorAxis int,
+	UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes []int,
+	IndicesAreSorted, UniqueIndices bool,
+	OperandShape, IndicesShape, UpdatesShape []int,
+	T dtype.Nums,
+	I dtype.Ints,
+](x [OperandShape...]T, indices [IndicesShape...]I, updates [UpdatesShape...]T) [checkScatterShape(OperandShape, IndicesShape, UpdatesShape, IndexVectorAxis, UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes)...]T
+
+// ScatterMin scatters values from updates into x at locations given by indices taking the minimum.
+func ScatterMin[
+	IndexVectorAxis int,
+	UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes []int,
+	IndicesAreSorted, UniqueIndices bool,
+	OperandShape, IndicesShape, UpdatesShape []int,
+	T dtype.Nums,
+	I dtype.Ints,
+](x [OperandShape...]T, indices [IndicesShape...]I, updates [UpdatesShape...]T) [checkScatterShape(OperandShape, IndicesShape, UpdatesShape, IndexVectorAxis, UpdateWindowAxes, InsertedWindowAxes, ScatterAxesToOperandAxes)...]T

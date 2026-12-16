@@ -1,0 +1,30 @@
+package dynamicupdateslice
+
+import "shape"
+
+// Upstream: SpecialOps/DynamicUpdateSlice/1D_Clamped
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2481-L2496
+func Test1DClamped() [5]float32 {
+	operand := [5]float32{1, 2, 3, 4, 5}
+	update := [2]float32{90, 91}
+	start := int32([1]int32{4})
+	return shape.DynamicUpdateSlice(operand, update, start)
+	// Want:
+	// [5]float32{1, 2, 3, 90, 91}
+}
+
+// Upstream: SpecialOps/DynamicUpdateSlice/2D_ScalarIndices
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2498-L2514
+func Test2DScalarIndices() [3][3]float32 {
+	operand := [3][3]float32{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}
+	update := [2][2]float32{{50, 60}, {80, 90}}
+	start0 := int32([1]int32{1})
+	start1 := int32([1]int32{1})
+	return shape.DynamicUpdateSlice(operand, update, start0, start1)
+	// Want:
+	// [3][3]float32{
+	// 	{1, 2, 3},
+	// 	{4, 50, 60},
+	// 	{7, 80, 90},
+	// }
+}

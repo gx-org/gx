@@ -1,0 +1,60 @@
+package bool07
+
+import "math/grad"
+
+type S struct {
+	Active bool
+	Mask   [2]bool
+	W      float32
+}
+
+func useStruct(s S, x float32) float32 {
+	return s.W * x
+}
+
+func accumBoolStruct(s S, x float32) float32 {
+	return useStruct(s, x) + useStruct(s, x)
+}
+
+func TestBoolStructAccum() (float32, S, float32) {
+	vjp := grad.Reverse(accumBoolStruct)
+	trace(vjp)
+	s := S{Active: true, Mask: [2]bool{true, false}, W: 3}
+	y, bckS, bckX := vjp(s, 4)
+	return y, bckS(1), bckX(1)
+	// Want:
+	// 0: float32(24)
+	// 1: S{
+	// 	Active: bool(false),
+	// 	Mask: [2]bool{false, false},
+	// 	W: float32(8),
+	// }
+	// 2: float32(6)
+	// Trace:
+	// bool07.gx:0
+	// 	func(s S, x float32) (float32, func(res float32) S, func(res float32) float32) {
+	// 		fwd0, useStructVJPs, useStructVJPx := grad.Reverse(useStruct)(s, x)
+	// 		fwd1, useStructVJPs1, useStructVJPx1 := grad.Reverse(useStruct)(s, x)
+	// 		fwd2 := fwd0 + fwd1
+	// 		bwdAll := func(res float32) (S, float32) {
+	// 			bck1s := useStructVJPs1(res)
+	// 			bck1x := useStructVJPx1(res)
+	// 			bck0s := useStructVJPs(res)
+	// 			bck0x := useStructVJPx(res)
+	// 			return S{
+	// 				Active: false,
+	// 				Mask: [2]bool(false),
+	// 				W: bck0s.W + bck1s.W,
+	// 			}, bck0x + bck1x
+	// 		}
+	// 		selfVJPFuncWRTs := func(res float32) S {
+	// 			g, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTx := func(res float32) float32 {
+	// 			_, g := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		return fwd2, selfVJPFuncWRTs, selfVJPFuncWRTx
+	// 	}
+}

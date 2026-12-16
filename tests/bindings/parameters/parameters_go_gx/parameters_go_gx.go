@@ -21,6 +21,7 @@ package parameters_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -44,6 +45,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -59,7 +61,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/parameters
@@ -71,8 +73,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -94,7 +96,6 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheStructSetNotInSlice     core.Func
 	cacheNewStruct               core.Func
@@ -109,6 +110,10 @@ type Funcs struct {
 	cacheSliceArrayArg           core.Func
 	cacheSliceSliceArg           core.Func
 	cacheNewNotInSlice           core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -120,8 +125,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -212,9 +217,9 @@ func (SizeStatic) Set(value int) options.PackageOptionFactory {
 
 // New returns a new structure.
 func (f *Funcs) NewStruct(arg0 types.Atom[float32]) (_ *Struct, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // offset float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // offset float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNewStruct.Build(nil, args)
 	if err != nil {
@@ -239,9 +244,9 @@ func (f *Funcs) NewStruct(arg0 types.Atom[float32]) (_ *Struct, err error) {
 
 // AddToStruct adds a scalar to the structure field.
 func (f *Funcs) AddToStruct(arg0 *Struct) (_ *Struct, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // a parameters.Struct
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // a parameters.Struct
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheAddToStruct.Build(nil, args)
 	if err != nil {
@@ -266,10 +271,10 @@ func (f *Funcs) AddToStruct(arg0 *Struct) (_ *Struct, err error) {
 
 // AddFloat32 adds x and y.
 func (f *Funcs) AddFloat32(arg0 types.Atom[float32], arg1 types.Atom[float32]) (_ types.Atom[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x float32
-		arg1.Bridge().GXValue(), // y float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x float32
+		arg1, // y float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheAddFloat32.Build(nil, args)
 	if err != nil {
@@ -293,10 +298,10 @@ func (f *Funcs) AddFloat32(arg0 types.Atom[float32], arg1 types.Atom[float32]) (
 
 // AddInt adds x and y.
 func (f *Funcs) AddInt(arg0 types.Atom[int64], arg1 types.Atom[int64]) (_ types.Atom[int64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x int64
-		arg1.Bridge().GXValue(), // y int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x int64
+		arg1, // y int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheAddInt.Build(nil, args)
 	if err != nil {
@@ -320,10 +325,10 @@ func (f *Funcs) AddInt(arg0 types.Atom[int64], arg1 types.Atom[int64]) (_ types.
 
 // Add x and y.
 func (f *Funcs) AddFloat32s(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [Size]float32
-		arg1.Bridge().GXValue(), // y [Size]float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [Size]float32
+		arg1, // y [Size]float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheAddFloat32s.Build(nil, args)
 	if err != nil {
@@ -347,10 +352,10 @@ func (f *Funcs) AddFloat32s(arg0 types.Array[float32], arg1 types.Array[float32]
 
 // AddInts x and y.
 func (f *Funcs) AddInts(arg0 types.Array[int64], arg1 types.Array[int64]) (_ types.Array[int64], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [Size]int64
-		arg1.Bridge().GXValue(), // y [Size]int64
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [Size]int64
+		arg1, // y [Size]int64
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheAddInts.Build(nil, args)
 	if err != nil {
@@ -374,9 +379,9 @@ func (f *Funcs) AddInts(arg0 types.Array[int64], arg1 types.Array[int64]) (_ typ
 
 // Len returns the outmost dimension of x.
 func (f *Funcs) Len(arg0 types.Array[float32]) (_ types.Atom[int], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // x [Size]float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [Size]float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheLen.Build(nil, args)
 	if err != nil {
@@ -400,7 +405,7 @@ func (f *Funcs) Len(arg0 types.Array[float32]) (_ types.Atom[int], err error) {
 
 // Iota returns an array filled with numbers.
 func (f *Funcs) Iota() (_ types.Array[int64], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheIota.Build(nil, args)
 	if err != nil {
@@ -424,9 +429,9 @@ func (f *Funcs) Iota() (_ types.Array[int64], err error) {
 
 // SliceArrayArg checks that we can slice an array type argument.
 func (f *Funcs) SliceArrayArgConstIndex(arg0 types.Array[float32]) (_ types.Array[float32], _ types.Array[float32], _ types.Array[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // a [3][2]float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // a [3][2]float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheSliceArrayArgConstIndex.Build(nil, args)
 	if err != nil {
@@ -464,10 +469,10 @@ func (f *Funcs) SliceArrayArgConstIndex(arg0 types.Array[float32]) (_ types.Arra
 
 // SliceArrayArg checks that we can slice an array type argument.
 func (f *Funcs) SliceArrayArg(arg0 types.Array[float32], arg1 types.Atom[int32]) (_ types.Array[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // a [3][2]float32
-		arg1.Bridge().GXValue(), // i int32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // a [3][2]float32
+		arg1, // i int32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheSliceArrayArg.Build(nil, args)
 	if err != nil {
@@ -491,10 +496,10 @@ func (f *Funcs) SliceArrayArg(arg0 types.Array[float32], arg1 types.Atom[int32])
 
 // SliceSliceArg checks that we can slice a slice.
 func (f *Funcs) SliceSliceArg(arg0 *types.Slice[types.Array[float32]], arg1 types.Atom[int32]) (_ types.Array[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // a [][2]float32
-		arg1.Bridge().GXValue(), // i int32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // a [][2]float32
+		arg1, // i int32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheSliceSliceArg.Build(nil, args)
 	if err != nil {
@@ -518,9 +523,9 @@ func (f *Funcs) SliceSliceArg(arg0 *types.Slice[types.Array[float32]], arg1 type
 
 // NewNotInSlice returns a NotInSlice instance with its Val attributes assigned to val.
 func (f *Funcs) NewNotInSlice(arg0 types.Atom[int32]) (_ *NotInSlice, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // val int32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // val int32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNewNotInSlice.Build(nil, args)
 	if err != nil {
@@ -565,11 +570,6 @@ func (h *handleNotInSlice) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleNotInSlice) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleNotInSlice) String() string {
 	bld := strings.Builder{}
@@ -597,6 +597,16 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleNotInSlice) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleNotInSlice) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Val != nil {
+		structVal.SetField("Val", h.owner.Val.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalNotInSlice populates the receiver fields with device handles.
@@ -646,7 +656,7 @@ func (t *Types) NewNotInSlice() *NotInSlice {
 	s := &NotInSlice{}
 	typ := t.handle.IR().Decls.TypeByName("NotInSlice")
 	s.handle = handleNotInSlice{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -721,11 +731,6 @@ func (h *handleInSlice) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleInSlice) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleInSlice) String() string {
 	bld := strings.Builder{}
@@ -753,6 +758,16 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleInSlice) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleInSlice) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Val != nil {
+		structVal.SetField("Val", h.owner.Val.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalInSlice populates the receiver fields with device handles.
@@ -802,7 +817,7 @@ func (t *Types) NewInSlice() *InSlice {
 	s := &InSlice{}
 	typ := t.handle.IR().Decls.TypeByName("InSlice")
 	s.handle = handleInSlice{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -877,11 +892,6 @@ func (h *handleStruct) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleStruct) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleStruct) String() string {
 	bld := strings.Builder{}
@@ -924,6 +934,31 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleStruct) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleStruct) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.A != nil {
+		structVal.SetField("A", h.owner.A.Bridge().GXValue())
+	}
+	if h.owner.B != nil {
+		structVal.SetField("B", h.owner.B.Bridge().GXValue())
+	}
+	if h.owner.C != nil {
+		structVal.SetField("C", h.owner.C.Bridge().GXValue())
+	}
+	if h.owner.D != nil {
+		structVal.SetField("D", h.owner.D.Bridge().GXValue())
+	}
+	if h.owner.specialIndex != nil {
+		structVal.SetField("specialIndex", h.owner.specialIndex.Bridge().GXValue())
+	}
+	if h.owner.SpecialValue != nil {
+		structVal.SetField("SpecialValue", h.owner.SpecialValue.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalStruct populates the receiver fields with device handles.
@@ -1055,7 +1090,7 @@ func (t *Types) NewStruct() *Struct {
 	s := &Struct{}
 	typ := t.handle.IR().Decls.TypeByName("Struct")
 	s.handle = handleStruct{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -1180,9 +1215,9 @@ func (h *handleStruct) SetField(field *ir.Field, val types.Bridge) error {
 
 // SetNotInSlice tests setting a structure field with a structure.
 func (recv *Struct) SetNotInSlice(arg0 *NotInSlice) (_ *Struct, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // d parameters.NotInSlice
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // d parameters.NotInSlice
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheStructSetNotInSlice.Build(recv.value, args)
 	if err != nil {

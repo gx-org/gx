@@ -1,0 +1,39 @@
+package reducewindow
+
+import "num"
+
+// Upstream: SpecialOps/ReduceWindow/F32_1D_Sum_Win2_Stride1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2256-L2263
+func Test1DSumWindow2Stride1Float32() [4]float32 {
+	x := [5]float32{1, 2, 3, 4, 5}
+	return num.ReduceWindowSum[[]int{2}, []int{1}, []int{}, []int{}, [][]int{}](x)
+	// Want:
+	// [4]float32{3, 5, 7, 9}
+}
+
+// Upstream: SpecialOps/ReduceWindow/F32_1D_Product_Win2_Stride2_Pad1_1
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2264-L2272
+func Test1DProductWindow2Stride2Padding1And1Float32() [3]float32 {
+	x := [4]float32{1, 2, 3, 4}
+	return num.ReduceWindowProduct[[]int{2}, []int{2}, []int{}, []int{}, [][]int{{1, 1}}](x)
+	// Want:
+	// [3]float32{1, 6, 4}
+}
+
+// Upstream: SpecialOps/ReduceWindow/F32_1D_Max_Win3_WindowDilation2
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2273-L2281
+func Test1DMaxWindow3WindowDilation2Float32() [3]float32 {
+	x := [7]float32{1, 2, 3, 4, 5, 6, 7}
+	return num.ReduceWindowMax[[]int{3}, []int{1}, []int{}, []int{2}, [][]int{}](x)
+	// Want:
+	// [3]float32{5, 6, 7}
+}
+
+// Upstream: SpecialOps/ReduceWindow/F32_1D_Max_Win3_InputDilation2
+// Source: https://github.com/gomlx/compute/blob/fe59b9ac17952b668c416031c2d1e951336d8d77/support/backendtest/special.go#L2282-L2291
+func Test1DMaxWindow3InputDilation2Float32() [13]float32 {
+	x := [7]float32{1, 2, 3, 4, 5, 6, 7}
+	return num.ReduceWindowMax[[]int{3}, []int{1}, []int{2}, []int{}, [][]int{{1, 1}}](x)
+	// Want:
+	// [13]float32{1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7}
+}

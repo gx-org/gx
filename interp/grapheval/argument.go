@@ -26,6 +26,7 @@ import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
@@ -63,13 +64,17 @@ type inputVisitor struct {
 
 var _ hostio.InputConverter = (*inputVisitor)(nil)
 
-func newInputVisitor(ev *Ops, fn ir.Func) *inputVisitor {
-	return &inputVisitor{ao: ev, fType: fn.FuncType(), file: fn.File()}
+func newInputVisitor(ev *Ops, fType *ir.FuncType, file *ir.File) *inputVisitor {
+	return &inputVisitor{ao: ev, fType: fType, file: file}
 }
 
 // ElementFromReceiverValue converts a function receiver value into an element.
-func (vis *inputVisitor) ElementFromReceiverValue(_ ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
-	return vis.visitReceiver(field, val)
+func (vis *inputVisitor) ElementFromReceiverValue(ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
+	typ, err := concrete.Concrete(ev, field.Type())
+	if err != nil {
+		return nil, err
+	}
+	return vis.newRootArg(field, typ, receiverFetcher{}, val)
 }
 
 // ElementFromArgValue converts a function argument value into an element.
@@ -77,17 +82,16 @@ func (vis *inputVisitor) ElementFromArgValue(ev ir.Evaluator, field *ir.Field, i
 	if slices.Contains(vis.fType.GenParams.Fields.Fields(), field) {
 		return vis.ao.convertToElement(ev, field, val)
 	}
-	return vis.visitArg(field, index, val)
+	typ, err := concrete.Concrete(ev, field.Type())
+	if err != nil {
+		return nil, err
+	}
+	return vis.newRootArg(field, typ, parameterFetcher{paramIndex: index}, val)
 }
 
 // ArgGX represents a GX argument.
 func (vis *inputVisitor) visitArg(field *ir.Field, index int, proxy ir.Element) (ir.Element, error) {
-	return vis.newRootArg(field, parameterFetcher{paramIndex: index}, proxy)
-}
-
-// Receiver represents a GX function call receiver.
-func (vis *inputVisitor) visitReceiver(field *ir.Field, proxy ir.Element) (ir.Element, error) {
-	return vis.newRootArg(field, receiverFetcher{}, proxy)
+	return vis.newRootArg(field, field.Type(), parameterFetcher{paramIndex: index}, proxy)
 }
 
 type (
@@ -108,7 +112,7 @@ type (
 
 var _ parentArgument = (*rootArgument)(nil)
 
-func (vis *inputVisitor) newRootArg(field *ir.Field, fetcher argFetcher, proxy ir.Element) (ir.Element, error) {
+func (vis *inputVisitor) newRootArg(field *ir.Field, typ ir.Type, fetcher argFetcher, proxy ir.Element) (ir.Element, error) {
 	var name string
 	if field.Name != nil {
 		name = field.Name.Name
@@ -117,9 +121,9 @@ func (vis *inputVisitor) newRootArg(field *ir.Field, fetcher argFetcher, proxy i
 		vis:        vis,
 		argFetcher: fetcher,
 		name:       name,
-		typ:        field.Type(),
+		typ:        typ,
 	}
-	return vis.newArg(n, field.Type(), proxy)
+	return vis.newArg(n, typ, proxy)
 }
 
 func (a *rootArgument) Name() string {
@@ -135,13 +139,13 @@ func (a *rootArgument) Ops() *Ops {
 }
 
 func (vis *inputVisitor) newArg(parent parentArgument, typ ir.Type, proxy ir.Element) (ir.Element, error) {
+	if gt, ok := proxy.(*elements.GenericType); ok {
+		return nil, hostio.InputTypeError(parent.Name(), typ, gt)
+	}
 	if proxy.Type().Kind() == irkind.Unknown {
 		if checkIsConcrete(typ) == nil {
 			node, err := cast.To[materialise.Node](proxy)
 			if err != nil {
-				return nil, err
-			}
-			if _, err := vis.ao.graph.Builder().OpShape(node.Value()); err != nil {
 				return nil, err
 			}
 			return NewBackendNode(vis.ao, typ, node.Value())
@@ -166,10 +170,27 @@ func (vis *inputVisitor) newArg(parent parentArgument, typ ir.Type, proxy ir.Ele
 	}
 }
 
+func arrayShape(s processor.Shaper) (shapes.Shape, error) {
+	var sh shapes.Shape
+	if devArr, ok := s.(*hostio.DeviceArray); ok {
+		var err error
+		sh, err = devArr.Buffer().Shape()
+		if err != nil {
+			return shapes.Invalid(), err
+		}
+	} else {
+		sh = s.Shape()
+	}
+	if !sh.Ok() {
+		return shapes.Invalid(), errors.Errorf("cannot get shape from %T: invalid shape", s)
+	}
+	return sh, nil
+}
+
 func shapeFromElement(el ir.Element) (shapes.Shape, error) {
 	switch elT := el.(type) {
 	case processor.Shaper:
-		return elT.Shape(), nil
+		return arrayShape(elT)
 	case engine.EvalShaper:
 		return elT.EvalShape()
 	default:
@@ -478,7 +499,7 @@ func (n *arrayArgument) EvalShape() (shapes.Shape, error) {
 }
 
 func (n *arrayArgument) Axes(ev ir.Evaluator) (ir.FixedSlice, error) {
-	return elements.SliceFromShape(n.node.ao, ev, n.shape.Dimensions)
+	return n.node.Axes(ev)
 }
 
 func (n *arrayArgument) Length(ev ir.Evaluator) (int, error) {
@@ -490,8 +511,15 @@ func (n *arrayArgument) ToDeviceHandle(plat compute.Backend, dev compute.DeviceN
 	if err != nil {
 		return nil, err
 	}
-	if !array.Shape().Equal(n.shape) {
-		return nil, hostio.InputTypeError(n.parentArgument.Name(), n.typ, array)
+	sh, err := arrayShape(array)
+	if err != nil {
+		return nil, err
+	}
+	if !sh.Equal(n.shape) {
+		// The type of the parameter may depend on generic parameters:
+		// report the type with the shape for which the function has been compiled instead.
+		want := ir.NewArrayType(&ast.ArrayType{}, n.typ.DataType(), ir.NewRank(n.shape.Dimensions))
+		return nil, hostio.InputTypeError(n.parentArgument.Name(), want, array)
 	}
 	return toDevice(plat, dev, array)
 }
@@ -533,6 +561,6 @@ func (n *arrayArgument) Slice(env *engine.Env, expr *ir.SliceExpr, low, high eng
 }
 
 // SliceArray of the value on the first axis given an index.
-func (n *arrayArgument) SliceArray(expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
-	return n.node.SliceArray(expr, index, typ)
+func (n *arrayArgument) SliceArray(env *engine.Env, expr ir.Expr, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
+	return n.node.SliceArray(env, expr, index, typ)
 }

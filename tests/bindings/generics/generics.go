@@ -14,11 +14,11 @@ import (
 
 )
 
-//go:embed generics.gx 
+//go:embed generics.gx structs.gx 
 var srcs embed.FS
 
 var inputFiles = []string{
-"generics.gx",
+"generics.gx","structs.gx",
 }
 
 func init() {

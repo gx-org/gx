@@ -1,0 +1,9 @@
+package init_type_process_err
+
+func testInitInvalidType() int32 {
+	var (
+		a [4][]float64 = 1 // ERROR array of slices is not supported
+		b float32      = 1
+	)
+	return 0
+}

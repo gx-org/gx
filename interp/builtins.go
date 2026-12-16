@@ -144,7 +144,7 @@ var (
 	}
 )
 
-func appendImpl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func appendImpl(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	under, err := coreiface.Underlying(args[0])
 	if err != nil {
 		return nil, err
@@ -160,7 +160,7 @@ func appendImpl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs
 	return []ir.Element{slice.Append(call, withElts.Elements())}, nil
 }
 
-func axlengthsImpl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func axlengthsImpl(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	array, ok := args[0].(engine.WithAxes)
 	if !ok {
 		return nil, fmterr.InternalAt(env.File().FileSet(), call.Src, "cannot get the axis lengths of %T: not supported", args[0])
@@ -185,7 +185,7 @@ func lenAxesImpl(env *engine.Env, cal *ir.FuncCallExpr, arg engine.WithAxes) ([]
 	return []ir.Element{els[0]}, nil
 }
 
-func lenImpl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func lenImpl(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	switch argsT := args[0].(type) {
 	case ir.WithLength:
 		l, err := argsT.Length(env.ExprEval())
@@ -202,14 +202,14 @@ func lenImpl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, a
 	}
 }
 
-func setImpl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	out, err := env.Engine().Set(env.ExprEval(), call, args[0], args[1], args[2:])
+func setImpl(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	out, err := env.Engine().Set(env.ExprEval(), call, args[0], args[1], args[2:], fType.Results.Type())
 	if err != nil {
 		return nil, err
 	}
 	return []ir.Element{out}, nil
 }
 
-func traceImpl(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func traceImpl(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	return nil, env.Registry().Trace(env.ExprEval(), call, args)
 }

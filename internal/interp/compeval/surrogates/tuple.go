@@ -24,10 +24,23 @@ import (
 	"github.com/gx-org/gx/internal/algexpr"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/compeval/cpevops"
+	"github.com/gx-org/gx/internal/interp/compeval/surrogates/storepath"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
 )
+
+func newTupleType(path storepath.Path, typ *ir.TupleType) (Element, error) {
+	vals := make([]ir.Element, len(typ.Types))
+	for i, tp := range typ.Types {
+		var err error
+		vals[i], err = New(storepath.NewUniqueIR(path.Expr()), tp)
+		if err != nil {
+			return NewInvalid(), err
+		}
+	}
+	return elements.NewTuple(typ, vals)
+}
 
 // tuple represents the element of a slice unpacked.
 // Tuples are only used in array axes.

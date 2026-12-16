@@ -1055,8 +1055,10 @@ func (s *arrayType) assignableFrom(tpcmp TypeEval, x Type) (bool, error) {
 	if isArrayType {
 		return s.assignableToArray(tpcmp, arrayType)
 	}
-	if !s.RankF.IsAtomic() {
-		return false, nil
+	eq, err := s.RankF.Equal(tpcmp, scalarRank)
+	// NOMUTANTS(LCR): Rank.Equal returns eq=false on error; keeping defensive err check.
+	if err != nil || !eq {
+		return eq, err
 	}
 	return AssignableTo(tpcmp, x, s.DataType())
 }
@@ -1141,17 +1143,14 @@ func (s *arrayType) ArrayType() ast.Expr {
 
 // Zero returns a zero literal of this type
 func (s *arrayType) Zero() Expr {
-	cst := &NumberCastExpr{
-		X:   zero,
-		Typ: s.DataType(),
-	}
+	scalar := scalarZero(s.DataType())
 	if s.RankF.IsAtomic() {
-		return cst
+		return scalar
 	}
 	return &CastExpr{
 		Src: &ast.CallExpr{},
 		Typ: s,
-		X:   cst,
+		X:   scalar,
 	}
 }
 
@@ -1312,18 +1311,21 @@ type (
 		Anns  annotations.Annotations
 	}
 
-	// VarExpr is a name,expr static variable pair.
+	// VarExpr is a variable declaration name-value pair.
 	VarExpr struct {
 		Decl  *VarSpec
 		VName *ast.Ident
+		Typ   Type
+		Val   Expr
 	}
 
-	// VarSpec declares a static variable and, optionally, a default value.
+	// VarSpec declares a variable and, optionally, an initial value.
 	VarSpec struct {
 		FFile *File
 		Src   *ast.ValueSpec
 		TypeV Type
 		Exprs []*VarExpr
+		Call  CallExpr
 	}
 
 	// ConstExpr is a name,expr constant pair.
@@ -1969,7 +1971,7 @@ func (cst *ConstExpr) Visit(f Finder) {
 
 func (*VarSpec) node() {}
 
-// Visit traverses the variable specification, its names, and its declared type.
+// Visit traverses the variable specification, its names, its declared type, and any multi-return initializer call.
 func (s *VarSpec) Visit(f Finder) {
 	s.visitSpec(f, s.Src.Pos(), s.Src.End())
 }
@@ -1982,6 +1984,9 @@ func (s *VarSpec) visitSpec(f Finder, start, end token.Pos) {
 		ve.Visit(f)
 	}
 	visitTypeRef(f, s.TypeV, s.Src.Type)
+	if s.Call != nil {
+		s.Call.Visit(f)
+	}
 }
 
 func (*VarExpr) node()    {}
@@ -2004,7 +2009,13 @@ func (vr *VarExpr) Same(o Storage) bool {
 
 // Type returns the type of an expression.
 func (vr *VarExpr) Type() Type {
-	return vr.Decl.TypeV
+	if vr.Typ != nil {
+		return vr.Typ
+	}
+	if vr.Decl != nil && vr.Decl.TypeV != nil {
+		return vr.Decl.TypeV
+	}
+	return InvalidType()
 }
 
 // NameDef returns the identifier for the static variable.
@@ -2012,9 +2023,12 @@ func (vr *VarExpr) NameDef() *ast.Ident {
 	return vr.VName
 }
 
-// Visit considers the variable identifier.
+// Visit considers the variable identifier and any initializer expression.
 func (vr *VarExpr) Visit(f Finder) {
 	considerPtr(f, vr, vr.VName)
+	if vr.Val != nil {
+		vr.Val.Visit(f)
+	}
 }
 
 // ----------------------------------------------------------------------------
@@ -3322,7 +3336,7 @@ func (s *Ident) specialiseNonGeneric(spec Specialiser) (Expr, bool) {
 		return s, true
 	}
 	from, x := spec.From()
-	if from == storFile {
+	if from == storFile || (from != nil && from.Package == storFile.Package) {
 		return s, true
 	}
 	return &SelectorExpr{
@@ -3403,8 +3417,11 @@ func (s *Ident) defineShape(uni Unifier, targets []AxisLengths, genericAxis *Gen
 // UnifyWith an expression with a generic non parameter.
 func (s *Ident) UnifyWith(uni Unifier, targets []AxisLengths) ([]AxisLengths, bool) {
 	genericAxis, isGenericAxis := s.Stor.(*GenericNonTypeParam)
-	if !isGenericAxis {
-		return targets, true
+	if !isGenericAxis || !uni.HasParam(genericAxis) {
+		if s.Type().Kind() != irkind.Slice {
+			return consumeAxis(targets), true
+		}
+		return nil, true
 	}
 	if genericAxis.Type().Kind() != irkind.Slice {
 		return s.defineSingleAxis(uni, targets, genericAxis)

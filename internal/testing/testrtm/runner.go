@@ -25,6 +25,8 @@ import (
 	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/builder/testbuild"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/interp/eagereval"
+	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/grapheval"
 )
 
@@ -52,10 +54,25 @@ func (r *Runner) Run(fn *ir.FuncDecl, options []options.PackageOption) ([]hostio
 	return r.RunWithArgs(fn, nil, nil, options)
 }
 
-// RunWithArgs compiles a function into a XLA graph, runs it, and returns the result.
+func (r *Runner) runEager(fn *ir.FuncDecl, recv hostio.Value, args []hostio.Value, options []options.PackageOption, rec *trace.Recorder) ([]hostio.Value, error) {
+	outs, err := eagereval.Run(r.dev, fn, recv, args, options, rec)
+	if err != nil {
+		return nil, err
+	}
+	defer elements.Finalize(outs...)
+	return hostio.ToHost(outs)
+}
+
+// RunWithArgs runs a function on the runner's device and returns its host outputs and formatted output.
 func (r *Runner) RunWithArgs(fn *ir.FuncDecl, recv hostio.Value, args []hostio.Value, options []options.PackageOption) ([]hostio.Value, string, error) {
 	var rec trace.Recorder
-	outs, err := grapheval.TraceAndRun(r.dev, fn, recv, args, options, &rec)
+	var outs []hostio.Value
+	var err error
+	if _, ok := r.dev.Runtime().Backend().(eagereval.EagerBackend); ok {
+		outs, err = r.runEager(fn, recv, args, options, &rec)
+	} else {
+		outs, err = grapheval.TraceAndRun(r.dev, fn, recv, args, options, &rec)
+	}
 	if err != nil {
 		return nil, "", err
 	}

@@ -178,19 +178,21 @@ func (s *specialiser) InstantiateError(src ast.Node, err error) bool {
 	return s.Err().AppendAt(src, err)
 }
 
+func isDefInstantiation(fn *ir.FuncValExpr) bool {
+	stor, ok := fn.Func().(ir.Storage)
+	return ok && stor.NameDef() != nil && fn.Node() == stor.NameDef()
+}
+
 func funcTypeInstantiateError(s *specialiser, fn *ir.FuncValExpr, sigSrc ast.Node, err error) bool {
 	// sigSrc is the call from the function signature.
-	src := sigSrc
-	if fn != nil {
-		// set the location of the error to the call site of the function instead of its signature.
-		src = fn.Node()
+	if isDefInstantiation(fn) {
+		// The error is from the function signature.
+		return s.Err().AppendAt(sigSrc, err)
 	}
+	// Set the location of the error to the call site of the function instead of its signature.
+	src := fn.Node()
 	compileErr, isCompileErr := err.(*ir.CompileError)
 	if !isCompileErr {
-		return s.Err().AppendAt(src, err)
-	}
-	if fn == nil {
-		// The error is from the function signature.
 		return s.Err().AppendAt(src, err)
 	}
 	return s.Err().Appendf(src, "in call to %s: %v", fn.ReferString(s.File()), compileErr)
@@ -243,7 +245,6 @@ func SpecialiseParams(fetcher ir.Fetcher, expr ir.Expr, fun *ir.FuncValExpr, typ
 }
 
 // Instantiate specialises the result of a function.
-// fun can be nil when the type is instantiated for its definition.
 func Instantiate(from *ir.File, fun *ir.FuncValExpr, fetcher ir.Fetcher, ftype *ir.FuncType) (*ir.FuncType, bool) {
 	typArgs := ftype.GenParams.Values
 	spec := newSpecialiser(from, fun, fetcher, fTypeError(fun), ftype, typArgs)

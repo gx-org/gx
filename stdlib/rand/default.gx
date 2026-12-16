@@ -1,0 +1,17 @@
+package rand
+
+// Default uses the backend's default pseudo-random number generator.
+type Default struct {
+	state [3]uint64
+}
+
+// NewDefault returns a new Default source seeded with the given values.
+func NewDefault(seed [3]uint64) Default {
+	return Default{state: seed}
+}
+
+// Uint32 generates random uint32 bits.
+func (Default) Uint32[shape []int]() (Default, [shape...]uint32)
+
+// Uint64 generates random uint64 bits.
+func (Default) Uint64[shape []int]() (Default, [shape...]uint64)

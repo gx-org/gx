@@ -36,7 +36,7 @@ func parseReduceWindowParams(els []ir.Element) (reduceWindowParams, error) {
 	return p, err
 }
 
-func evalReduceWindowShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalReduceWindowShape(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	dims, err := elements.AxesFromElement(args[0])
 	if err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func evalReduceWindowShape(env *engine.Env, call *ir.FuncCallExpr, recv ir.Eleme
 }
 
 func evalReduceWindow(reductionType compute.ReduceOpType) elements.FuncBuiltin {
-	return func(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 		p, err := parseReduceWindowParams(genArgs[:5])
 		if err != nil {
 			return nil, err
@@ -78,6 +78,6 @@ func evalReduceWindow(reductionType compute.ReduceOpType) elements.FuncBuiltin {
 		if err != nil {
 			return nil, err
 		}
-		return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+		return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 	}
 }

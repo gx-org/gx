@@ -87,9 +87,19 @@ func (s *atomicArrayType) ArrayType() ast.Expr {
 
 // Zero returns a zero expression of the same type.
 func (s *atomicArrayType) Zero() Expr {
+	return scalarZero(s)
+}
+
+// scalarZero returns the zero value of a scalar of type dtype:
+// false for booleans and a number cast to dtype otherwise.
+// Booleans cannot be represented by numbers in GX source code.
+func scalarZero(dtype Type) Expr {
+	if dtype.Kind() == irkind.Bool {
+		return NewIdent(FalseStorage())
+	}
 	return &NumberCastExpr{
 		X:   zero,
-		Typ: s,
+		Typ: dtype,
 	}
 }
 

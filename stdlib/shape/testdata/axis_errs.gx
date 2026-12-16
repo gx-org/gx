@@ -1,0 +1,35 @@
+package axis_errs
+
+import "shape"
+
+func testCheckAxisNegative() [2]float32 {
+	return [shape.AxisSlice([]int{2, 4}, -1)...]float32{} // ERROR axis -1 cannot be negative
+}
+
+func testCheckAxisOutOfRange() [2]float32 {
+	return [shape.AxisSlice([]int{2, 4}, 2)...]float32{} // ERROR axis 2 out of range for 2 axes
+}
+
+func testCheckAxisScalar() [1]float32 {
+	return [shape.AxisSlice([]int{}, 0)...]float32{} // ERROR axis 0 out of range for 0 axes
+}
+
+func testAxesSetOnesNegative() [2]float32 {
+	return [shape.AxesSetOnes([]int{2, 4}, -1)...]float32{} // ERROR axis -1 cannot be negative
+}
+
+func testAxesSetOnesOutOfRange() [2]float32 {
+	return [shape.AxesSetOnes([]int{2, 4}, 2)...]float32{} // ERROR axis 2 out of range for 2 axes
+}
+
+func testAxesSetOnesSecondAxisOutOfRange() [2]float32 {
+	return [shape.AxesSetOnes([]int{2, 4}, 0, 2)...]float32{} // ERROR axis 2 out of range for 2 axes
+}
+
+func testAxesSetOnesScalar() [1]float32 {
+	return [shape.AxesSetOnes([]int{}, 0)...]float32{} // ERROR axis 0 out of range for 0 axes
+}
+
+func testCheckAxisShapeOutOfRange() [2]float32 {
+	return [shape.CheckAxisShape([]int{2, 4}, 2)...]float32{} // ERROR axis 2 out of range for 2 axes
+}

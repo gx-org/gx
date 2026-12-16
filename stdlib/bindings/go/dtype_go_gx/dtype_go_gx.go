@@ -21,6 +21,7 @@ package dtype_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -39,6 +40,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -54,7 +56,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package dtype
@@ -66,8 +68,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -88,8 +90,10 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
 
 }
 
@@ -102,8 +106,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -135,11 +139,6 @@ func (h *handleFloats) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleFloats) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleFloats) String() string {
 	bld := strings.Builder{}
@@ -159,6 +158,11 @@ var (
 	_ types.Bridger = (*Floats)(nil)
 	_ types.Bridge  = (*handleFloats)(nil)
 )
+
+// GXValue returns the GX value.
+func (h *handleFloats) GXValue() hostio.Value {
+	return h.owner.value
+}
 
 func (val Floats) String() string {
 	return val.handle.String()
@@ -183,7 +187,7 @@ func (t *Types) NewFloats() *Floats {
 	s := &Floats{}
 	typ := t.handle.IR().Decls.TypeByName("Floats")
 	s.handle = handleFloats{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -231,11 +235,6 @@ func (h *handleInts) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleInts) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleInts) String() string {
 	bld := strings.Builder{}
@@ -255,6 +254,11 @@ var (
 	_ types.Bridger = (*Ints)(nil)
 	_ types.Bridge  = (*handleInts)(nil)
 )
+
+// GXValue returns the GX value.
+func (h *handleInts) GXValue() hostio.Value {
+	return h.owner.value
+}
 
 func (val Ints) String() string {
 	return val.handle.String()
@@ -279,7 +283,7 @@ func (t *Types) NewInts() *Ints {
 	s := &Ints{}
 	typ := t.handle.IR().Decls.TypeByName("Ints")
 	s.handle = handleInts{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -327,11 +331,6 @@ func (h *handleNums) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleNums) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleNums) String() string {
 	bld := strings.Builder{}
@@ -351,6 +350,11 @@ var (
 	_ types.Bridger = (*Nums)(nil)
 	_ types.Bridge  = (*handleNums)(nil)
 )
+
+// GXValue returns the GX value.
+func (h *handleNums) GXValue() hostio.Value {
+	return h.owner.value
+}
 
 func (val Nums) String() string {
 	return val.handle.String()
@@ -375,7 +379,7 @@ func (t *Types) NewNums() *Nums {
 	s := &Nums{}
 	typ := t.handle.IR().Decls.TypeByName("Nums")
 	s.handle = handleNums{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}

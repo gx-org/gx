@@ -1,0 +1,65 @@
+package calls
+
+func apply[T any](fn func(T) T, x T) T {
+	return fn(x)
+}
+
+func inc(x int32) int32 {
+	return x + 1
+}
+
+func caller(fn func(int32) int32, x int32) int32 {
+	return apply(fn, x)
+}
+
+//gx:compeval
+func compevalApply[T any](fn func(T) T, x T) T {
+	return fn(x)
+}
+
+//gx:compeval
+func compevalInc(x int32) int32 {
+	return x + 1
+}
+
+//gx:compeval
+func TestCompevalNestedFuncType() int32 {
+	return compevalApply(compevalInc, int32(41))
+	// Want:
+	// 42
+}
+
+func forwardApply[T any](fn func(T) T, x T) T {
+	return apply(fn, x)
+}
+
+func TestSpecialiseNestedFuncType() (int32, int32, int32, int32) {
+	return caller(inc, 41), apply(inc, int32(41)), apply(func(x int32) int32 { return x + 2 }, int32(40)), forwardApply(inc, int32(41))
+	// Want:
+	// 0: int32(42)
+	// 1: int32(42)
+	// 2: int32(42)
+	// 3: int32(42)
+}
+
+//gx:compeval
+func targetVal() int32 {
+	return 42
+}
+
+//gx:compeval
+func callTargetVal() int32 {
+	return targetVal()
+}
+
+//gx:compeval
+func passthrough[targetVal any](fn func() int32) func() int32 {
+	return fn
+}
+
+//gx:compeval
+func TestReturnedFuncPreservesGenParams() int32 {
+	return passthrough[float32](callTargetVal)()
+	// Want:
+	// 42
+}

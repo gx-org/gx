@@ -58,3 +58,51 @@ func testControlWithInvalidBodyResult() loopState {
 		func(x loopState) bool { return false },
 		func(s loopState) int32 { return 2 }) // ERROR cannot use type func(s loopState) int32 as func(loopState) loopState in argument to control.While
 }
+
+func testIfSingleArg() int32 {
+	return control.If(true) // ERROR not enough arguments in call to control.If
+}
+
+func testIfTooFewArgs() int32 {
+	return control.If(true, func() int32 { return 1 }) // ERROR not enough arguments in call to control.If
+}
+
+func testIfTooFewArgsZeroBranch() int32 {
+	return control.If(true, func() {}) // ERROR not enough arguments in call to control.If
+}
+
+func testIfTooManyArgs() int32 {
+	return control.If(true, func() int32 { return 1 }, func() int32 { return 2 }, int32(3)) // ERROR too many arguments in call to control.If
+}
+
+func testIfNonBoolPredicate() int32 {
+	return control.If([2]bool{true, false}, func() int32 { return 1 }, func() int32 { return 2 }) // ERROR cannot use type [2]bool as bool in argument to control.If
+}
+
+func testIfNonFuncBranch() int32 {
+	return control.If(true, int32(1), func() int32 { return 2 }) // ERROR cannot use type int32 as func() int32 in argument to control.If
+}
+
+func testIfBranchWithParams() int32 {
+	return control.If(true, func(x int32) int32 { return x }, func() int32 { return 2 }) // ERROR cannot use type func(x int32) int32 as func() int32 in argument to control.If
+}
+
+func testIfMismatchedBranchResults() int32 {
+	return control.If(true, func() int32 { return 1 }, func() float32 { return 2 }) // ERROR cannot use type func() float32 as func() int32 in argument to control.If
+}
+
+func testIfZeroResultBranches() int32 {
+	return control.If(true, func() {}, func() {}) // ERROR control.If branches must return at least one value
+}
+
+func testIfZeroThenValueBranch() int32 {
+	return control.If(true, func() {}, func() int32 { return 1 }) // ERROR cannot use type func as func() int32 in argument to control.If
+}
+
+func testIfBothNonFuncBranches() int32 {
+	return control.If(
+		true,
+		int32(1), // ERROR cannot use type int32 as func() any in argument to control.If
+		int32(2), // ERROR cannot use type int32 as func() any in argument to control.If
+	)
+}

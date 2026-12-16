@@ -1,0 +1,40 @@
+package assign_err01
+
+//gx:compeval
+func f(s []int) []int {
+	if len(s) == 0 {
+		return []int{}
+	}
+	return s
+}
+
+func mismatchDType[S []int, T interface{ float32 | float64 }, U interface{ int32 | int64 }]() T {
+	var y [f(S)...]U
+	return y // ERROR cannot use [f(S)...]U as T value in return statement
+}
+
+func concreteRank[N int, T interface{ float32 | float64 }](x [N]T) T {
+	return x // ERROR cannot use [N]T as T value in return statement
+}
+
+func nonScalarCompeval[T interface{ float32 | float64 }]() T {
+	var y [f([]int{2})...]T
+	return y // ERROR cannot use [f([]int{2})...]T as T value in return statement
+}
+
+func h[S []int, T interface{ float32 | float64 }]() [f(S)...]T {
+	var y [f(S)...]T
+	return y
+}
+
+func nonScalarInstantiation() float32 {
+	return h[[]int{2}, float32]() // ERROR cannot use [2]float32 as float32 value in return statement
+}
+
+func idArray[T interface{ [2]float32 | [3]float32 }](x T) T {
+	return x
+}
+
+func mismatchArrayInterface() [4]float32 {
+	return idArray[[4]float32]([4]float32{}) // ERROR [4]float32 does not satisfy
+}

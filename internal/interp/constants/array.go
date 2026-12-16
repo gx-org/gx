@@ -15,6 +15,7 @@
 package constants
 
 import (
+	"github.com/pkg/errors"
 	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
@@ -94,4 +95,49 @@ func ArrayElements(el engine.Constant) ([]engine.AtomConstant, bool) {
 		return nil, false
 	}
 	return cst.vals, true
+}
+
+func sliceScalar(arr *array, idx int, typ ir.Type, zeroScalar func(ir.Type) Scalar) (engine.Constant, error) {
+	if len(arr.vals) > 0 {
+		if idx >= len(arr.vals) {
+			return nil, errors.Errorf("constant array has %d element(s) for index %d", len(arr.vals), idx)
+		}
+		return arr.vals[idx], nil
+	}
+	if typ.Kind() == irkind.Bool {
+		return NewBool(false), nil
+	}
+	return zeroScalar(typ), nil
+}
+
+// SliceArray returns the scalar element of a 1D constant array at index,
+// returning a nil constant (and no error) when cst or index cannot be folded
+// on the host.
+func SliceArray(cst engine.Constant, index engine.NumericalElement, typ ir.Type, zeroScalar func(ir.Type) Scalar) (engine.Constant, error) {
+	arr, isArray := cst.(*array)
+	if !isArray {
+		return nil, nil
+	}
+	cstIdx, isConst, err := coreiface.CastOk[engine.ConstantElement](index)
+	if err != nil || !isConst {
+		return nil, err
+	}
+	idx, err := CInt.ConvertT(cstIdx.Constant())
+	if err != nil {
+		return nil, err
+	}
+	axes, err := arr.AxisLengths()
+	if err != nil {
+		return nil, err
+	}
+	if len(axes) == 0 {
+		return nil, errors.Errorf("cannot index scalar element")
+	}
+	if len(axes) != 1 {
+		return nil, nil
+	}
+	if idx < 0 || idx >= axes[0] {
+		return nil, errors.Errorf("index %d out of range [0:%d]", idx, axes[0])
+	}
+	return sliceScalar(arr, idx, typ, zeroScalar)
 }

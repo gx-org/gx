@@ -28,7 +28,7 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func splitAxis(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func splitAxis(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	// Fetch the axis index.
 	idx, err := elements.IntFromElement(args[0])
 	if err != nil {
@@ -79,7 +79,7 @@ func splitAxis(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs,
 	return []ir.Element{out}, err
 }
 
-func evalSplit(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalSplit(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
 	node, firstArgShape, err := materialise.ElementWithShape(mat, args[0])
 	if err != nil {
@@ -133,5 +133,5 @@ func evalSplit(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs,
 	if err != nil {
 		return nil, err
 	}
-	return materialise.ElementFromNode(env.ExprEval(), mat, op, call.Type())
+	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }

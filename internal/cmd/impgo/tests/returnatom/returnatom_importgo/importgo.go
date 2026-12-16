@@ -18,7 +18,7 @@ func init() {
 	embedpkg.RegisterPackage("github.com/gx-org/gx/internal/cmd/impgo/tests/returnatom", Build)
 }
 
-func evalFloat32(env *engine.Env, call *ir.FuncCallExpr, recv ir.Element, genArgs []ir.Element, args []ir.Element) ([]ir.Element, error) {
+func evalFloat32(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs []ir.Element, args []ir.Element) ([]ir.Element, error) {
 	res0 := pkg0.Float32()
 	res0GX, err := hostio.AtomFloatValue[float32](ir.Float32Type(), res0)
 	if err != nil {

@@ -1,0 +1,51 @@
+package broadcastindim_errs
+
+import "shape"
+
+func testTargetRankSmaller() [2]float32 {
+	return shape.BroadcastInDim[[]int{2}, []int{0}]([2][3]float32{}) // ERROR shape.BroadcastInDim: target rank 1 cannot be less than source rank 2
+}
+
+func testAxesLenMismatch() [2][3]float32 {
+	return shape.BroadcastInDim[[]int{2, 3}, []int{0}]([2][3]float32{}) // ERROR shape.BroadcastInDim: len(axes)=1 does not match source rank 2
+}
+
+func testScalarWithNonEmptyAxes() [2]float32 {
+	return shape.BroadcastInDim[[]int{2}, []int{0}](float32(1)) // ERROR shape.BroadcastInDim: len(axes)=1 does not match source rank 0
+}
+
+func testNegativeTargetDim() [2]float32 {
+	return shape.BroadcastInDim[[]int{2, -1}, []int{}](float32(1)) // ERROR shape.BroadcastInDim: target axis 1 has negative length -1
+}
+
+func testNegativeAxis() [2][3]float32 {
+	return shape.BroadcastInDim[[]int{2, 3}, []int{-1}]([3]float32{}) // ERROR shape.BroadcastInDim: broadcast axis -1 out of range [0, 2) for target rank 2
+}
+
+func testAxisOutOfBounds() [2][3]float32 {
+	return shape.BroadcastInDim[[]int{2, 3}, []int{2}]([3]float32{}) // ERROR shape.BroadcastInDim: broadcast axis 2 out of range [0, 2) for target rank 2
+}
+
+func testDuplicateAxis() [2][3]float32 {
+	return shape.BroadcastInDim[[]int{2, 3}, []int{0, 0}]([1][1]float32{}) // ERROR shape.BroadcastInDim: duplicate broadcast axis 0
+}
+
+func testNonIncreasingAxes() [3][2]float32 {
+	return shape.BroadcastInDim[[]int{3, 2}, []int{1, 0}]([2][3]float32{}) // ERROR shape.BroadcastInDim: broadcast axes [1 0] must be strictly increasing
+}
+
+func testIncompatibleDim() [2][4]float32 {
+	return shape.BroadcastInDim[[]int{2, 4}, []int{1}]([3]float32{}) // ERROR shape.BroadcastInDim: cannot broadcast source axis 0 of length 3 to target axis 1 of length 4
+}
+
+func testMissingGenerics() [2]float32 {
+	return shape.BroadcastInDim(float32(1)) // ERROR in call to shape.BroadcastInDim, cannot infer type Dst,Axes
+}
+
+func testBoolUnsupported() [2]bool {
+	return shape.BroadcastInDim[[]int{2}, []int{}](false) // ERROR bool does not satisfy dtype.Nums
+}
+
+func testSymbolicReturnMismatch[N int](x [N]float32) [3][N]float32 {
+	return shape.BroadcastInDim[[]int{2, N}, []int{1}](x) // ERROR cannot use [2][N]float32 as [3][N]float32 value in return statement
+}

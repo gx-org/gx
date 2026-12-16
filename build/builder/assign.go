@@ -432,6 +432,7 @@ func (n *assignCallStmt) buildStmt(rscope stmtResolveScope) (ir.Stmt, bool, bool
 		return ext, false, rscope.Err().Appendf(n.source(), "assignment mismatch: %d variable(s) but %s returns %d values", lenTargets, ext.Call.SourceString(rscope.fileScope().File()), lenCallResults)
 	}
 	ext.List = make([]*ir.AssignCallResult, lenCallResults)
+	storages := make([]ir.Storage, lenCallResults)
 	total := min(lenTargets, lenCallResults)
 	ok := true
 	newVariables := false
@@ -442,14 +443,16 @@ func (n *assignCallStmt) buildStmt(rscope stmtResolveScope) (ir.Stmt, bool, bool
 		if !asgmOk {
 			continue
 		}
-		ext.List[i] = &ir.AssignCallResult{
+		res := &ir.AssignCallResult{
 			Storage:     storage,
 			Call:        ext.Call,
 			ResultIndex: i,
 		}
+		ext.List[i] = res
+		storages[i] = res
 		newVariables = newVariables || asgmNew
 	}
-	if !defineStoresFromCall(rscope, ext) {
+	if !defineStoresFromCall(rscope, ext.Node(), ext.Call, storages) {
 		ok = false
 	}
 	return ext, false, ok && callOk && checkNewVariables(rscope, n.src, newVariables)

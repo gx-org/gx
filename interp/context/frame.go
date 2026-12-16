@@ -213,22 +213,31 @@ func (ctx *Context) PushFuncFrame(fn ir.Func) (*Frame, error) {
 	return &Frame{file: fn.File(), scope: fnFrame.scope}, nil
 }
 
-// FuncLitFrame builds a read-only context for the evaluation of a function literal.
-func (ctx *Context) FuncLitFrame(lit *ir.FuncLit) *Context {
-	current := ctx.currentFrame()
-	roScope := current.scope.Collect()
+func (ctx *Context) newFuncLitContext(owner *functionFrame) *Context {
+	roScope := ctx.currentFrame().scope.Collect()
 	return &Context{
 		core: ctx.core,
-		stack: []*blockFrame{&blockFrame{
+		stack: []*blockFrame{{
 			baseFrame: baseFrame{
 				scope: scope.NewScope(roScope),
 			},
-			owner: &functionFrame{
-				parent:   current.owner.parent,
-				function: lit,
-			},
+			owner: owner,
 		}},
 	}
+}
+
+// FuncLitFrame builds a read-only context for the evaluation of a function literal.
+func (ctx *Context) FuncLitFrame(lit *ir.FuncLit) *Context {
+	return ctx.newFuncLitContext(&functionFrame{
+		parent:   ctx.currentFrame().owner.parent,
+		function: lit,
+	})
+}
+
+// Clone returns a context sharing the receiver's core and snapshotted scope in a
+// fresh frame stack so isolated re-evaluation does not mutate the original frame.
+func (ctx *Context) Clone() *Context {
+	return ctx.newFuncLitContext(ctx.currentFrame().owner)
 }
 
 type blockFrame struct {

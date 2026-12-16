@@ -51,7 +51,7 @@ func Error(fset *token.FileSet, node ast.Node, err error) ErrorWithPos {
 
 // Errorf returns a formatted compiler error for the user.
 func Errorf(fset *token.FileSet, src ast.Node, format string, a ...any) ErrorWithPos {
-	return Error(fset, src, errors.Errorf(format, a...))
+	return Error(fset, src, errors.WithStack(fmt.Errorf(format, a...)))
 }
 
 // Error returns a string description of the error.

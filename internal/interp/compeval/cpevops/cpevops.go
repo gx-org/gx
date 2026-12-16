@@ -42,19 +42,32 @@ func AxesFromType(ev ir.Evaluator, typ ir.Type) (*elements.Slice, error) {
 	return elements.NewSlice(ir.IntSliceType(), elts)
 }
 
-// EvalShape evaluates a shape given for a given array type.
-// Returns an invalid shape if the shape is generic.
+// EvalShape returns the shape of an array type.
+// Returns an invalid shape if the shape is generic,
+// that is if the length of one of its axes is not an integer literal.
 func EvalShape(typ ir.Type) (shapes.Shape, error) {
 	atyp, err := cast.To[ir.ArrayType](typ)
 	if err != nil {
 		return shapes.Invalid(), err
 	}
-	if atyp.Rank().IsAtomic() {
-		return shapes.Shape{
-			DType: atyp.DataType().Kind().DType(),
-		}, nil
+	sh := shapes.Shape{DType: atyp.DataType().Kind().DType()}
+	rank := atyp.Rank()
+	if rank.IsAtomic() {
+		return sh, nil
 	}
-	return shapes.Invalid(), nil
+	axes := rank.Axes()
+	if len(axes) == 0 {
+		// The rank has not been inferred yet.
+		return shapes.Invalid(), nil
+	}
+	sh.Dimensions = make([]int, len(axes))
+	for i, axis := range axes {
+		var ok bool
+		if sh.Dimensions[i], ok = ir.IntLiteral(axis.AsExpr()); !ok {
+			return shapes.Invalid(), nil
+		}
+	}
+	return sh, nil
 }
 
 type core struct {

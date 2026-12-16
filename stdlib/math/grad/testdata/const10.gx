@@ -1,0 +1,31 @@
+package const10
+
+import (
+	"math/grad"
+	fwd0 "pkg1"
+)
+
+func f(x float32) float32 {
+	return (x + 1) / fwd0.Scale
+}
+
+func TestImportedConstNameCollision() (float32, float32) {
+	vjp := grad.Reverse(f)
+	trace(vjp)
+	y, bck := vjp(5)
+	return y, bck(1)
+	// Want:
+	// 0: float32(3)
+	// 1: float32(0.5)
+	// Trace:
+	// const10.gx:0
+	// 	func(x float32) (float32, func(res float32) float32) {
+	// 		fwd0_1 := x + 1
+	// 		fwd1 := fwd0_1 / fwd0.Scale
+	// 		selfVJPFunc := func(res float32) float32 {
+	// 			bck1x := res / fwd0.Scale
+	// 			return bck1x
+	// 		}
+	// 		return fwd1, selfVJPFunc
+	// 	}
+}

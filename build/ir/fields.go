@@ -110,6 +110,44 @@ func (l *FieldList) SourceString(from *File) string {
 	return strings.Join(groups, ", ")
 }
 
+// Equal reports whether both lists declare the same fields in the same order,
+// that is fields with the same names and equal types.
+// An unnamed field only matches another unnamed field.
+func (l *FieldList) Equal(tpcmp TypeEval, other *FieldList) (bool, error) {
+	return l.equal(tpcmp, other, true)
+}
+
+// EqualTypes reports whether both lists have the same number of fields
+// with pairwise equal types, regardless of the field names.
+func (l *FieldList) EqualTypes(tpcmp TypeEval, other *FieldList) (bool, error) {
+	return l.equal(tpcmp, other, false)
+}
+
+func (l *FieldList) equal(tpcmp TypeEval, other *FieldList, cmpNames bool) (bool, error) {
+	lFields := l.Fields()
+	oFields := other.Fields()
+	if len(lFields) != len(oFields) {
+		return false, nil
+	}
+	for i, lField := range lFields {
+		oField := oFields[i]
+		if cmpNames && fieldName(lField) != fieldName(oField) {
+			return false, nil
+		}
+		if eq, err := lField.Type().Equal(tpcmp, oField.Type()); !eq || err != nil {
+			return eq, err
+		}
+	}
+	return true, nil
+}
+
+func fieldName(field *Field) string {
+	if field.Name == nil {
+		return ""
+	}
+	return field.Name.Name
+}
+
 func cloneFields(list *FieldList, cl *cloner) *FieldList {
 	if cl == nil || list == nil {
 		return list

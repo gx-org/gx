@@ -26,6 +26,7 @@ import (
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
+	"github.com/gx-org/gx/api/trace"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
@@ -33,20 +34,19 @@ import (
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/csteager"
-	"github.com/gx-org/gx/internal/interp/numbers"
+	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/togo"
 	"github.com/gx-org/gx/internal/tracer/processor"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp"
 	"github.com/gx-org/gx/interp/materialise"
-	"github.com/gx-org/gx/src/gx/ast"
 )
 
 type (
 	// NumericalNode is a numerical element holding a reference to a backend value.
 	NumericalNode interface {
-		engine.NumericalElement
+		elements.Node
 		materialise.Node
 		hostio.Value
 	}
@@ -59,9 +59,10 @@ type (
 
 // Ops executes operations eagerly with a backend function.
 type Ops struct {
-	bck   EagerBackend
-	graph compute.Function
-	fType *ir.FuncType
+	bck    EagerBackend
+	graph  compute.Function
+	fType  *ir.FuncType
+	tracer trace.Callback
 }
 
 var (
@@ -70,8 +71,8 @@ var (
 	_ hostio.InputConverter    = (*Ops)(nil)
 )
 
-func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function, fType *ir.FuncType) (*engine.Registry, *Ops) {
-	ao := &Ops{bck: bck, graph: fn, fType: fType}
+func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function, fType *ir.FuncType, tracer trace.Callback) (*engine.Registry, *Ops) {
+	ao := &Ops{bck: bck, graph: fn, fType: fType, tracer: tracer}
 	proc := processor.New()
 	return &engine.Registry{
 		Importer:       importer,
@@ -79,8 +80,19 @@ func newRegistry(bck EagerBackend, importer ir.Importer, fn compute.Function, fT
 		HostEngine:     ao,
 		Processor:      proc,
 		Runners:        interp.Runners(),
-		Trace:          proc.RegisterTrace,
+		Trace:          ao.trace,
 	}, ao
+}
+
+func (ao *Ops) trace(ctx ir.Evaluator, call *ir.FuncCallExpr, args []ir.Element) error {
+	if ao.tracer == nil {
+		return nil
+	}
+	vals, err := ao.Values(args)
+	if err != nil {
+		return err
+	}
+	return ao.tracer.Trace(ctx.File(), call, vals)
 }
 
 // Graph returns the backend function executing the operations.
@@ -182,7 +194,7 @@ func (ao *Ops) Concat(ctx ir.Evaluator, expr ir.Expr, xs []engine.NumericalEleme
 }
 
 // Set a slice in an array.
-func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element) (ir.Element, error) {
+func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element, typ ir.Type) (ir.Element, error) {
 	xNode, xShape, err := materialise.ElementWithShape(ao, x)
 	if err != nil {
 		return nil, err
@@ -224,7 +236,7 @@ func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Elemen
 	if err != nil {
 		return nil, err
 	}
-	return ao.toElement(ctx, setNode, expr.Type())
+	return ao.toElement(ctx, setNode, typ)
 }
 
 func constantFromBytes(g compute.Function, data []byte, sh shapes.Shape) (compute.Value, error) {
@@ -265,73 +277,32 @@ func (ao *Ops) ElementsFromNodes(ev ir.Evaluator, nodes []compute.Value, types [
 }
 
 type constant struct {
-	NumericalNode
-	ao   *Ops
-	cst  engine.Constant
-	ctyp ir.Type
+	*elements.ConstantNode[NumericalNode]
 }
 
 var (
 	_ cmp.Canonical                   = (*constant)(nil)
 	_ engine.ConstantElement          = (*constant)(nil)
+	_ engine.Element                  = (*constant)(nil)
+	_ elements.ArraySlicer            = (*constant)(nil)
+	_ engine.Slicer                   = (*constant)(nil)
+	_ engine.Copier                   = (*constant)(nil)
+	_ engine.WithAxes                 = (*constant)(nil)
+	_ ir.WithLength                   = (*constant)(nil)
 	_ engine.EvalShaper               = (*constant)(nil)
 	_ togo.CompileValue               = (*constant)(nil)
+	_ materialise.Node                = (*constant)(nil)
 	_ materialise.ElementMaterialiser = (*constant)(nil)
+	_ hostio.Value                    = (*constant)(nil)
 )
 
-func (c *constant) Type() ir.Type {
-	return c.ctyp
-}
-
-func (c *constant) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (engine.NumericalElement, error) {
-	res, err := csteager.Unary(env, expr, typ, c.cst)
-	if err != nil {
-		return nil, err
-	}
-	if res == nil {
-		return c.NumericalNode.UnaryOp(env, expr, typ)
-	}
-	return c.ao.ElementFromHostValue(env.ExprEval(), res)
-}
-
-func (c *constant) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
-	res, err := csteager.Binary(env, expr, typ, c.cst, y)
-	if err != nil {
-		return nil, err
-	}
-	if res == nil {
-		return c.NumericalNode.BinaryOp(env, expr, y, typ)
-	}
-	return c.ao.ElementFromHostValue(env.ExprEval(), res)
-}
-
-func (c *constant) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (engine.NumericalElement, error) {
-	res, err := csteager.Cast(env, expr, target, c.cst)
-	if err != nil {
-		return nil, err
-	}
-	if res == nil {
-		return c.NumericalNode.Cast(env, expr, target)
-	}
-	return c.ao.ElementFromHostValue(env.ExprEval(), res)
-}
-
-func (c *constant) EvalShape() (shapes.Shape, error) {
-	dims, err := c.cst.AxisLengths()
-	if err != nil {
-		return shapes.Invalid(), err
-	}
-	cArray := ir.ToArrayType(c.ctyp)
-	return shapes.Make(cArray.DataType().Kind().DType(), dims...), nil
+func (c *constant) Copy() engine.Copier {
+	return c
 }
 
 // GoValue of the underlying element.
 func (c *constant) GoValue() (any, error) {
-	return c.NumericalNode, nil
-}
-
-func (c *constant) Constant() engine.Constant {
-	return c.cst
+	return c.Node(), nil
 }
 
 // Materialise returns the element with all its values from the graph.
@@ -339,39 +310,13 @@ func (c *constant) Materialise(materialise.Materialiser) (materialise.Node, erro
 	return c, nil
 }
 
-func (c *constant) AlgExpr(eva ir.Evaluator) (cmp.Expr, error) {
-	return cmp.ToAlgExpr(eva, c.cst)
-}
-
-func (c *constant) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
-	return c.cst.Expr(ev, src)
-}
-
-func (c *constant) SourceString(from *ir.File) string {
-	return c.cst.SourceString(from)
-}
-
 // ElementFromHostValue returns transforms an atomic literal element into an element specific to the ArrayOps implementation.
 func (ao *Ops) ElementFromHostValue(ev ir.Evaluator, cst engine.Constant) (engine.ConstantElement, error) {
-	ctyp, err := concrete.Concrete(ev, cst.Type())
+	base, err := elements.NewConstantNode(ev, ao, cst, ao.bck.ToElement)
 	if err != nil {
 		return nil, err
 	}
-	cArray := ir.ToArrayType(ctyp)
-	if cArray == nil {
-		return nil, fmterr.Internalf("cannot get array type from %s", ctyp.ReferString(ev.File()))
-	}
-	// The constant is built given the kind of its data type,
-	// which is different from the kind of the type for arrays.
-	val, err := cst.BuildNode(ao.graph, cArray.DataType().Kind())
-	if err != nil {
-		return nil, err
-	}
-	el, err := ao.bck.ToElement(val, ctyp)
-	if err != nil {
-		return nil, err
-	}
-	return &constant{NumericalNode: el, ao: ao, cst: cst, ctyp: ctyp}, nil
+	return &constant{ConstantNode: base}, nil
 }
 
 // DefineGlobalConst defines a global constant for the interpreter.
@@ -382,21 +327,6 @@ func (ao *Ops) DefineGlobalConst(_ ir.Storage, el ir.Element) (ir.Element, error
 // EvalCond evaluates a condition, typically for an if statement.
 func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
 	return constants.Convert(constants.CBool, el)
-}
-
-func (ao *Ops) axesFromShape(ctx ir.Evaluator, axlens []int) (*elements.Slice, error) {
-	axes := make([]ir.Element, len(axlens))
-	for i, axisSize := range axlens {
-		iEl, err := numbers.NewConstant(ir.IntType(), axisSize)
-		if err != nil {
-			return nil, err
-		}
-		axes[i], err = ao.ElementFromHostValue(ctx, iEl)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return elements.NewSlice(ir.IntSliceType(), axes)
 }
 
 type inputFactory struct {
@@ -450,14 +380,14 @@ func hasDynamicAxis(ev ir.Evaluator, typ ir.Type) (bool, error) {
 		if x == nil {
 			continue
 		}
-		if castExpr, ok := x.(*ir.NumberCastExpr); ok {
-			x = castExpr.X
-		}
-		if number, ok := x.(*ir.NumberInt); ok {
-			if number.Val.IsInt64() && number.Val.Int64() == shapes.DynamicDim {
+		if dim, ok := ir.IntLiteral(x); ok {
+			if dim == shapes.DynamicDim {
 				return true, nil
 			}
 			continue
+		}
+		if castExpr, ok := x.(*ir.NumberCastExpr); ok {
+			x = castExpr.X
 		}
 		if unpack, ok := x.(*ir.UnpackExpr); ok {
 			x = unpack.X
@@ -535,11 +465,7 @@ func (f inputFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, er
 
 func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
 	if ao.fType != nil && slices.Contains(ao.fType.GenParams.Fields.Fields(), field) {
-		array, isArray := val.(hostio.Array)
-		if !isArray {
-			return val, nil
-		}
-		return interp.HostArrayToElement(ao, ev, field, array)
+		return interp.HostValueToElement(ao, ev, field, val)
 	}
 	tev, err := cast.To[ir.TypeEval](ev)
 	if err != nil {
@@ -549,14 +475,9 @@ func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Val
 	if field.Name != nil {
 		name = field.Name.Name
 	}
-	checkFactory := inputFactory{
-		visit: func(suffix string, want ir.Type, el ir.Element) error {
-			return checkInputElement(tev, strings.TrimPrefix(name+suffix, "."), want, el)
-		},
-	}
-	if _, err := elements.TransformWith(checkFactory, func(leaf ir.Element) (ir.Element, error) {
-		return leaf, nil
-	}, val); err != nil {
+	if err := elements.Walk(func(path string, want ir.Type, el ir.Element) error {
+		return checkInputElement(tev, strings.TrimPrefix(name+path, "."), want, el)
+	}, field.Type(), val); err != nil {
 		return nil, err
 	}
 	opShapeFactory := inputFactory{
@@ -594,32 +515,94 @@ func (ao *Ops) ElementFromArgValue(ev ir.Evaluator, field *ir.Field, _ int, val 
 }
 
 // Values returns the GX values computed by the backend for elements.
-// Slice elements are flattened.
 func (ao *Ops) Values(els []ir.Element) ([]hostio.Value, error) {
 	vals := make([]hostio.Value, len(els))
 	for i, el := range els {
 		var err error
-		if vals[i], err = cast.To[hostio.Value](el); err != nil {
-			return nil, err
-		}
-	}
-	vals, err := elements.Flatten(vals)
-	if err != nil {
-		return nil, err
-	}
-	for i, val := range vals {
-		el, err := elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+		vals[i], err = elements.Transform(func(leaf ir.Element) (hostio.Value, error) {
 			if _, ok := leaf.(engine.ConstantElement); ok {
 				return togo.CpValueT[hostio.Value](leaf)
 			}
+			if _, ok := leaf.(NumericalNode); !ok {
+				if unf, ok := leaf.(flatten.Unflattener); ok {
+					unflattened, err := unf.Unflatten(nil)
+					if err != nil {
+						return nil, err
+					}
+					return cast.To[hostio.Value](unflattened)
+				}
+			}
 			return cast.To[hostio.Value](leaf)
-		}, val)
+		}, el)
 		if err != nil {
-			return nil, err
-		}
-		if vals[i], err = cast.To[hostio.Value](el); err != nil {
 			return nil, err
 		}
 	}
 	return vals, nil
+}
+
+func (ao *Ops) alignLeafType(env *engine.Env, ev ir.Evaluator, tpcmp ir.TypeEval, leaf, tmplLeaf ir.Element) (ir.Element, error) {
+	if leaf == nil {
+		return nil, errors.New("cannot rebuild nil leaf element")
+	}
+	wantType := tmplLeaf.Type()
+	if wantType == nil || ir.IsUnknown(wantType) {
+		return leaf, nil
+	}
+	if leafType := leaf.Type(); leafType != nil {
+		eq, err := ir.Equal(tpcmp, leafType, wantType)
+		if err != nil {
+			return nil, err
+		}
+		if eq {
+			return leaf, nil
+		}
+	}
+	if cst, ok := leaf.(engine.ConstantElement); ok {
+		casted, err := csteager.Cast(env, nil, wantType, cst.Constant())
+		if err != nil {
+			return nil, err
+		}
+		if casted != nil {
+			return ao.ElementFromHostValue(ev, casted)
+		}
+	}
+	node, ok := leaf.(materialise.Node)
+	if !ok {
+		return leaf, nil
+	}
+	return ao.toElement(ev, node.Value(), wantType)
+}
+
+// RebuildFromTemplate reconstructs an element with the composite wrapper
+// structure and leaf IR types of tmpl from the flattened leaves of val.
+func (ao *Ops) RebuildFromTemplate(env *engine.Env, val, tmpl ir.Element) (ir.Element, error) {
+	leaves, err := flatten.Flatten(val)
+	if err != nil {
+		return nil, err
+	}
+	ev := env.ExprEval()
+	tpcmp, err := cast.To[ir.TypeEval](ev)
+	if err != nil {
+		return nil, err
+	}
+	next := 0
+	out, err := elements.Transform(func(tmplLeaf ir.Element) (ir.Element, error) {
+		if tmplLeaf == nil {
+			return nil, errors.New("cannot rebuild nil template element")
+		}
+		if next >= len(leaves) {
+			return nil, errors.Errorf("not enough elements to rebuild %T", tmplLeaf)
+		}
+		leaf := leaves[next]
+		next++
+		return ao.alignLeafType(env, ev, tpcmp, leaf, tmplLeaf)
+	}, tmpl)
+	if err != nil {
+		return nil, err
+	}
+	if next != len(leaves) {
+		return nil, errors.Errorf("%d unexpected trailing elements", len(leaves)-next)
+	}
+	return out, nil
 }

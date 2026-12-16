@@ -21,6 +21,7 @@ package linearregression_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -36,8 +37,8 @@ import (
 	_ "github.com/gx-org/gx/examples/linearregression/linearregression"
 
 	gxdep0 "github.com/gx-org/gx/stdlib/bindings/go/num_go_gx"
-	gxdep1 "github.com/gx-org/gx/stdlib/bindings/go/rand_go_gx"
-	gxdep2 "github.com/gx-org/gx/stdlib/bindings/go/shape_go_gx"
+	gxdep2 "github.com/gx-org/gx/stdlib/bindings/go/rand_go_gx"
+	gxdep1 "github.com/gx-org/gx/stdlib/bindings/go/shape_go_gx"
 )
 
 // Force some package dependencies.
@@ -45,6 +46,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -60,7 +62,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/examples/linearregression/linearregression
@@ -72,14 +74,14 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
 	gxdep0 *gxdep0.PackageHandle
-	gxdep1 *gxdep1.PackageHandle
 	gxdep2 *gxdep2.PackageHandle
+	gxdep1 *gxdep1.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -96,12 +98,15 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheLearnerUpdate core.Func
 	cacheTargetSample  core.Func
 	cacheNewLearner    core.Func
 	cacheNewTarget     core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -113,8 +118,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -124,13 +129,13 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	if err != nil {
 		return nil, err
 	}
-	handle.gxdep1, err = gxdep1.Build(
+	handle.gxdep2, err = gxdep2.Build(
 		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
 		return nil, err
 	}
-	handle.gxdep2, err = gxdep2.Build(
+	handle.gxdep1, err = gxdep1.Build(
 		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
@@ -175,9 +180,9 @@ func (SizeStatic) Set(value int) options.PackageOptionFactory {
 
 // NewLearner returns a new learner ready to learn.
 func (f *Funcs) NewLearner(arg0 types.Atom[float32]) (_ *Learner, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // stepSize float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // stepSize float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNewLearner.Build(nil, args)
 	if err != nil {
@@ -202,10 +207,10 @@ func (f *Funcs) NewLearner(arg0 types.Atom[float32]) (_ *Learner, err error) {
 
 // NewTarget generates a new target given a random seed.
 func (f *Funcs) NewTarget(arg0 types.Atom[int64], arg1 types.Atom[float32]) (_ *Target, err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // seed int64
-		arg1.Bridge().GXValue(), // bias float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // seed int64
+		arg1, // bias float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNewTarget.Build(nil, args)
 	if err != nil {
@@ -250,11 +255,6 @@ func (h *handleLearner) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleLearner) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleLearner) String() string {
 	bld := strings.Builder{}
@@ -285,6 +285,19 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleLearner) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleLearner) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.stepSize != nil {
+		structVal.SetField("stepSize", h.owner.stepSize.Bridge().GXValue())
+	}
+	if h.owner.Weights != nil {
+		structVal.SetField("Weights", h.owner.Weights.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalLearner populates the receiver fields with device handles.
@@ -342,7 +355,7 @@ func (t *Types) NewLearner() *Learner {
 	s := &Learner{}
 	typ := t.handle.IR().Decls.TypeByName("Learner")
 	s.handle = handleLearner{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -409,10 +422,10 @@ func (h *handleLearner) SetField(field *ir.Field, val types.Bridge) error {
 
 // Sample generates a new vector of features and the corresponding prediction.
 func (recv *Learner) Update(arg0 types.Array[float32], arg1 types.Atom[float32]) (_ *Learner, _ types.Atom[float32], err error) {
-	var args []hostio.Value = []hostio.Value{
-		arg0.Bridge().GXValue(), // features [Size]float32
-		arg1.Bridge().GXValue(), // target float32
-	}
+	var args []hostio.Value = core.GXValues(
+		arg0, // features [Size]float32
+		arg1, // target float32
+	)
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheLearnerUpdate.Build(recv.value, args)
 	if err != nil {
@@ -464,11 +477,6 @@ func (h *handleTarget) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleTarget) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleTarget) String() string {
 	bld := strings.Builder{}
@@ -489,7 +497,7 @@ type Target struct {
 	handle handleTarget
 	value  *elements.NamedType
 
-	rnd     *gxdep1.Rand
+	rnd     *gxdep2.Rand
 	weights types.Array[float32]
 	bias    types.Atom[float32]
 }
@@ -502,6 +510,22 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleTarget) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleTarget) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.rnd != nil {
+		structVal.SetField("rnd", h.owner.rnd.Bridge().GXValue())
+	}
+	if h.owner.weights != nil {
+		structVal.SetField("weights", h.owner.weights.Bridge().GXValue())
+	}
+	if h.owner.bias != nil {
+		structVal.SetField("bias", h.owner.bias.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalTarget populates the receiver fields with device handles.
@@ -527,8 +551,8 @@ func (t *Types) MarshalTarget(val hostio.Value) (s *Target, err error) {
 			return
 		}
 	}
-	var field0 *gxdep1.Rand
-	field0, err = t.handle.gxdep1.Types.MarshalRand(fields[0])
+	var field0 *gxdep2.Rand
+	field0, err = t.handle.gxdep2.Types.MarshalRand(fields[0])
 	if err != nil {
 		return
 	}
@@ -565,7 +589,7 @@ func (t *Types) NewTarget() *Target {
 	s := &Target{}
 	typ := t.handle.IR().Decls.TypeByName("Target")
 	s.handle = handleTarget{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -585,7 +609,7 @@ func (h *handleTarget) NewFromField(field *ir.Field) (types.Bridge, error) {
 	name := field.Name.Name
 	switch name {
 	case "rnd":
-		return h.pkg.handle.gxdep1.Types.NewRand().Bridge(), nil
+		return h.pkg.handle.gxdep2.Types.NewRand().Bridge(), nil
 	case "weights":
 		return nil, errors.Errorf("cannot create a new instance for field weights: type types.Array[float32] not supported")
 	case "bias":
@@ -608,9 +632,9 @@ func (h *handleTarget) SetField(field *ir.Field, val types.Bridge) error {
 
 	case "rnd":
 		bridger := val.Bridger()
-		fieldValue, ok := bridger.(*gxdep1.Rand)
+		fieldValue, ok := bridger.(*gxdep2.Rand)
 		if !ok {
-			return errors.Errorf("cannot set field rnd: cannot cast %T to *gxdep1.Rand", bridger)
+			return errors.Errorf("cannot set field rnd: cannot cast %T to *gxdep2.Rand", bridger)
 		}
 		h.owner.rnd = fieldValue
 		structVal.SetField("rnd", val.GXValue())
@@ -644,7 +668,7 @@ func (h *handleTarget) SetField(field *ir.Field, val types.Bridge) error {
 
 // Sample generates a new vector of features and the corresponding prediction.
 func (recv *Target) Sample() (_ *Target, _ types.Array[float32], _ types.Atom[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheTargetSample.Build(recv.value, args)
 	if err != nil {

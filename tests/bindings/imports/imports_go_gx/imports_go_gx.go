@@ -21,6 +21,7 @@ package imports_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -43,6 +44,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -58,7 +60,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/imports
@@ -70,8 +72,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -92,12 +94,15 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
 	cacheImporterAdd     core.Func
 	cacheNewBasic        core.Func
 	cacheNewImporter     core.Func
 	cacheReturnFromBasic core.Func
+
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -109,8 +114,8 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
@@ -144,7 +149,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 
 // NewBasic returns a new basic structure.
 func (f *Funcs) NewBasic() (_ *gxdep0.Basic, err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNewBasic.Build(nil, args)
 	if err != nil {
@@ -169,7 +174,7 @@ func (f *Funcs) NewBasic() (_ *gxdep0.Basic, err error) {
 
 // NewImported returns a new Imported structure.
 func (f *Funcs) NewImporter() (_ *Importer, err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheNewImporter.Build(nil, args)
 	if err != nil {
@@ -194,7 +199,7 @@ func (f *Funcs) NewImporter() (_ *Importer, err error) {
 
 // ReturnFromBasic returns a float from the basic package.
 func (f *Funcs) ReturnFromBasic() (_ types.Atom[float32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = f.cacheReturnFromBasic.Build(nil, args)
 	if err != nil {
@@ -238,11 +243,6 @@ func (h *handleImporter) Bridger() types.Bridger {
 	return h.owner
 }
 
-// GXValue returns the GX value.
-func (h *handleImporter) GXValue() hostio.Value {
-	return h.owner.value
-}
-
 // String representation of the handle.
 func (h *handleImporter) String() string {
 	bld := strings.Builder{}
@@ -270,6 +270,16 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleImporter) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleImporter) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Basic != nil {
+		structVal.SetField("Basic", h.owner.Basic.Bridge().GXValue())
+	}
+	return h.owner.value
 }
 
 // MarshalImporter populates the receiver fields with device handles.
@@ -316,7 +326,7 @@ func (t *Types) NewImporter() *Importer {
 	s := &Importer{}
 	typ := t.handle.IR().Decls.TypeByName("Importer")
 	s.handle = handleImporter{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -371,7 +381,7 @@ func (h *handleImporter) SetField(field *ir.Field, val types.Bridge) error {
 
 // Add returns the result from Basic.AddPrivate.
 func (recv *Importer) Add() (_ types.Atom[int32], err error) {
-	var args []hostio.Value = nil
+	var args []hostio.Value = core.GXValues()
 	var rn grapheval.CompiledFunc
 	rn, err = recv.handle.pkg.cacheImporterAdd.Build(recv.value, args)
 	if err != nil {

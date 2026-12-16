@@ -1,0 +1,30 @@
+package const07
+
+import "math/grad"
+
+const c = float32(2)
+
+func f(c float32) float32 {
+	return c * c
+}
+
+func TestConstParamShadow() (float32, float32) {
+	vjp := grad.Reverse(f)
+	trace(vjp)
+	y, bck := vjp(3)
+	return y, bck(1)
+	// Want:
+	// 0: float32(9)
+	// 1: float32(6)
+	// Trace:
+	// const07.gx:0
+	// 	func(c float32) (float32, func(res float32) float32) {
+	// 		fwd0 := c * c
+	// 		selfVJPFunc := func(res float32) float32 {
+	// 			bck0y := c * res
+	// 			bck0x := res * c
+	// 			return bck0x + bck0y
+	// 		}
+	// 		return fwd0, selfVJPFunc
+	// 	}
+}

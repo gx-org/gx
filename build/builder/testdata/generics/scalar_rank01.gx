@@ -1,0 +1,44 @@
+package scalar_rank01
+
+type floats interface {
+	float32 | float64
+}
+
+//gx:compeval
+func f(s []int) []int {
+	if len(s) == 0 {
+		return []int{}
+	}
+	return s
+}
+
+func h[S []int, T floats](y [f(S)...]T) {}
+
+func g[S []int, T floats](x T) {
+	h[S, T](x)
+}
+
+func hRet[S []int, T floats](y [f(S)...]T) [f(S)...]T {
+	return y
+}
+
+func gRet[S []int, T floats](x T) [f(S)...]T {
+	return hRet[S, T](x)
+}
+
+func gDirectRet[S []int, T floats](x T) [f(S)...]T {
+	return x
+}
+
+func TestUnresolvedScalarRank() float32 {
+	g[[]int{}, float32](1.5)
+	return gRet[[]int{}, float32](1.5)
+	// Want:
+	// float32(1.5)
+}
+
+func TestUnresolvedScalarRankDirectReturn() float64 {
+	return gDirectRet[[]int{}, float64](2.5)
+	// Want:
+	// float64(2.5)
+}

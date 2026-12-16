@@ -41,6 +41,18 @@ func concretizeType(fitp *Interpreter, node ir.Node, tp ir.Type) (ir.Type, error
 	return cType, nil
 }
 
+func evalFuncLit(fitp *Interpreter, lit *ir.FuncLit) (engine.Func, error) {
+	cType, err := concretizeType(fitp, lit, lit.FuncType())
+	if err != nil {
+		return nil, err
+	}
+	fType, err := cast.To[*ir.FuncType](cType)
+	if err != nil {
+		return nil, err
+	}
+	return NewFuncLit(lit, fType, fitp.Context()), nil
+}
+
 func evalBlockStmt(ctx *Interpreter, body *ir.BlockStmt) ([]ir.Element, bool, error) {
 	var outs []ir.Element
 	var stop bool
@@ -57,12 +69,57 @@ func evalBlockStmt(ctx *Interpreter, body *ir.BlockStmt) ([]ir.Element, bool, er
 	return outs, stop, nil
 }
 
+func evalDeclStmt(fitp *Interpreter, stmt *ir.DeclStmt) error {
+	frame := fitp.Context().CurrentFrame()
+	for _, spec := range stmt.Decls {
+		if spec.Call != nil {
+			vals, _, err := evalCall(fitp, spec.Call.FuncCall())
+			if err != nil {
+				return err
+			}
+			if len(vals) != len(spec.Exprs) {
+				return fmterr.InternalAt(fitp.File().FileSet(), spec.Src, "call returned %d values, want %d", len(vals), len(spec.Exprs))
+			}
+			for i, vr := range spec.Exprs {
+				frame.Define(vr.VName, vals[i])
+			}
+			continue
+		}
+		vals := make([]ir.Element, len(spec.Exprs))
+		for i, vr := range spec.Exprs {
+			if vr.Val != nil {
+				val, err := evalExpr(fitp, vr.Val)
+				if err != nil {
+					return err
+				}
+				vals[i] = val
+				continue
+			}
+			cType, err := concretizeType(fitp, vr, vr.Type())
+			if err != nil {
+				return err
+			}
+			val, err := evalZero(fitp, vr, cType)
+			if err != nil {
+				return err
+			}
+			vals[i] = val
+		}
+		for i, vr := range spec.Exprs {
+			frame.Define(vr.VName, vals[i])
+		}
+	}
+	return nil
+}
+
 func evalStmt(fitp *Interpreter, node ir.Stmt) ([]ir.Element, bool, error) {
 	switch nodeT := node.(type) {
 	case *ir.AssignCallStmt:
 		return nil, false, evalAssignCallStmt(fitp, nodeT)
 	case *ir.AssignExprStmt:
 		return nil, false, evalAssignExprStmt(fitp, nodeT)
+	case *ir.DeclStmt:
+		return nil, false, evalDeclStmt(fitp, nodeT)
 	case *ir.UnrollStmt:
 		return evalUnrollStmt(fitp, nodeT)
 	case *ir.RangeStmt:
@@ -147,7 +204,7 @@ func evalRangeStmtForLoopOverArray[T gotype.ScalarNotComplex](fitp *Interpreter,
 			return nil, false, err
 		}
 		if stmt.Value != nil {
-			elementI, err := array.SliceArray(stmt.X, iElement, valueType)
+			elementI, err := array.SliceArray(fitp.env, stmt.X, iElement, valueType)
 			if err != nil {
 				return nil, false, err
 			}
@@ -309,7 +366,7 @@ func evalAssignExprStmt(fitp *Interpreter, stmt *ir.AssignExprStmt) error {
 }
 
 func evalAssignCallStmt(fitp *Interpreter, stmt *ir.AssignCallStmt) error {
-	nodes, err := evalCall(fitp, stmt.Call.FuncCall())
+	nodes, _, err := evalCall(fitp, stmt.Call.FuncCall())
 	if err != nil {
 		return err
 	}
@@ -451,7 +508,7 @@ func evalCastToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.Numer
 		}
 		x, err = x.Cast(fitp.env, expr, castType)
 		if err != nil {
-			return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast expression %q to %s: %v", expr.SourceString(fitp.File()), targetDType, err)
+			return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast expression %q to %s: %w", expr.SourceString(fitp.File()), targetDType, err)
 		}
 	}
 	axes, err := evalArrayAxes(fitp, expr, targetType)
@@ -533,7 +590,7 @@ func evalCompositeLiteral(fitp *Interpreter, expr *ir.StructLitExpr) (ir.Element
 		return nil, err
 	}
 	if _, ok := expr.Typ.(*ir.GenericTypeParam); ok {
-		return evalTypeParamZero(fitp, expr, cType)
+		return evalZero(fitp, expr, cType)
 	}
 	if structType, ok := ir.Underlying(cType).(*ir.StructType); ok {
 		return evalCompositeStructLiteral(fitp, expr, cType, structType)
@@ -541,12 +598,9 @@ func evalCompositeLiteral(fitp *Interpreter, expr *ir.StructLitExpr) (ir.Element
 	return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "composite literal of type %s:%T not supported", cType.ReferString(fitp.File()), cType)
 }
 
-// evalTypeParamZero evaluates the zero value of a generic type parameter.
-// If the type parameter has a value in the current frame (for example, in the
-// body of a generic function called with type arguments), the zero value of
-// the concrete type is returned. Otherwise, a zero element is returned until
-// the concrete type is known.
-func evalTypeParamZero(fitp *Interpreter, expr *ir.StructLitExpr, cType ir.Type) (ir.Element, error) {
+// evalZero evaluates the zero value of a concretized type (returning a zero
+// element when cType is an unbound generic type parameter).
+func evalZero(fitp *Interpreter, node ir.Node, cType ir.Type) (ir.Element, error) {
 	if _, isParam := cType.(*ir.GenericTypeParam); isParam {
 		return elements.NewZero(cType)
 	}
@@ -556,7 +610,7 @@ func evalTypeParamZero(fitp *Interpreter, expr *ir.StructLitExpr, cType ir.Type)
 	}
 	zero := zeroer.Zero()
 	if zero == nil {
-		return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "type %s has no zero value", cType.ReferString(fitp.File()))
+		return nil, fmterr.Errorf(fitp.File().FileSet(), node.Node(), "type %s has no zero value", cType.ReferString(fitp.File()))
 	}
 	return evalExpr(fitp, zero)
 }
@@ -603,15 +657,20 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(expr.Axes) == 0 {
+		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "slice expression %s has no axes", expr.SourceString(nil))
+	}
+	// TODO(b/597344955): Pass all expr.Axes after refactoring engine.Slicer.
+	ax := expr.Axes[0]
 	var low, high engine.NumericalElement
-	if expr.Low != nil {
-		low, err = evalNumExpr(fitp, expr.Low)
+	if ax.Low != nil {
+		low, err = evalNumExpr(fitp, ax.Low)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if expr.High != nil {
-		high, err = evalNumExpr(fitp, expr.High)
+	if ax.High != nil {
+		high, err = evalNumExpr(fitp, ax.High)
 		if err != nil {
 			return nil, err
 		}
@@ -691,7 +750,7 @@ func evalExpr(fitp *Interpreter, expr ir.Expr) (_ ir.Element, err error) {
 	case *ir.SelectorExpr:
 		return evalSelectorExpr(fitp, exprT)
 	case *ir.FuncLit:
-		return NewFuncLit(exprT, fitp.Context()), nil
+		return evalFuncLit(fitp, exprT)
 	case *ir.MacroCallExpr:
 		return evalMacroCallExpr(fitp, exprT)
 	case *ir.IndexExpr:
@@ -705,7 +764,7 @@ func evalExpr(fitp *Interpreter, expr ir.Expr) (_ ir.Element, err error) {
 	case *ir.PackageRef:
 		return fitp.Context().CurrentFrame().Find(exprT.X.Src)
 	case *ir.FuncValExpr:
-		return evalFuncValExpr(fitp, exprT)
+		return evalExpr(fitp, exprT.X())
 	case *ir.TypeValExpr:
 		return evalTypeValExpr(fitp, exprT)
 	case *ir.ImportEmbedded:
@@ -756,14 +815,6 @@ func evalUnpackExpr(fitp *Interpreter, expr *ir.UnpackExpr) (ir.Element, error) 
 		return nil, err
 	}
 	return unpacker.Unpack(fitp)
-}
-
-func evalFuncValExpr(fitp *Interpreter, expr *ir.FuncValExpr) (ir.Element, error) {
-	lit, isLit := expr.Func().(*ir.FuncLit)
-	if isLit {
-		return NewFuncLit(lit, fitp.Context()), nil
-	}
-	return evalExpr(fitp, expr.X())
 }
 
 // evalTypeValExpr returns an element encapsulating the concrete type referenced by expr.
@@ -884,7 +935,7 @@ func evalCallee(fitp *Interpreter, callee ir.Callee) (engine.Func, []ir.Element,
 }
 
 func evalCallExpr(fitp *Interpreter, expr *ir.FuncCallExpr) (ir.Element, error) {
-	outs, err := evalCall(fitp, expr)
+	outs, ftype, err := evalCall(fitp, expr)
 	if err != nil {
 		return nil, err
 	}
@@ -894,7 +945,11 @@ func evalCallExpr(fitp *Interpreter, expr *ir.FuncCallExpr) (ir.Element, error) 
 	case 1:
 		return outs[0], nil
 	default:
-		return elements.NewTuple(expr.FuncCall().Callee.FuncType(), outs)
+		tupleType, err := cast.To[*ir.TupleType](ftype.Results.Type())
+		if err != nil {
+			return nil, err
+		}
+		return elements.NewTuple(tupleType, outs)
 	}
 }
 
@@ -911,18 +966,25 @@ func evalTypeArgumentExprs(fitp *Interpreter, callee *ir.FuncValExpr) ([]ir.Elem
 	return tpArgs, nil
 }
 
-func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, error) {
+func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, *ir.FuncType, error) {
 	callee, genArgs, err := evalCallee(fitp, expr.Callee)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ftype := expr.Callee.FuncType()
+	cType, err := concretizeType(fitp, expr, expr.Callee.FuncType())
+	if err != nil {
+		return nil, nil, err
+	}
+	ftype, err := cast.To[*ir.FuncType](cType)
+	if err != nil {
+		return nil, nil, err
+	}
 	var args, varargs []ir.Element
 	// Evaluate the arguments to pass to the function.
 	for i, arg := range expr.Args {
 		el, err := evalExpr(fitp, arg)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if tuple, isTuple := el.(*elements.Tuple); isTuple {
 			// Expanding the last argument: add all the elements and we are done.
@@ -938,17 +1000,14 @@ func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, error) {
 		args = append(args, el)
 	}
 	if ftype.VarArgs != nil {
-		varargsType, err := concretizeType(fitp, expr, ftype.VarArgs.Typ)
+		varargsSlice, err := elements.NewSlice(ftype.VarArgs.Typ, varargs)
 		if err != nil {
-			return nil, err
-		}
-		varargsSlice, err := elements.NewSlice(varargsType, varargs)
-		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		args = append(args, varargsSlice)
 	}
-	return callee.Call(fitp.env, expr, genArgs, args)
+	outs, err := callee.Call(fitp.env, expr, ftype, genArgs, args)
+	return outs, ftype, err
 }
 
 func set(fitp *Interpreter, tok token.Token, dest ir.Storage, value ir.Element) error {
@@ -987,6 +1046,11 @@ func set(fitp *Interpreter, tok token.Token, dest ir.Storage, value ir.Element) 
 		return ctx.CurrentFrame().Assign(destT.NameDef().Name, value)
 	case *ir.AssignCallResult:
 		return ctx.CurrentFrame().Assign(destT.NameDef().Name, value)
+	case *ir.VarExpr:
+		if !ir.ValidIdent(destT.VName) {
+			return nil
+		}
+		return ctx.CurrentFrame().Assign(destT.VName.Name, value)
 	case *ir.IndexStorage:
 		receiver, err := evalExpr(fitp, destT.Index.X)
 		if err != nil {

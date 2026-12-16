@@ -33,7 +33,7 @@ func Runners() engine.Runners {
 	return run
 }
 
-func (runners) FuncDecl(fn *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+func (runners) FuncDecl(fn *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
 	if fn.Body == nil {
 		return nil, fmterr.Errorf(fn.File().FileSet(), fn.Node(), "missing function body")
 	}
@@ -68,16 +68,16 @@ func (runners) FuncDecl(fn *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr,
 }
 
 // Builtin runs a function provided by a backend.
-func (r runners) Builtin(fn *ir.FuncBuiltin, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return r.call(fn, fn.Impl, env, call, recv, genArgs, args)
+func (r runners) Builtin(fn *ir.FuncBuiltin, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return r.call(fn, fn.Impl, env, call, fType, recv, genArgs, args)
 }
 
 // Keyword runs a keyword in GX.
-func (r runners) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
-	return r.call(fn, fn.Impl, env, call, recv, genArgs, args)
+func (r runners) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) ([]ir.Element, error) {
+	return r.call(fn, fn.Impl, env, call, fType, recv, genArgs, args)
 }
 
-func (runners) call(fn ir.Func, impl ir.FuncImpl, env *engine.Env, call *ir.FuncCallExpr, recv engine.Copier, genArgs, args []ir.Element) (_ []ir.Element, err error) {
+func (runners) call(fn ir.Func, impl ir.FuncImpl, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	defer func() {
 		if err == nil || undef.Is(err) {
 			return
@@ -97,5 +97,5 @@ func (runners) call(fn ir.Func, impl ir.FuncImpl, env *engine.Env, call *ir.Func
 	if builtin == nil {
 		return nil, errors.Errorf("function %s has no implementation", fn.ReferString(env.File()))
 	}
-	return builtin(env, call, recv, genArgs, args)
+	return builtin(env, call, fType, recv, genArgs, args)
 }

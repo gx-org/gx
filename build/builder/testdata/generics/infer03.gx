@@ -1,0 +1,41 @@
+package infer03
+
+const N = 2
+
+func F[C int](x [2][C]float32) [2][C]float32 {
+	return x
+}
+
+func fConst[C int](x [N][C]float32) [N][C]float32 {
+	return x
+}
+
+func h[A, C int](x [A][C]float32) [A][C]float32 {
+	return x
+}
+
+func g[A int](x [A][3]float32) ([2][3]float32, [A][3]float32) {
+	return fConst([2][3]float32{}), h[A](x)
+}
+
+func TestFixedAxisInference() [2][3]float32 {
+	return F([2][3]float32{})
+	// Want:
+	// [2][3]float32{
+	// 	{0, 0, 0},
+	// 	{0, 0, 0},
+	// }
+}
+
+func TestNonGenericAndOuterAxisInference() ([2][3]float32, [2][3]float32) {
+	return g([2][3]float32{})
+	// Want:
+	// 0: [2][3]float32{
+	// 	{0, 0, 0},
+	// 	{0, 0, 0},
+	// }
+	// 1: [2][3]float32{
+	// 	{0, 0, 0},
+	// 	{0, 0, 0},
+	// }
+}

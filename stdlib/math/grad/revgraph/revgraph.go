@@ -17,6 +17,8 @@ package revgraph
 
 import (
 	"go/token"
+	"path"
+	"strconv"
 	"strings"
 
 	"github.com/gx-org/gx/base/uname"
@@ -35,10 +37,11 @@ type (
 	nodeID int
 
 	node[T ir.Node] struct {
-		graph   *Graph
-		fetcher ir.Fetcher
-		id      nodeID
-		irnode  T
+		graph       *Graph
+		fetcher     ir.Fetcher
+		id          nodeID
+		irnode      T
+		activeCache leafCache
 	}
 )
 
@@ -82,9 +85,13 @@ type Graph struct {
 	nextID int
 
 	wrts           wrt.WRTs
+	leafRoot       *leafNode
 	nResults       *namedFields
 	nParams        *namedFields
 	typeParamsExpr []ast.Expr
+
+	pkgIdents    map[string]string
+	extraImports []*ast.ImportSpec
 }
 
 // New reverse graph.
@@ -97,15 +104,44 @@ func New(macro *elements.MacroCall, fn ir.Func) (*Graph, error) {
 	fType := g.fn.FuncType()
 	// Register all names to avoid duplicates.
 	nameFields(g.unames, "recv", fType.Receiver)
-	g.nResults = nameFields(g.unames, "res", fType.Results)
 	g.nParams = nameFields(g.unames, "par", fType.Params)
 	g.unames.RegisterFieldNames(fType.GenParams.Fields)
+	file := g.fn.File()
+	for _, imp := range file.Imports {
+		g.unames.Register(imp.Name())
+	}
+	for _, spec := range file.Package.Decls.Consts {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				g.unames.Register(expr.VName.Name)
+			}
+		}
+	}
+	for _, tp := range file.Package.Decls.Types {
+		if ir.ValidName(tp.Name()) {
+			g.unames.Register(tp.Name())
+		}
+	}
+	for _, fn := range file.Package.Decls.Funcs {
+		if ir.ValidName(fn.Name()) {
+			g.unames.Register(fn.Name())
+		}
+	}
+	for _, spec := range file.Package.Decls.Vars {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				g.unames.Register(expr.VName.Name)
+			}
+		}
+	}
+	g.nResults = nameFields(g.unames, "res", fType.Results)
 	// Build the VJP params and function signatures.
 	var err error
 	g.wrts, err = wrt.Build(fType, g.nResults.fields)
 	if err != nil {
 		return nil, err
 	}
+	g.leafRoot = buildLeafTree(fType, g.wrts)
 	return g, nil
 }
 
@@ -149,6 +185,59 @@ func (g *Graph) VJPs() []wrt.WRT {
 // Func returns the function represented by the graph.
 func (g *Graph) Func() ir.Func {
 	return g.fn
+}
+
+// ExtraImports returns synthetic imports required to compile the VJP body.
+func (g *Graph) ExtraImports() []*ast.ImportSpec {
+	return g.extraImports
+}
+
+// EnsureImport returns an unshadowed package identifier for pkgPath, or "" when
+// pkgPath is the current package, recording a synthetic import on demand if
+// the file does not already import pkgPath under an unshadowed name.
+func (g *Graph) EnsureImport(pkgPath string) string {
+	if ident, ok := g.pkgIdents[pkgPath]; ok {
+		return ident
+	}
+	if g.pkgIdents == nil {
+		g.pkgIdents = make(map[string]string)
+	}
+	file := g.fn.File()
+	if file.Package.Path() == pkgPath {
+		// NOMUTANTS(SBR): Memoization only; repeat calls yield "".
+		g.pkgIdents[pkgPath] = ""
+		return ""
+	}
+	if imp := file.FindImport(pkgPath); imp != nil {
+		if name := imp.Name(); name != "_" && name != "." && !isShadowedBySignature(g.fn.FuncType(), name) {
+			// NOMUTANTS(SBR): Memoization only; repeat calls yield name.
+			g.pkgIdents[pkgPath] = name
+			return name
+		}
+	}
+	baseName := path.Base(pkgPath)
+	alias := g.unames.Name(baseName)
+	g.pkgIdents[pkgPath] = alias
+	var nameIdent *ast.Ident
+	if alias != baseName {
+		nameIdent = &ast.Ident{Name: alias}
+	}
+	g.extraImports = append(g.extraImports, &ast.ImportSpec{
+		Name: nameIdent,
+		Path: &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(pkgPath)},
+	})
+	return alias
+}
+
+func isShadowedBySignature(fType *ir.FuncType, name string) bool {
+	for _, list := range []*ir.FieldList{fType.Receiver, fType.Params, fType.GenParams.Fields, fType.Results} {
+		for _, f := range list.Fields() {
+			if f.Name != nil && f.Name.Name == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type processor struct {

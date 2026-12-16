@@ -1,0 +1,5 @@
+package testsamepkgbuiltin
+
+func Inner[S []int](x [S...]float32) [sameShape(S)...]float32 {
+	return x
+}

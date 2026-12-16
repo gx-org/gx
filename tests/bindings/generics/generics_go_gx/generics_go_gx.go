@@ -21,6 +21,7 @@ package generics_go_gx
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/api"
@@ -43,6 +44,7 @@ var (
 	_ = fmt.Println
 	_ = strings.Compare
 	_ = reflect.TypeFor[int]
+	_ = slices.Concat[[]hostio.Value]
 	_ = elements.Slice{}
 	_ hostio.Value
 	_ = errors.Errorf
@@ -58,7 +60,7 @@ func BuildFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Funcs, er
 	if err != nil {
 		return nil, err
 	}
-	return pkgHandle.Funcs, nil
+	return &pkgHandle.Funcs, nil
 }
 
 // BuildHandleFor loads the GX package github.com/gx-org/gx/tests/bindings/generics
@@ -70,8 +72,8 @@ func BuildHandleFor(dev *api.Device, opts ...options.PackageOptionFactory) (*Pac
 // PackageHandle provides utility functions for the package.
 type PackageHandle struct {
 	*core.PackageCompileSetup
-	Funcs  *Funcs
-	Types  *Types
+	Funcs  Funcs
+	Types  Types
 	GFuncs GenericFuncs
 
 	// Package dependencies
@@ -81,6 +83,28 @@ type PackageHandle struct {
 // GenericFuncs builds generic functions.
 type GenericFuncs struct {
 	handle *PackageHandle
+
+	ZeroVecF32 genericZeroVecF32GParam0
+
+	ZeroArray2DF32 genericZeroArray2DF32GParam0
+
+	ZeroArrayF32 genericZeroArrayF32GParam0
+
+	CstVecF32 genericCstVecF32GParam0
+
+	CstArrayF32 genericCstArrayF32GParam0
+
+	AddVecF32 genericAddVecF32GParam0
+
+	AddArrayF32 genericAddArrayF32GParam0
+
+	IdentityArray2DF32 genericIdentityArray2DF32GParam0
+
+	NewStVec genericNewStVecGParam0
+
+	AddStVecs genericAddStVecsGParam0
+
+	AddPair genericAddPairGParam0
 }
 
 // Types creates new instances of types used in the package.
@@ -92,9 +116,22 @@ type Types struct {
 // Functions and methods are compiled specifically for that device.
 type Funcs struct {
 	handle *PackageHandle
-
 	// Functions and methods cache
+	cacheTakeConcreteArray core.Func
 
+	// Generic functions compiled for the values of their generic parameters
+	// inferred from the arguments of their first call.
+	cacheZeroVecF32         func() (_ types.Array[float32], err error)
+	cacheZeroArray2DF32     func() (_ types.Array[float32], err error)
+	cacheZeroArrayF32       func() (_ types.Array[float32], err error)
+	cacheCstVecF32          func(arg0 types.Atom[float32]) (_ types.Array[float32], err error)
+	cacheCstArrayF32        func(arg0 types.Atom[float32]) (_ types.Array[float32], err error)
+	cacheAddVecF32          func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error)
+	cacheAddArrayF32        func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error)
+	cacheIdentityArray2DF32 func(arg0 types.Array[float32]) (_ types.Array[float32], err error)
+	cacheNewStVec           func(arg0 types.Array[float32]) (_ *StVec, err error)
+	cacheAddStVecs          func(arg0 *StVec, arg1 *StVec) (_ *StVec, err error)
+	cacheAddPair            func() (_ types.Atom[int], err error)
 }
 
 // Build builds a package for a device once it has been loaded.
@@ -106,9 +143,20 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle := &PackageHandle{
 		PackageCompileSetup: dev.PackageSetup(bpkg),
 	}
-	handle.Funcs = &Funcs{handle: handle}
-	handle.Types = &Types{handle: handle}
+	handle.Funcs = Funcs{handle: handle}
+	handle.Types = Types{handle: handle}
 	handle.GFuncs = GenericFuncs{handle: handle}
+	handle.GFuncs.ZeroVecF32 = genericZeroVecF32GParam0{handle: handle}
+	handle.GFuncs.ZeroArray2DF32 = genericZeroArray2DF32GParam0{handle: handle}
+	handle.GFuncs.ZeroArrayF32 = genericZeroArrayF32GParam0{handle: handle}
+	handle.GFuncs.CstVecF32 = genericCstVecF32GParam0{handle: handle}
+	handle.GFuncs.CstArrayF32 = genericCstArrayF32GParam0{handle: handle}
+	handle.GFuncs.AddVecF32 = genericAddVecF32GParam0{handle: handle}
+	handle.GFuncs.AddArrayF32 = genericAddArrayF32GParam0{handle: handle}
+	handle.GFuncs.IdentityArray2DF32 = genericIdentityArray2DF32GParam0{handle: handle}
+	handle.GFuncs.NewStVec = genericNewStVecGParam0{handle: handle}
+	handle.GFuncs.AddStVecs = genericAddStVecsGParam0{handle: handle}
+	handle.GFuncs.AddPair = genericAddPairGParam0{handle: handle}
 
 	// Build dependencies.
 	handle.gxdep0, err = gxdep0.Build(
@@ -119,8 +167,83 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	}
 
 	// Initialise function and method caches.
+	handle.Funcs.cacheTakeConcreteArray, err = handle.NewFunc("", "TakeConcreteArray")
+	if err != nil {
+		return nil, err
+	}
+
+	handle.GFuncs.ZeroVecF32.cache, err = handle.NewFunc("", "ZeroVecF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.ZeroArray2DF32.cache, err = handle.NewFunc("", "ZeroArray2DF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.ZeroArrayF32.cache, err = handle.NewFunc("", "ZeroArrayF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.CstVecF32.cache, err = handle.NewFunc("", "CstVecF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.CstArrayF32.cache, err = handle.NewFunc("", "CstArrayF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.AddVecF32.cache, err = handle.NewFunc("", "AddVecF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.AddArrayF32.cache, err = handle.NewFunc("", "AddArrayF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.IdentityArray2DF32.cache, err = handle.NewFunc("", "IdentityArray2DF32")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.NewStVec.cache, err = handle.NewFunc("", "NewStVec")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.AddStVecs.cache, err = handle.NewFunc("", "AddStVecs")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.AddPair.cache, err = handle.NewFunc("", "AddPair")
+	if err != nil {
+		return nil, err
+	}
 
 	return handle, nil
+}
+
+// TakeConcreteArray takes an array of a concrete named float32 type.
+func (f *Funcs) TakeConcreteArray(arg0 types.Array[float32]) (_ types.Atom[float32], err error) {
+	var args []hostio.Value = core.GXValues(
+		arg0, // x [2]generics.ConcreteFloat
+	)
+	var rn grapheval.CompiledFunc
+	rn, err = f.cacheTakeConcreteArray.Build(nil, args)
+	if err != nil {
+		return
+	}
+	var outputs []hostio.Value
+	outputs, err = rn.Run(nil, args, f.handle.Tracer())
+	if err != nil {
+		return
+	}
+
+	out0Value, ok := outputs[0].(hostio.Array)
+	if !ok {
+		err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+		return
+	}
+	out0 := types.NewAtom[float32](out0Value)
+
+	return out0, nil
 }
 
 // handleUseS stores the backend handles of UseS.
@@ -143,11 +266,6 @@ func (h *handleUseS) NamedType() *ir.NamedType {
 // Bridger returns the Go object owning this handle.
 func (h *handleUseS) Bridger() types.Bridger {
 	return h.owner
-}
-
-// GXValue returns the GX value.
-func (h *handleUseS) GXValue() hostio.Value {
-	return h.owner.value
 }
 
 // String representation of the handle.
@@ -173,6 +291,12 @@ var (
 // StructValue returns the GX value of the structure.
 func (h *handleUseS) StructValue() *elements.Struct {
 	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleUseS) GXValue() hostio.Value {
+	return h.owner.value
 }
 
 // MarshalUseS populates the receiver fields with device handles.
@@ -214,7 +338,7 @@ func (t *Types) NewUseS() *UseS {
 	s := &UseS{}
 	typ := t.handle.IR().Decls.TypeByName("UseS")
 	s.handle = handleUseS{
-		pkg:   t.handle.Funcs,
+		pkg:   &t.handle.Funcs,
 		struc: typ,
 		owner: s,
 	}
@@ -246,61 +370,588 @@ func (h *handleUseS) SetField(field *ir.Field, val types.Bridge) error {
 
 }
 
-// VecF32 returns an vector of float32 given a size.
-func (gf *GenericFuncs) VecF32(gen0 int) func() (_ types.Array[float32], err error) {
-	handle := gf.handle
-	// Each instance has its own cache to compile the function for its generic values.
-	cache, cacheErr := handle.NewFunc("", "VecF32")
-	return func() (_ types.Array[float32], err error) {
-		if cacheErr != nil {
-			err = cacheErr
-			return
-		}
-		var args []hostio.Value = []hostio.Value{
-			types.Int(gen0).Bridge().GXValue(), // Size int
-		}
-		var rn grapheval.CompiledFunc
-		rn, err = cache.Build(nil, args)
-		if err != nil {
-			return
-		}
-		var outputs []hostio.Value
-		outputs, err = rn.Run(nil, args, handle.Tracer())
-		if err != nil {
-			return
-		}
+// handleUseGenTag stores the backend handles of UseGenTag.
+type handleUseGenTag struct {
+	pkg   *Funcs
+	struc *ir.NamedType
+	owner *UseGenTag
+}
 
-		out0Value, ok := outputs[0].(hostio.Array)
+// Type of the value.
+func (h *handleUseGenTag) Type() ir.Type {
+	return h.struc
+}
+
+// NamedType returns the intermediate representation of the type.
+func (h *handleUseGenTag) NamedType() *ir.NamedType {
+	return h.struc
+}
+
+// Bridger returns the Go object owning this handle.
+func (h *handleUseGenTag) Bridger() types.Bridger {
+	return h.owner
+}
+
+// String representation of the handle.
+func (h *handleUseGenTag) String() string {
+	bld := strings.Builder{}
+	bld.WriteString("UseGenTag{\n")
+
+	bld.WriteString("}")
+	return bld.String()
+}
+
+// UseGenTag stores the handle of UseGenTag on a device.
+type UseGenTag struct {
+	handle handleUseGenTag
+	value  *elements.NamedType
+}
+
+var (
+	_ types.Bridger      = (*UseGenTag)(nil)
+	_ types.StructBridge = (*handleUseGenTag)(nil)
+)
+
+// StructValue returns the GX value of the structure.
+func (h *handleUseGenTag) StructValue() *elements.Struct {
+	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleUseGenTag) GXValue() hostio.Value {
+	return h.owner.value
+}
+
+// MarshalUseGenTag populates the receiver fields with device handles.
+func (t *Types) MarshalUseGenTag(val hostio.Value) (s *UseGenTag, err error) {
+	s = t.NewUseGenTag()
+	var ok bool
+	s.value, ok = val.(*elements.NamedType)
+	if !ok {
+		err = errors.Errorf("cannot use handle to set UseGenTag: %T is not a %s", val, reflect.TypeFor[*elements.NamedType]())
+		return
+	}
+	structVal, ok := s.value.Underlying().(*elements.Struct)
+	if !ok {
+		err = errors.Errorf("incorrect underlying value for named type UseGenTag: %T is not a %s", val, reflect.TypeFor[*elements.Struct]().Name())
+		return
+	}
+	fields := make([]hostio.Value, structVal.StructType().NumFields())
+	for i, field := range structVal.StructType().Fields.Fields() {
+		fieldElement := structVal.FieldValue(field.Name.Name)
+		fields[i], ok = fieldElement.(hostio.Value)
 		if !ok {
-			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			err = errors.Errorf("cannot use field %s of type %T: not a GX value", field.Name.Name, fieldElement)
 			return
 		}
-		out0 := types.NewArray[float32](out0Value)
+	}
 
-		return out0, nil
+	return
+}
+
+func (s UseGenTag) String() string {
+	return s.handle.String()
+}
+
+// Bridge returns the bridge between the Go value and the GX value.
+func (s *UseGenTag) Bridge() types.Bridge { return &s.handle }
+
+// NewUseGenTag returns a handle on named type UseGenTag.
+func (t *Types) NewUseGenTag() *UseGenTag {
+	s := &UseGenTag{}
+	typ := t.handle.IR().Decls.TypeByName("UseGenTag")
+	s.handle = handleUseGenTag{
+		pkg:   &t.handle.Funcs,
+		struc: typ,
+		owner: s,
+	}
+
+	structVal, err := elements.NewStruct(ir.Underlying(typ).(*ir.StructType), nil)
+	if err != nil {
+		panic(err)
+	}
+	s.value = elements.NewNamedType(typ, structVal)
+
+	return s
+}
+
+var _ types.Bridge = (*handleUseGenTag)(nil)
+
+func (h *handleUseGenTag) NewFromField(field *ir.Field) (types.Bridge, error) {
+	name := field.Name.Name
+	switch name {
+
+	default:
+		return nil, errors.Errorf("structure UseGenTag has no field %q", name)
 	}
 }
 
-// ArrayF32 returns an array of float32 given a shape.
-func (gf *GenericFuncs) ArrayF32(gen0 []int) func() (_ types.Array[float32], err error) {
-	handle := gf.handle
-	// Each instance has its own cache to compile the function for its generic values.
-	cache, cacheErr := handle.NewFunc("", "ArrayF32")
+// SetField sets a field in the structure.
+func (h *handleUseGenTag) SetField(field *ir.Field, val types.Bridge) error {
+
+	return errors.Errorf("type UseGenTag has no field")
+
+}
+
+// handleConcreteFloat stores the backend handles of ConcreteFloat.
+type handleConcreteFloat struct {
+	pkg   *Funcs
+	struc *ir.NamedType
+	owner *ConcreteFloat
+}
+
+// Type of the value.
+func (h *handleConcreteFloat) Type() ir.Type {
+	return h.struc
+}
+
+// NamedType returns the intermediate representation of the type.
+func (h *handleConcreteFloat) NamedType() *ir.NamedType {
+	return h.struc
+}
+
+// Bridger returns the Go object owning this handle.
+func (h *handleConcreteFloat) Bridger() types.Bridger {
+	return h.owner
+}
+
+// String representation of the handle.
+func (h *handleConcreteFloat) String() string {
+	bld := strings.Builder{}
+	bld.WriteString("ConcreteFloat{\n")
+	bld.WriteString(h.owner.value.(fmt.Stringer).String())
+	bld.WriteString("}")
+	return bld.String()
+}
+
+// ConcreteFloat stores the handle of ConcreteFloat on a backend.
+type ConcreteFloat struct {
+	value  hostio.Array
+	handle handleConcreteFloat
+}
+
+var (
+	_ types.Bridger = (*ConcreteFloat)(nil)
+	_ types.Bridge  = (*handleConcreteFloat)(nil)
+)
+
+// GXValue returns the GX value.
+func (h *handleConcreteFloat) GXValue() hostio.Value {
+	return h.owner.value
+}
+
+func (val ConcreteFloat) String() string {
+	return val.handle.String()
+}
+
+// Bridge returns the bridge between the Go value and the GX value.
+func (val *ConcreteFloat) Bridge() types.Bridge { return &val.handle }
+
+// MarshalConcreteFloat populates the receiver fields with device handles.
+func (t *Types) MarshalConcreteFloat(val hostio.Value) (s *ConcreteFloat, err error) {
+	s = t.NewConcreteFloat()
+	if _, ok := val.(*elements.Slice); ok {
+		err = fmt.Errorf("cannot use handle to set ConcreteFloat: got a tuple instead of a single value")
+		return
+	}
+	s.value = val.(hostio.Array)
+	return
+}
+
+// NewConcreteFloat returns a handle on named type ConcreteFloat.
+func (t *Types) NewConcreteFloat() *ConcreteFloat {
+	s := &ConcreteFloat{}
+	typ := t.handle.IR().Decls.TypeByName("ConcreteFloat")
+	s.handle = handleConcreteFloat{
+		pkg:   &t.handle.Funcs,
+		struc: typ,
+		owner: s,
+	}
+
+	return s
+}
+
+var _ types.Bridge = (*handleConcreteFloat)(nil)
+
+func (h *handleConcreteFloat) NewFromField(field *ir.Field) (types.Bridge, error) {
+	name := field.Name.Name
+	switch name {
+
+	default:
+		return nil, errors.Errorf("structure ConcreteFloat has no field %q", name)
+	}
+}
+
+// SetField sets a field in the structure.
+func (h *handleConcreteFloat) SetField(field *ir.Field, val types.Bridge) error {
+
+	return errors.Errorf("type ConcreteFloat has no field")
+
+}
+
+// handleStVec stores the backend handles of StVec.
+type handleStVec struct {
+	pkg   *Funcs
+	struc *ir.NamedType
+	owner *StVec
+}
+
+// Type of the value.
+func (h *handleStVec) Type() ir.Type {
+	return h.struc
+}
+
+// NamedType returns the intermediate representation of the type.
+func (h *handleStVec) NamedType() *ir.NamedType {
+	return h.struc
+}
+
+// Bridger returns the Go object owning this handle.
+func (h *handleStVec) Bridger() types.Bridger {
+	return h.owner
+}
+
+// String representation of the handle.
+func (h *handleStVec) String() string {
+	bld := strings.Builder{}
+	bld.WriteString("StVec{\n")
+
+	fmt.Fprintf(&bld, "%s:%s\n", "Val", any(h.owner.Val).(fmt.Stringer).String())
+
+	bld.WriteString("}")
+	return bld.String()
+}
+
+// StVec stores the handle of StVec on a device.
+type StVec struct {
+	handle handleStVec
+	value  *elements.NamedType
+
+	Val types.Array[float32]
+}
+
+var (
+	_ types.Bridger      = (*StVec)(nil)
+	_ types.StructBridge = (*handleStVec)(nil)
+)
+
+// StructValue returns the GX value of the structure.
+func (h *handleStVec) StructValue() *elements.Struct {
+	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleStVec) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Val != nil {
+		structVal.SetField("Val", h.owner.Val.Bridge().GXValue())
+	}
+	return h.owner.value
+}
+
+// MarshalStVec populates the receiver fields with device handles.
+func (t *Types) MarshalStVec(val hostio.Value) (s *StVec, err error) {
+	s = t.NewStVec()
+	var ok bool
+	s.value, ok = val.(*elements.NamedType)
+	if !ok {
+		err = errors.Errorf("cannot use handle to set StVec: %T is not a %s", val, reflect.TypeFor[*elements.NamedType]())
+		return
+	}
+	structVal, ok := s.value.Underlying().(*elements.Struct)
+	if !ok {
+		err = errors.Errorf("incorrect underlying value for named type StVec: %T is not a %s", val, reflect.TypeFor[*elements.Struct]().Name())
+		return
+	}
+	fields := make([]hostio.Value, structVal.StructType().NumFields())
+	for i, field := range structVal.StructType().Fields.Fields() {
+		fieldElement := structVal.FieldValue(field.Name.Name)
+		fields[i], ok = fieldElement.(hostio.Value)
+		if !ok {
+			err = errors.Errorf("cannot use field %s of type %T: not a GX value", field.Name.Name, fieldElement)
+			return
+		}
+	}
+
+	field0Value, ok := fields[0].(hostio.Array)
+	if !ok {
+		err = errors.Errorf("cannot cast %T to %s", fields[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+		return
+	}
+	field0 := types.NewArray[float32](field0Value)
+
+	s.Val = field0
+	return
+}
+
+func (s StVec) String() string {
+	return s.handle.String()
+}
+
+// Bridge returns the bridge between the Go value and the GX value.
+func (s *StVec) Bridge() types.Bridge { return &s.handle }
+
+// NewStVec returns a handle on named type StVec.
+func (t *Types) NewStVec() *StVec {
+	s := &StVec{}
+	typ := t.handle.IR().Decls.TypeByName("StVec")
+	s.handle = handleStVec{
+		pkg:   &t.handle.Funcs,
+		struc: typ,
+		owner: s,
+	}
+
+	structVal, err := elements.NewStruct(ir.Underlying(typ).(*ir.StructType), nil)
+	if err != nil {
+		panic(err)
+	}
+	s.value = elements.NewNamedType(typ, structVal)
+
+	return s
+}
+
+var _ types.Bridge = (*handleStVec)(nil)
+
+func (h *handleStVec) NewFromField(field *ir.Field) (types.Bridge, error) {
+	name := field.Name.Name
+	switch name {
+	case "Val":
+		return nil, errors.Errorf("cannot create a new instance for field Val: type types.Array[float32] not supported")
+
+	default:
+		return nil, errors.Errorf("structure StVec has no field %q", name)
+	}
+}
+
+// SetField sets a field in the structure.
+func (h *handleStVec) SetField(field *ir.Field, val types.Bridge) error {
+
+	name := field.Name.Name
+	structVal, ok := h.owner.value.Underlying().(*elements.Struct)
+	if !ok {
+		return fmt.Errorf("incorrect underlying value for named type StVec: %T is not a %s", val, reflect.TypeFor[*elements.Struct]().Name())
+	}
+	switch name {
+
+	case "Val":
+		bridger := val.Bridger()
+		fieldValue, ok := bridger.(types.Array[float32])
+		if !ok {
+			return errors.Errorf("cannot set field Val: cannot cast %T to types.Array[float32]", bridger)
+		}
+		h.owner.Val = fieldValue
+		structVal.SetField("Val", val.GXValue())
+		return nil
+
+	default:
+		return errors.Errorf("structure StVec has no field %q", name)
+	}
+
+}
+
+// handlePair stores the backend handles of Pair.
+type handlePair struct {
+	pkg   *Funcs
+	struc *ir.NamedType
+	owner *Pair
+}
+
+// Type of the value.
+func (h *handlePair) Type() ir.Type {
+	return h.struc
+}
+
+// NamedType returns the intermediate representation of the type.
+func (h *handlePair) NamedType() *ir.NamedType {
+	return h.struc
+}
+
+// Bridger returns the Go object owning this handle.
+func (h *handlePair) Bridger() types.Bridger {
+	return h.owner
+}
+
+// String representation of the handle.
+func (h *handlePair) String() string {
+	bld := strings.Builder{}
+	bld.WriteString("Pair{\n")
+
+	fmt.Fprintf(&bld, "%s:%s\n", "A", any(h.owner.A).(fmt.Stringer).String())
+
+	fmt.Fprintf(&bld, "%s:%s\n", "B", any(h.owner.B).(fmt.Stringer).String())
+
+	bld.WriteString("}")
+	return bld.String()
+}
+
+// Pair stores the handle of Pair on a device.
+type Pair struct {
+	handle handlePair
+	value  *elements.NamedType
+
+	A types.Atom[int]
+	B types.Atom[int]
+}
+
+var (
+	_ types.Bridger      = (*Pair)(nil)
+	_ types.StructBridge = (*handlePair)(nil)
+)
+
+// StructValue returns the GX value of the structure.
+func (h *handlePair) StructValue() *elements.Struct {
+	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handlePair) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.A != nil {
+		structVal.SetField("A", h.owner.A.Bridge().GXValue())
+	}
+	if h.owner.B != nil {
+		structVal.SetField("B", h.owner.B.Bridge().GXValue())
+	}
+	return h.owner.value
+}
+
+// MarshalPair populates the receiver fields with device handles.
+func (t *Types) MarshalPair(val hostio.Value) (s *Pair, err error) {
+	s = t.NewPair()
+	var ok bool
+	s.value, ok = val.(*elements.NamedType)
+	if !ok {
+		err = errors.Errorf("cannot use handle to set Pair: %T is not a %s", val, reflect.TypeFor[*elements.NamedType]())
+		return
+	}
+	structVal, ok := s.value.Underlying().(*elements.Struct)
+	if !ok {
+		err = errors.Errorf("incorrect underlying value for named type Pair: %T is not a %s", val, reflect.TypeFor[*elements.Struct]().Name())
+		return
+	}
+	fields := make([]hostio.Value, structVal.StructType().NumFields())
+	for i, field := range structVal.StructType().Fields.Fields() {
+		fieldElement := structVal.FieldValue(field.Name.Name)
+		fields[i], ok = fieldElement.(hostio.Value)
+		if !ok {
+			err = errors.Errorf("cannot use field %s of type %T: not a GX value", field.Name.Name, fieldElement)
+			return
+		}
+	}
+
+	field0Value, ok := fields[0].(hostio.Array)
+	if !ok {
+		err = errors.Errorf("cannot cast %T to %s", fields[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+		return
+	}
+	field0 := types.NewAtom[int](field0Value)
+
+	field1Value, ok := fields[1].(hostio.Array)
+	if !ok {
+		err = errors.Errorf("cannot cast %T to %s", fields[1], reflect.TypeFor[*hostio.DeviceArray]().Name())
+		return
+	}
+	field1 := types.NewAtom[int](field1Value)
+
+	s.A = field0
+	s.B = field1
+	return
+}
+
+func (s Pair) String() string {
+	return s.handle.String()
+}
+
+// Bridge returns the bridge between the Go value and the GX value.
+func (s *Pair) Bridge() types.Bridge { return &s.handle }
+
+// NewPair returns a handle on named type Pair.
+func (t *Types) NewPair() *Pair {
+	s := &Pair{}
+	typ := t.handle.IR().Decls.TypeByName("Pair")
+	s.handle = handlePair{
+		pkg:   &t.handle.Funcs,
+		struc: typ,
+		owner: s,
+	}
+
+	structVal, err := elements.NewStruct(ir.Underlying(typ).(*ir.StructType), nil)
+	if err != nil {
+		panic(err)
+	}
+	s.value = elements.NewNamedType(typ, structVal)
+
+	return s
+}
+
+var _ types.Bridge = (*handlePair)(nil)
+
+func (h *handlePair) NewFromField(field *ir.Field) (types.Bridge, error) {
+	name := field.Name.Name
+	switch name {
+	case "A":
+		return nil, errors.Errorf("cannot create a new instance for field A: type types.Atom[int] not supported")
+	case "B":
+		return nil, errors.Errorf("cannot create a new instance for field B: type types.Atom[int] not supported")
+
+	default:
+		return nil, errors.Errorf("structure Pair has no field %q", name)
+	}
+}
+
+// SetField sets a field in the structure.
+func (h *handlePair) SetField(field *ir.Field, val types.Bridge) error {
+
+	name := field.Name.Name
+	structVal, ok := h.owner.value.Underlying().(*elements.Struct)
+	if !ok {
+		return fmt.Errorf("incorrect underlying value for named type Pair: %T is not a %s", val, reflect.TypeFor[*elements.Struct]().Name())
+	}
+	switch name {
+
+	case "A":
+		bridger := val.Bridger()
+		fieldValue, ok := bridger.(types.Atom[int])
+		if !ok {
+			return errors.Errorf("cannot set field A: cannot cast %T to types.Atom[int]", bridger)
+		}
+		h.owner.A = fieldValue
+		structVal.SetField("A", val.GXValue())
+		return nil
+
+	case "B":
+		bridger := val.Bridger()
+		fieldValue, ok := bridger.(types.Atom[int])
+		if !ok {
+			return errors.Errorf("cannot set field B: cannot cast %T to types.Atom[int]", bridger)
+		}
+		h.owner.B = fieldValue
+		structVal.SetField("B", val.GXValue())
+		return nil
+
+	default:
+		return errors.Errorf("structure Pair has no field %q", name)
+	}
+
+}
+
+// compileZeroVecF32 compiles ZeroVecF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileZeroVecF32(handle *PackageHandle, cache core.Func) (func() (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
 	return func() (_ types.Array[float32], err error) {
-		if cacheErr != nil {
-			err = cacheErr
-			return
-		}
-		var args []hostio.Value = []hostio.Value{
-			types.ArrayInt(gen0).Bridge().GXValue(), // Size []int
-		}
-		var rn grapheval.CompiledFunc
-		rn, err = cache.Build(nil, args)
-		if err != nil {
-			return
-		}
+		callArgs := core.GXValues()
 		var outputs []hostio.Value
-		outputs, err = rn.Run(nil, args, handle.Tracer())
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
 		if err != nil {
 			return
 		}
@@ -313,5 +964,885 @@ func (gf *GenericFuncs) ArrayF32(gen0 []int) func() (_ types.Array[float32], err
 		out0 := types.NewArray[float32](out0Value)
 
 		return out0, nil
+	}, nil
+}
+
+// genericZeroVecF32GParam0 specialises the generic parameter Size of ZeroVecF32.
+type genericZeroVecF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns ZeroVecF32 compiled for the values of its generic parameters.
+func (gf *genericZeroVecF32GParam0) Spec(gen0 int) (func() (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
 	}
+	return compileZeroVecF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns ZeroVecF32 compiled for the values of its generic parameters.
+func (gf *genericZeroVecF32GParam0) Infer() (func() (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues())
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileZeroVecF32(gf.handle, cache)
+}
+
+// ZeroVecF32 returns an vector of float32 given a size.
+func (g *Funcs) ZeroVecF32() (_ types.Array[float32], err error) {
+	if g.cacheZeroVecF32 == nil {
+		g.cacheZeroVecF32, err = g.handle.GFuncs.ZeroVecF32.Infer()
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheZeroVecF32()
+}
+
+// compileZeroArray2DF32 compiles ZeroArray2DF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileZeroArray2DF32(handle *PackageHandle, cache core.Func) (func() (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func() (_ types.Array[float32], err error) {
+		callArgs := core.GXValues()
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericZeroArray2DF32GParam0 specialises the generic parameter Rows of ZeroArray2DF32.
+type genericZeroArray2DF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Rows
+// and returns the specialisation of the next generic parameter.
+func (gf *genericZeroArray2DF32GParam0) Spec(gen0 int) (*genericZeroArray2DF32GParam1, error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return &genericZeroArray2DF32GParam1{
+		handle: gf.handle,
+		cache:  cache,
+	}, nil
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns ZeroArray2DF32 compiled for the values of its generic parameters.
+func (gf *genericZeroArray2DF32GParam0) Infer() (func() (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues())
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileZeroArray2DF32(gf.handle, cache)
+}
+
+// genericZeroArray2DF32GParam1 specialises the generic parameter Cols of ZeroArray2DF32.
+type genericZeroArray2DF32GParam1 struct {
+	handle *PackageHandle
+	cache  core.Func
+	prev   *genericZeroArray2DF32GParam0
+}
+
+// Spec sets the value of the generic parameter Cols
+// and returns ZeroArray2DF32 compiled for the values of its generic parameters.
+func (gf *genericZeroArray2DF32GParam1) Spec(gen1 int) (func() (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen1).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileZeroArray2DF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns ZeroArray2DF32 compiled for the values of its generic parameters.
+func (gf *genericZeroArray2DF32GParam1) Infer() (func() (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues())
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileZeroArray2DF32(gf.handle, cache)
+}
+
+// ZeroArray2DF32 returns an array of float32 given a shape.
+func (g *Funcs) ZeroArray2DF32() (_ types.Array[float32], err error) {
+	if g.cacheZeroArray2DF32 == nil {
+		g.cacheZeroArray2DF32, err = g.handle.GFuncs.ZeroArray2DF32.Infer()
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheZeroArray2DF32()
+}
+
+// compileZeroArrayF32 compiles ZeroArrayF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileZeroArrayF32(handle *PackageHandle, cache core.Func) (func() (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func() (_ types.Array[float32], err error) {
+		callArgs := core.GXValues()
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericZeroArrayF32GParam0 specialises the generic parameter Size of ZeroArrayF32.
+type genericZeroArrayF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns ZeroArrayF32 compiled for the values of its generic parameters.
+func (gf *genericZeroArrayF32GParam0) Spec(gen0 []int) (func() (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.ArrayInt(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileZeroArrayF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns ZeroArrayF32 compiled for the values of its generic parameters.
+func (gf *genericZeroArrayF32GParam0) Infer() (func() (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues())
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileZeroArrayF32(gf.handle, cache)
+}
+
+// ZeroArrayF32 returns an array of float32 given a shape.
+func (g *Funcs) ZeroArrayF32() (_ types.Array[float32], err error) {
+	if g.cacheZeroArrayF32 == nil {
+		g.cacheZeroArrayF32, err = g.handle.GFuncs.ZeroArrayF32.Infer()
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheZeroArrayF32()
+}
+
+// compileCstVecF32 compiles CstVecF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileCstVecF32(handle *PackageHandle, cache core.Func) (func(arg0 types.Atom[float32]) (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 types.Atom[float32]) (_ types.Array[float32], err error) {
+		callArgs := core.GXValues(
+			arg0, // c float32
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericCstVecF32GParam0 specialises the generic parameter Size of CstVecF32.
+type genericCstVecF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns CstVecF32 compiled for the values of its generic parameters.
+func (gf *genericCstVecF32GParam0) Spec(gen0 int) (func(arg0 types.Atom[float32]) (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileCstVecF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns CstVecF32 compiled for the values of its generic parameters.
+func (gf *genericCstVecF32GParam0) Infer(arg0 types.Atom[float32]) (func(arg0 types.Atom[float32]) (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileCstVecF32(gf.handle, cache)
+}
+
+// CstVecF32 returns an vector of float32 given a size.
+func (g *Funcs) CstVecF32(arg0 types.Atom[float32]) (_ types.Array[float32], err error) {
+	if g.cacheCstVecF32 == nil {
+		g.cacheCstVecF32, err = g.handle.GFuncs.CstVecF32.Infer(arg0)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheCstVecF32(arg0)
+}
+
+// compileCstArrayF32 compiles CstArrayF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileCstArrayF32(handle *PackageHandle, cache core.Func) (func(arg0 types.Atom[float32]) (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 types.Atom[float32]) (_ types.Array[float32], err error) {
+		callArgs := core.GXValues(
+			arg0, // c float32
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericCstArrayF32GParam0 specialises the generic parameter Size of CstArrayF32.
+type genericCstArrayF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns CstArrayF32 compiled for the values of its generic parameters.
+func (gf *genericCstArrayF32GParam0) Spec(gen0 []int) (func(arg0 types.Atom[float32]) (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.ArrayInt(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileCstArrayF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns CstArrayF32 compiled for the values of its generic parameters.
+func (gf *genericCstArrayF32GParam0) Infer(arg0 types.Atom[float32]) (func(arg0 types.Atom[float32]) (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileCstArrayF32(gf.handle, cache)
+}
+
+// CstArrayF32 returns an array of float32 given a shape.
+func (g *Funcs) CstArrayF32(arg0 types.Atom[float32]) (_ types.Array[float32], err error) {
+	if g.cacheCstArrayF32 == nil {
+		g.cacheCstArrayF32, err = g.handle.GFuncs.CstArrayF32.Infer(arg0)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheCstArrayF32(arg0)
+}
+
+// compileAddVecF32 compiles AddVecF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileAddVecF32(handle *PackageHandle, cache core.Func) (func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error) {
+		callArgs := core.GXValues(
+			arg0, // x [Size]float32
+			arg1, // y [Size]float32
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericAddVecF32GParam0 specialises the generic parameter Size of AddVecF32.
+type genericAddVecF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns AddVecF32 compiled for the values of its generic parameters.
+func (gf *genericAddVecF32GParam0) Spec(gen0 int) (func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileAddVecF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns AddVecF32 compiled for the values of its generic parameters.
+func (gf *genericAddVecF32GParam0) Infer(arg0 types.Array[float32], arg1 types.Array[float32]) (func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0, arg1))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileAddVecF32(gf.handle, cache)
+}
+
+// AddVecF32 adds two vectors of float32 given their size.
+func (g *Funcs) AddVecF32(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error) {
+	if g.cacheAddVecF32 == nil {
+		g.cacheAddVecF32, err = g.handle.GFuncs.AddVecF32.Infer(arg0, arg1)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheAddVecF32(arg0, arg1)
+}
+
+// compileAddArrayF32 compiles AddArrayF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileAddArrayF32(handle *PackageHandle, cache core.Func) (func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error) {
+		callArgs := core.GXValues(
+			arg0, // x [Size...]float32
+			arg1, // y [Size...]float32
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericAddArrayF32GParam0 specialises the generic parameter Size of AddArrayF32.
+type genericAddArrayF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns AddArrayF32 compiled for the values of its generic parameters.
+func (gf *genericAddArrayF32GParam0) Spec(gen0 []int) (func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.ArrayInt(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileAddArrayF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns AddArrayF32 compiled for the values of its generic parameters.
+func (gf *genericAddArrayF32GParam0) Infer(arg0 types.Array[float32], arg1 types.Array[float32]) (func(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0, arg1))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileAddArrayF32(gf.handle, cache)
+}
+
+// AddArrayF32 adds two arrays of float32 given their shape.
+func (g *Funcs) AddArrayF32(arg0 types.Array[float32], arg1 types.Array[float32]) (_ types.Array[float32], err error) {
+	if g.cacheAddArrayF32 == nil {
+		g.cacheAddArrayF32, err = g.handle.GFuncs.AddArrayF32.Infer(arg0, arg1)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheAddArrayF32(arg0, arg1)
+}
+
+// compileIdentityArray2DF32 compiles IdentityArray2DF32 for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileIdentityArray2DF32(handle *PackageHandle, cache core.Func) (func(arg0 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 types.Array[float32]) (_ types.Array[float32], err error) {
+		callArgs := core.GXValues(
+			arg0, // x [Rows][Cols]float32
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewArray[float32](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericIdentityArray2DF32GParam0 specialises the generic parameter Rows of IdentityArray2DF32.
+type genericIdentityArray2DF32GParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Rows
+// and returns the specialisation of the next generic parameter.
+func (gf *genericIdentityArray2DF32GParam0) Spec(gen0 int) (*genericIdentityArray2DF32GParam1, error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return &genericIdentityArray2DF32GParam1{
+		handle: gf.handle,
+		cache:  cache,
+	}, nil
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns IdentityArray2DF32 compiled for the values of its generic parameters.
+func (gf *genericIdentityArray2DF32GParam0) Infer(arg0 types.Array[float32]) (func(arg0 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileIdentityArray2DF32(gf.handle, cache)
+}
+
+// genericIdentityArray2DF32GParam1 specialises the generic parameter Cols of IdentityArray2DF32.
+type genericIdentityArray2DF32GParam1 struct {
+	handle *PackageHandle
+	cache  core.Func
+	prev   *genericIdentityArray2DF32GParam0
+}
+
+// Spec sets the value of the generic parameter Cols
+// and returns IdentityArray2DF32 compiled for the values of its generic parameters.
+func (gf *genericIdentityArray2DF32GParam1) Spec(gen1 int) (func(arg0 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen1).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileIdentityArray2DF32(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns IdentityArray2DF32 compiled for the values of its generic parameters.
+func (gf *genericIdentityArray2DF32GParam1) Infer(arg0 types.Array[float32]) (func(arg0 types.Array[float32]) (_ types.Array[float32], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileIdentityArray2DF32(gf.handle, cache)
+}
+
+// IdentityArray2DF32 returns its argument, a 2D array of float32 given its axis lengths.
+func (g *Funcs) IdentityArray2DF32(arg0 types.Array[float32]) (_ types.Array[float32], err error) {
+	if g.cacheIdentityArray2DF32 == nil {
+		g.cacheIdentityArray2DF32, err = g.handle.GFuncs.IdentityArray2DF32.Infer(arg0)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheIdentityArray2DF32(arg0)
+}
+
+// compileNewStVec compiles NewStVec for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileNewStVec(handle *PackageHandle, cache core.Func) (func(arg0 types.Array[float32]) (_ *StVec, err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 types.Array[float32]) (_ *StVec, err error) {
+		callArgs := core.GXValues(
+			arg0, // val [Size]float32
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		t := handle.Types
+
+		var out0 *StVec
+		out0, err = t.MarshalStVec(outputs[0])
+		if err != nil {
+			return
+		}
+
+		return out0, nil
+	}, nil
+}
+
+// genericNewStVecGParam0 specialises the generic parameter Size of NewStVec.
+type genericNewStVecGParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns NewStVec compiled for the values of its generic parameters.
+func (gf *genericNewStVecGParam0) Spec(gen0 int) (func(arg0 types.Array[float32]) (_ *StVec, err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileNewStVec(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns NewStVec compiled for the values of its generic parameters.
+func (gf *genericNewStVecGParam0) Infer(arg0 types.Array[float32]) (func(arg0 types.Array[float32]) (_ *StVec, err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileNewStVec(gf.handle, cache)
+}
+
+// NewStVec returns a vector structure given its size.
+func (g *Funcs) NewStVec(arg0 types.Array[float32]) (_ *StVec, err error) {
+	if g.cacheNewStVec == nil {
+		g.cacheNewStVec, err = g.handle.GFuncs.NewStVec.Infer(arg0)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheNewStVec(arg0)
+}
+
+// compileAddStVecs compiles AddStVecs for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileAddStVecs(handle *PackageHandle, cache core.Func) (func(arg0 *StVec, arg1 *StVec) (_ *StVec, err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 *StVec, arg1 *StVec) (_ *StVec, err error) {
+		callArgs := core.GXValues(
+			arg0, // x generics.StVec[Size]
+			arg1, // y generics.StVec[Size]
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		t := handle.Types
+
+		var out0 *StVec
+		out0, err = t.MarshalStVec(outputs[0])
+		if err != nil {
+			return
+		}
+
+		return out0, nil
+	}, nil
+}
+
+// genericAddStVecsGParam0 specialises the generic parameter Size of AddStVecs.
+type genericAddStVecsGParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Size
+// and returns AddStVecs compiled for the values of its generic parameters.
+func (gf *genericAddStVecsGParam0) Spec(gen0 int) (func(arg0 *StVec, arg1 *StVec) (_ *StVec, err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.Int(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileAddStVecs(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns AddStVecs compiled for the values of its generic parameters.
+func (gf *genericAddStVecsGParam0) Infer(arg0 *StVec, arg1 *StVec) (func(arg0 *StVec, arg1 *StVec) (_ *StVec, err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0, arg1))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileAddStVecs(gf.handle, cache)
+}
+
+// AddStVecs adds two vector structures given their size.
+func (g *Funcs) AddStVecs(arg0 *StVec, arg1 *StVec) (_ *StVec, err error) {
+	if g.cacheAddStVecs == nil {
+		g.cacheAddStVecs, err = g.handle.GFuncs.AddStVecs.Infer(arg0, arg1)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheAddStVecs(arg0, arg1)
+}
+
+// compileAddPair compiles AddPair for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileAddPair(handle *PackageHandle, cache core.Func) (func() (_ types.Atom[int], err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func() (_ types.Atom[int], err error) {
+		callArgs := core.GXValues()
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		out0Value, ok := outputs[0].(hostio.Array)
+		if !ok {
+			err = errors.Errorf("cannot cast %T to %s", outputs[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+			return
+		}
+		out0 := types.NewAtom[int](out0Value)
+
+		return out0, nil
+	}, nil
+}
+
+// genericAddPairGParam0 specialises the generic parameter P of AddPair.
+type genericAddPairGParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter P
+// and returns AddPair compiled for the values of its generic parameters.
+func (gf *genericAddPairGParam0) Spec(gen0 *Pair) (func() (_ types.Atom[int], err error), error) {
+	cache, buildErr := gf.cache.BuildGen(gen0.Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileAddPair(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns AddPair compiled for the values of its generic parameters.
+func (gf *genericAddPairGParam0) Infer() (func() (_ types.Atom[int], err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues())
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileAddPair(gf.handle, cache)
+}
+
+// AddPair adds the two elements of a Pair.
+func (g *Funcs) AddPair() (_ types.Atom[int], err error) {
+	if g.cacheAddPair == nil {
+		g.cacheAddPair, err = g.handle.GFuncs.AddPair.Infer()
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheAddPair()
 }

@@ -67,3 +67,9 @@ package bindings
 
 //go:generate go run ../../golang/packager --gx_package=github.com/gx-org/gx/golang/backend/tests/interperr
 //go:generate go run ../../golang/binder/genbind --gx_package=github.com/gx-org/gx/golang/backend/tests/interperr
+
+//go:generate go run ../../golang/packager --gx_package=github.com/gx-org/gx/tests/compliance/testpkgs/exec
+//go:generate go run ../../golang/binder/genbind --gx_package=github.com/gx-org/gx/tests/compliance/testpkgs/exec
+
+//go:generate go run ../../golang/packager --gx_package=github.com/gx-org/gx/tests/compliance/testpkgs/finalize
+//go:generate go run ../../golang/binder/genbind --gx_package=github.com/gx-org/gx/tests/compliance/testpkgs/finalize
