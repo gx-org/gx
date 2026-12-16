@@ -142,14 +142,20 @@ func (f *fakeFunction) Concatenate(axis int, operands ...compute.Value) (compute
 	return &fakeNode{}, nil
 }
 
+func (f *fakeFunction) DynamicUpdateSlice(operand, update compute.Value, startIndices []compute.Value) (compute.Value, error) {
+	return &fakeNode{}, nil
+}
+
 type fakeBackend struct {
 	toElementCalls     int
 	leafToElementCalls int
+	toElementTypes     []ir.Type
 	wrapSlicer         bool
 }
 
 func (b *fakeBackend) ToElement(val compute.Value, tp ir.Type) (NumericalNode, error) {
 	b.toElementCalls++
+	b.toElementTypes = append(b.toElementTypes, tp)
 	node, ok := val.(*fakeNode)
 	if !ok {
 		return nil, fmt.Errorf("cannot convert %T to element", val)
@@ -1883,5 +1889,58 @@ func collectConcrete(xs ...float32) []float32 { return xs }
 	bt := &ir.BuiltinType{}
 	if got, err := concrete.Concrete(fitp, bt); err != nil || got != bt {
 		t.Errorf("concrete.Concrete(BuiltinType) = (%p, %v), want (%p, nil)", got, err, bt)
+	}
+}
+
+func TestGenericSet(t *testing.T) {
+	const src = `package testpkg
+type floats interface { float32 | float64 }
+
+//gx:compeval
+func undef(a int) int {
+	if a%2 == 0 {
+		return a * 2
+	}
+	return a * 3
+}
+
+func setGeneric[A int, T floats](x [undef(A)]T, val T, idx int32) [undef(A)]T {
+	return set(x, val, idx)
+}
+
+func CallSet() [4]float32 {
+	return setGeneric[2, float32]([4]float32{1, 2, 3, 4}, 42, 2)
+}
+`
+	bld := builder.New()
+	pkg := gxtest.BuildPackage(t, bld, src)
+	file := pkg.IR().File("")
+	callDecl := pkg.IR().FindFunc("CallSet").(*ir.FuncDecl)
+	bck := &fakeBackend{}
+	reg, ops := newRegistry(bck, bld, &fakeFunction{}, callDecl.FType, nil)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatalf("interp.New failed: %v", err)
+	}
+	outs, err := itp.EvalFunc(ops, callDecl, nil, nil)
+	if err != nil {
+		t.Fatalf("EvalFunc(CallSet) failed: %v", err)
+	}
+	if len(outs) != 1 {
+		t.Fatalf("len(outs) = %d, want 1", len(outs))
+	}
+	if got, want := outs[0].Type().ReferString(file), "[4]float32"; got != want {
+		t.Errorf("outs[0].Type() = %q, want %q", got, want)
+	}
+	if len(bck.toElementTypes) == 0 {
+		t.Fatalf("ToElement was not called")
+	}
+	if got, want := bck.toElementTypes[len(bck.toElementTypes)-1].ReferString(file), "[4]float32"; got != want {
+		t.Errorf("last ToElement type = %q, want %q", got, want)
+	}
+	setDecl := pkg.IR().FindFunc("setGeneric").(*ir.FuncDecl)
+	setCall := setDecl.Body.List[0].(*ir.ReturnStmt).Results[0].(*ir.FuncCallExpr)
+	if got, want := setCall.Callee.FuncType().Results.Type().ReferString(file), "[undef(A)]T"; got != want {
+		t.Errorf("original set result type mutated to %q, want %q", got, want)
 	}
 }

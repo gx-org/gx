@@ -202,8 +202,8 @@ func lenImpl(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Ele
 	}
 }
 
-func setImpl(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
-	out, err := env.Engine().Set(env.ExprEval(), call, args[0], args[1], args[2:])
+func setImpl(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	out, err := env.Engine().Set(env.ExprEval(), call, args[0], args[1], args[2:], fType.Results.Type())
 	if err != nil {
 		return nil, err
 	}

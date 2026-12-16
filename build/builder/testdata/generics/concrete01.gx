@@ -541,3 +541,24 @@ func TestGenericBuiltins() ([2]int32, [2]float32, [2]float64, [3]float64, [2][2]
 	// 5: [4]int32{0, 1, 2, 3}
 	// 6: [4]uint32{2862930057, 1798685940, 1973758215, 3554510355}
 }
+
+func setScalarGeneric[A int, T dtype.Floats](x [testcpundef.Undef(A)]T, val T, idx int32) [testcpundef.Undef(A)]T {
+	return set(x, val, idx)
+}
+
+func setMatrixGeneric[M, N int, T dtype.Floats](x [M][N]T, row [N]T, val T, rowIdx, colIdx int32) [M][N]T {
+	x = set(x, row, rowIdx)
+	return set(x, val, rowIdx-1, colIdx)
+}
+
+func TestGenericSet() ([4]float32, [2][3]float64) {
+	v := setScalarGeneric[2, float32]([4]float32{1, 2, 3, 4}, 42, 2)
+	m := setMatrixGeneric[2, 3, float64]([2][3]float64{{1, 2, 3}, {4, 5, 6}}, [3]float64{10, 20, 30}, 99, 1, 2)
+	return v, m
+	// Want:
+	// 0: [4]float32{1, 2, 42, 4}
+	// 1: [2][3]float64{
+	// 	{1, 2, 99},
+	// 	{10, 20, 30},
+	// }
+}

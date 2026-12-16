@@ -58,9 +58,9 @@ func (compArrayOps) Concat(ctx ir.Evaluator, expr ir.Expr, xs []engine.Numerical
 }
 
 // Set a slice in an array.
-func (compArrayOps) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, positions []ir.Element) (ir.Element, error) {
+func (compArrayOps) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, positions []ir.Element, typ ir.Type) (ir.Element, error) {
 	path := storepath.NewUniqueIR(expr)
-	return surrogates.NewArrayFrom(path, expr.Type())
+	return surrogates.NewArrayFrom(path, typ)
 }
 
 // ElementFromHostValue returns transforms an atomic literal element into an element specific to the ArrayOps implementation.

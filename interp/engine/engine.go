@@ -39,7 +39,7 @@ type (
 		Concat(ctx ir.Evaluator, expr ir.Expr, xs []NumericalElement, typ ir.Type) (NumericalElement, error)
 
 		// Set a slice in an array.
-		Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element) (ir.Element, error)
+		Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element, typ ir.Type) (ir.Element, error)
 
 		// ElementFromHostValue returns transforms a number element into an element specific to the ArrayOps implementation.
 		ElementFromHostValue(ctx ir.Evaluator, el Constant) (ConstantElement, error)

@@ -141,7 +141,7 @@ func (ao *Ops) Concat(ctx ir.Evaluator, expr ir.Expr, xs []engine.NumericalEleme
 }
 
 // Set a slice in an array.
-func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element) (ir.Element, error) {
+func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Element, position []ir.Element, typ ir.Type) (ir.Element, error) {
 	xNode, xShape, err := materialise.ElementWithShape(ao, x)
 	if err != nil {
 		return nil, err
@@ -183,7 +183,7 @@ func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Elemen
 	if err != nil {
 		return nil, err
 	}
-	return NewBackendNode(ao, expr.Type(), setNode)
+	return NewBackendNode(ao, typ, setNode)
 }
 
 func constantFromBytes(g compute.Function, data []byte, sh shapes.Shape) (compute.Value, error) {

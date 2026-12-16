@@ -48,13 +48,13 @@ func (f *setFunc) BuildFuncType(tpcmp ir.TypeEval, call *ir.FuncCallExpr) (*ir.F
 		return ext, errors.Errorf("not enough arguments to set: got %d but expect at least 3", len(call.Args))
 	}
 	args0 := call.Args[0].Type()
-	xArray, isArray := ir.Underlying(args0).(ir.ArrayType)
-	if !isArray {
+	xArray := ir.ToArrayType(args0)
+	if xArray == nil {
 		return ext, errors.Errorf("cannot use %s as array as value argument to set", args0.ReferString(tpcmp.File()))
 	}
 	args1 := call.Args[1].Type()
-	upArray, isArray := ir.Underlying(args1).(ir.ArrayType)
-	if !isArray {
+	upArray := ir.ToArrayType(args1)
+	if upArray == nil {
 		return ext, errors.Errorf("cannot use %s as array as update argument to set", args1.ReferString(tpcmp.File()))
 	}
 	posCallArgs := call.Args[2:]
