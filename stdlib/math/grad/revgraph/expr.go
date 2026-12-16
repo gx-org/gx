@@ -436,16 +436,24 @@ func (n *binaryExpr) buildBackward(bckstmts *astOutAll, bck *special.Expr) bool 
 	default:
 		return bckstmts.err().Appendf(n.irnode.Src, "gradient of binary operator %s not supported", n.irnode.Src.Op)
 	}
-	if yres != bck && bckstmts.dependsOn(n.y) {
-		yres = bckstmts.assignSpecialExprSuffix(n.id, yres, "y")
-	}
-	if !buildBackward(bckstmts, yres, n.y) {
+	if !buildBinaryOperandBackward(bckstmts, n, bck, n.y, yres, "y") {
 		return false
 	}
-	if xres != bck && bckstmts.dependsOn(n.x) {
-		xres = bckstmts.assignSpecialExprSuffix(n.id, xres, "x")
+	return buildBinaryOperandBackward(bckstmts, n, bck, n.x, xres, "x")
+}
+
+func buildBinaryOperandBackward(
+	bckstmts *astOutAll,
+	parent *binaryExpr,
+	bck *special.Expr,
+	child expr,
+	cotangent *special.Expr,
+	suffix string,
+) bool {
+	if cotangent != bck && bckstmts.dependsOn(child) {
+		cotangent = bckstmts.assignSpecialExprSuffix(parent.id, cotangent, suffix)
 	}
-	return buildBackward(bckstmts, xres, n.x)
+	return buildBackward(bckstmts, cotangent, child)
 }
 
 type castExpr struct {
