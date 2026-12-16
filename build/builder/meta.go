@@ -260,20 +260,19 @@ func buildSyntheticFuncSig(parentScope *fileResolveScope, srcloc ast.Node, astBu
 	if !ok {
 		return nil, nil, nil, false
 	}
-	fType, fnScope, ok := ft.buildFuncType(fScope)
+	fn := &ir.FuncDecl{
+		FFile: fScope.File(),
+		Src:   synDecl,
+	}
+	var fnScope *funcResolveScope
+	fn.FType, fnScope, ok = ft.buildFuncType(newOwnerScope(fScope, fn))
 	if !ok {
 		return nil, nil, nil, false
 	}
-	return recvExpr,
-		&ir.FuncDecl{
-			FFile: fScope.File(),
-			Src:   synDecl,
-			FType: fType,
-		},
-		&synthResolveScope{
-			fnResolveScope: fnScope,
-			fnBuilder:      astBuilder,
-		}, true
+	return recvExpr, fn, &synthResolveScope{
+		fnResolveScope: fnScope,
+		fnBuilder:      astBuilder,
+	}, true
 }
 
 func (f *syntheticFunc) buildSignatureFScope(fScope *fileResolveScope) (ir.Expr, ir.PkgFunc, *synthResolveScope, bool) {

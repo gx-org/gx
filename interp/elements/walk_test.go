@@ -46,7 +46,7 @@ func makeSampleTree(t *testing.T) (*ir.NamedType, *ir.StructType, *elements.Name
 	)
 	namedType := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Sample")},
-		File:       &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
+		FFile:      &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
 		Underlying: ir.TypeExpr(nil, structType),
 	}
 	sliceEl, err := elements.NewSlice(sliceType, []ir.Element{testInt(2), testInt(3)})
@@ -200,12 +200,12 @@ func TestWalkNestedNamedTypeAndVarArgs(t *testing.T) {
 	file := &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}}
 	innerNamed := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Inner")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, ir.Int32Type()),
 	}
 	outerNamed := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Outer")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, innerNamed),
 	}
 	innerEl := elements.NewNamedType(innerNamed, testInt(4))
@@ -367,8 +367,8 @@ func TestWalkErrors(t *testing.T) {
 
 	t.Run("named_type_nil_underlying", func(t *testing.T) {
 		badNamed := &ir.NamedType{
-			Src:  &ast.TypeSpec{Name: irhelper.IdentAST("Bad")},
-			File: &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
+			Src:   &ast.TypeSpec{Name: irhelper.IdentAST("Bad")},
+			FFile: &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
 		}
 		namedEl := elements.NewNamedType(badNamed, testInt(1))
 		if err := elements.Walk(func(string, ir.Type, ir.Element) error {
@@ -401,7 +401,7 @@ func TestFinalize(t *testing.T) {
 	)
 	namedType := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("WithFinalizers")},
-		File:       &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
+		FFile:      &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
 		Underlying: ir.TypeExpr(nil, structType),
 	}
 

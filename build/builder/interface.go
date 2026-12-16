@@ -121,15 +121,14 @@ func (s *iface) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
 	}
 	var imeths []*ir.IMethod
 	for _, method := range s.methods {
-		methType, _, methOk := method.fType.buildFuncType(rscope)
+		imeth := &ir.IMethod{Src: method.src}
+		var methOk bool
+		imeth.FType, _, methOk = method.fType.buildFuncType(newOwnerScope(rscope, imeth))
 		if !methOk {
 			ok = false
 			continue
 		}
-		imeths = append(imeths, &ir.IMethod{
-			Src:   method.src,
-			FType: methType,
-		})
+		imeths = append(imeths, imeth)
 	}
 	ext := ir.NewInterface(s.src, types, imeths)
 	ext.FFile = rscope.fileScope().File()

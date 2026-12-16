@@ -135,7 +135,7 @@ func TestGenericSignature(t *testing.T) {
 func TestGenericCall(t *testing.T) {
 	someInt := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("someInt")},
-		File:       wantFile,
+		FFile:      wantFile,
 		Underlying: ir.TypeExpr(nil, irhelper.TypeSet(ir.Int32Type(), ir.Int64Type())),
 	}
 	someIntT := irhelper.Field("T", someInt, nil)
@@ -358,7 +358,7 @@ func f() [2]float32 {
 func TestGenericArray(t *testing.T) {
 	someInt := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("someInt")},
-		File:       wantFile,
+		FFile:      wantFile,
 		Underlying: ir.TypeExpr(nil, irhelper.TypeSet(ir.Int32Type(), ir.Int64Type())),
 	}
 	typeParamFieldT := irhelper.Field("T", someInt, nil)
@@ -477,7 +477,7 @@ func callF() [2]int64 {
 func TestGenericConvert(t *testing.T) {
 	someInt := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("someInt")},
-		File:       wantFile,
+		FFile:      wantFile,
 		Underlying: ir.TypeExpr(nil, irhelper.TypeSet(ir.Int32Type(), ir.Int64Type())),
 	}
 	someIntT := irhelper.Field("T", someInt, nil)
@@ -590,7 +590,7 @@ func callCast() int32 {
 func TestGenericCastArray(t *testing.T) {
 	someInt := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("someInt")},
-		File:       wantFile,
+		FFile:      wantFile,
 		Underlying: ir.TypeExpr(nil, irhelper.TypeSet(ir.Int32Type(), ir.Int64Type())),
 	}
 	typeParamM := irhelper.Field("M", ir.IntSliceType(), nil)

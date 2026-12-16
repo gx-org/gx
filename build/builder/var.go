@@ -79,7 +79,7 @@ func (spec *varSpec) Build(ibld irBuilder) (ir.IR, bool) {
 	if !ok {
 		return nil, false
 	}
-	typeRef, ok := spec.typ.buildTypeExpr(fScope)
+	typeRef, ok := spec.typ.buildTypeExpr(newOwnerScope(fScope, ext))
 	if !ok {
 		return ext, false
 	}

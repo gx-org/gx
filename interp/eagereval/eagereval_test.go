@@ -1892,6 +1892,60 @@ func collectConcrete(xs ...float32) []float32 { return xs }
 	}
 }
 
+func TestConcreteFieldListParents(t *testing.T) {
+	const src = `package testpkg
+type floats interface { float32 | float64 }
+func scale[A int, T floats](x [A]T, n int32) [A]T { return x }
+`
+	bld := builder.New()
+	pkg := gxtest.BuildPackage(t, bld, src)
+	file := pkg.IR().File("")
+	decl := pkg.IR().FindFunc("scale").(*ir.FuncDecl)
+	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, decl.FType, nil)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatalf("interp.New failed: %v", err)
+	}
+	fitp, err := itp.ForFile(file)
+	if err != nil {
+		t.Fatalf("itp.ForFile failed: %v", err)
+	}
+	aEl, err := fitp.EvalExpr(irhelper.IntNumberAs(4, ir.IntType()))
+	if err != nil {
+		t.Fatalf("EvalExpr(4) failed: %v", err)
+	}
+	subFitp, err := fitp.SubInterp(nil, map[string]ir.Element{"A": aEl, "T": elements.NewGenType(ir.Float32Type())})
+	if err != nil {
+		t.Fatalf("SubInterp failed: %v", err)
+	}
+	got, err := concrete.Concrete(subFitp, decl.FType)
+	if err != nil {
+		t.Fatalf("concrete.Concrete failed: %v", err)
+	}
+	params := decl.FType.Params
+	cParams := got.(*ir.FuncType).Params
+	if cParams == params {
+		t.Fatalf("concrete.Concrete did not concretize the parameters %s", params.SourceString(file))
+	}
+	if cParams.Parent != decl {
+		t.Errorf("concrete parameters have parent %T %p, want the function declaration %p", cParams.Parent, cParams.Parent, decl)
+	}
+	// The type of x changes: its group is a new group belonging to the concrete parameters.
+	if group := cParams.List[0]; group == params.List[0] || group.Parent != cParams {
+		t.Errorf("concrete group of x = %p with parent %p, want a new group with parent %p", group, group.Parent, cParams)
+	}
+	// The type of n does not change: its group is shared with the generic parameters and keeps them
+	// as its parent.
+	if group := cParams.List[1]; group != params.List[1] || group.Parent != params {
+		t.Errorf("concrete group of n = %p with parent %p, want the generic group %p with parent %p", group, group.Parent, params.List[1], params)
+	}
+	for i, group := range params.List {
+		if group.Parent != params {
+			t.Errorf("generic group %d has parent %p, want the generic parameters %p", i, group.Parent, params)
+		}
+	}
+}
+
 func TestGenericSet(t *testing.T) {
 	const src = `package testpkg
 type floats interface { float32 | float64 }

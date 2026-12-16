@@ -32,7 +32,7 @@ func mustDeviceArray[T gotype.Supported](t *testing.T, bck compute.Backend, typ 
 func newNamedType(name string, underlying ir.Type) *ir.NamedType {
 	return &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST(name)},
-		File:       &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("pkg")}},
+		FFile:      &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("pkg")}},
 		Underlying: ir.TypeExpr(nil, underlying),
 	}
 }

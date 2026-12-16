@@ -25,7 +25,7 @@ import (
 func newNamedType(name string, typ ir.Type) *ir.NamedType {
 	return &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST(name)},
-		File:       testFile,
+		FFile:      testFile,
 		Underlying: ir.TypeExpr(nil, typ),
 	}
 }

@@ -222,7 +222,7 @@ func(x float32) float32 {
 
 func TestMacroOnMethod(t *testing.T) {
 	typeS := &ir.NamedType{
-		File:       wantFile,
+		FFile:      wantFile,
 		Src:        &ast.TypeSpec{Name: irh.IdentAST("S")},
 		Underlying: ir.TypeExpr(nil, irh.StructType()),
 	}

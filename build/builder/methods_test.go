@@ -29,7 +29,7 @@ func TestMethods(t *testing.T) {
 	structA := irh.StructType(fieldI, fieldF)
 	typeA := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: &ast.Ident{Name: "A"}},
-		File:       wantFile,
+		FFile:      wantFile,
 		Underlying: ir.TypeExpr(nil, structA),
 	}
 	aRecv := irh.Fields("a", typeA)
@@ -132,7 +132,7 @@ func (b B) f() int32 {
 
 func TestMethodOnNamedTypes(t *testing.T) {
 	typeA := &ir.NamedType{
-		File:       wantFile,
+		FFile:      wantFile,
 		Src:        &ast.TypeSpec{Name: irh.IdentAST("A")},
 		Underlying: ir.TypeExpr(nil, ir.Int32Type()),
 	}

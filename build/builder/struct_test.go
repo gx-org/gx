@@ -28,7 +28,7 @@ func TestStruct(t *testing.T) {
 	bField := irh.Field("b", ir.Float32Type(), nil)
 	structA := irh.StructType(aField, bField)
 	typeA := &ir.NamedType{
-		File:       wantFile,
+		FFile:      wantFile,
 		Src:        &ast.TypeSpec{Name: irh.IdentAST("A")},
 		Underlying: ir.TypeExpr(nil, structA),
 	}

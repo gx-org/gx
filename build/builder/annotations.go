@@ -37,7 +37,7 @@ func (m *annotateFuncFromMacro) buildAnnotations(fScope *fileResolveScope, fn *i
 	if !ok {
 		return false
 	}
-	fnScope, ok := newFuncScope(fScope, fn.irFunc.FuncType())
+	fnScope, ok := newFuncScope(newOwnerScope(fScope, fn.irFunc), fn.irFunc.FuncType())
 	if !ok {
 		return false
 	}

@@ -17,6 +17,7 @@ package concrete
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
@@ -289,7 +290,10 @@ func concreteFieldList(fr ir.Evaluator, list *ir.FieldList, done concretized) (*
 	if list == nil {
 		return nil, nil
 	}
-	var cGroups []*ir.FieldGroup
+	// cList is created when the type of a group changes.
+	// It shares the other groups and their fields with list:
+	// these groups keep list as their parent.
+	var cList *ir.FieldList
 	for i, group := range list.List {
 		groupType, err := concreteType(fr, group.Type.Val(), done)
 		if err != nil {
@@ -298,14 +302,16 @@ func concreteFieldList(fr ir.Evaluator, list *ir.FieldList, done concretized) (*
 		if groupType == group.Type.Val() {
 			continue
 		}
-		if cGroups == nil {
-			cGroups = make([]*ir.FieldGroup, len(list.List))
-			copy(cGroups, list.List)
+		if cList == nil {
+			listCopy := *list
+			listCopy.List = slices.Clone(list.List)
+			cList = &listCopy
 		}
 		cGroup := &ir.FieldGroup{
-			Src:  group.Src,
-			Type: ir.TypeExpr(group.Type.Expr(), groupType),
-			Anns: group.Anns,
+			Src:    group.Src,
+			Parent: cList,
+			Type:   ir.TypeExpr(group.Type.Expr(), groupType),
+			Anns:   group.Anns,
 		}
 		for _, field := range group.Fields {
 			cField := *field
@@ -313,14 +319,12 @@ func concreteFieldList(fr ir.Evaluator, list *ir.FieldList, done concretized) (*
 			cField.Group = cGroup
 			cGroup.Fields = append(cGroup.Fields, &cField)
 		}
-		cGroups[i] = cGroup
+		cList.List[i] = cGroup
 	}
-	if cGroups == nil {
+	if cList == nil {
 		return list, nil
 	}
-	cList := *list
-	cList.List = cGroups
-	return &cList, nil
+	return cList, nil
 }
 
 func concreteStructType(fr ir.Evaluator, st *ir.StructType, done concretized) (*ir.StructType, error) {

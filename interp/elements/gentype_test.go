@@ -14,7 +14,7 @@ func TestGenericTypeSourceStringAndExpr(t *testing.T) {
 	otherFile := &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("other")}}
 	named := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("MyType")},
-		File:       pkgFile,
+		FFile:      pkgFile,
 		Underlying: ir.TypeExpr(nil, ir.Float32Type()),
 	}
 

@@ -293,8 +293,8 @@ type S struct {
 `,
 			Want: []ir.IR{
 				&ir.NamedType{
-					File: wantFile,
-					Src:  &ast.TypeSpec{Name: irh.IdentAST("A")},
+					FFile: wantFile,
+					Src:   &ast.TypeSpec{Name: irh.IdentAST("A")},
 					Underlying: ir.TypeExpr(nil, irh.StructType(
 						irh.Field(
 							"A", nil,

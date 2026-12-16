@@ -152,9 +152,10 @@ func cloneFields(list *FieldList, cl *cloner) *FieldList {
 	if cl == nil || list == nil {
 		return list
 	}
-	ext := &FieldList{Src: list.Src}
+	ext := &FieldList{Src: list.Src, Parent: list.Parent}
 	for _, group := range list.List {
 		cloneGroup := cl.group(group)
+		cloneGroup.Parent = ext
 		for _, field := range group.Fields {
 			cloneField := cl.field(cloneGroup, field)
 			if cloneField == nil {
