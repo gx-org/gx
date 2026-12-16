@@ -44,7 +44,7 @@ var Package = builtin.PackageBuilder{
 		buildUnary("Abs", func(g compute.Function) unaryFunc { return g.Abs }),
 		buildUnary("BitCount", func(g compute.Function) unaryFunc { return g.BitCount }),
 		buildUnary("Ceil", func(g compute.Function) unaryFunc { return g.Ceil }),
-		builtin.ImplementBuiltin("Clamp", evalClamp),
+		builtin.ImplementBuiltin("Clip", evalClip),
 		buildUnary("Clz", func(g compute.Function) unaryFunc { return g.Clz }),
 		buildUnary("Cos", func(g compute.Function) unaryFunc { return g.Cos }),
 		buildUnary("Erf", func(g compute.Function) unaryFunc { return g.Erf }),

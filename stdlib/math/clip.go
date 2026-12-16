@@ -7,13 +7,13 @@ import (
 	"github.com/gx-org/gx/stdlib/builtin"
 )
 
-func evalClamp(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+func evalClip(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
 	mat := builtin.Materialiser(env)
-	minV, minShape, err := materialise.ElementWithShape(mat, args[0])
+	xV, xShape, err := materialise.ElementWithShape(mat, args[0])
 	if err != nil {
 		return nil, err
 	}
-	xV, xShape, err := materialise.ElementWithShape(mat, args[1])
+	minV, minShape, err := materialise.ElementWithShape(mat, args[1])
 	if err != nil {
 		return nil, err
 	}

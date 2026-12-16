@@ -57,10 +57,11 @@ func BitCount[T dtype.Ints, S []int](x [S...]T) [S...]T
 // Ceil returns the ceiling of x.
 func Ceil[T dtype.Nums, S []int]([S...]T) [S...]T
 
-// Clamp clamps each element of x to the inclusive range [min, max].
+// Clip clamps each element of x to the inclusive range [min, max].
 // Each operand may be a scalar or an array sharing the same shape; a scalar x
-// is broadcast when either bound is an array.
-func Clamp[T dtype.Nums, SMin, SX, SMax []int](min [SMin...]T, x [SX...]T, max [SMax...]T) [shape.SameOrScalar(SMin, SX, SMax)...]T
+// is broadcast when either bound is an array. When min > max, behavior follows
+// the backend Clamp op and may differ from jax.numpy.clip (which returns max).
+func Clip[T dtype.Nums, SX, SMin, SMax []int](x [SX...]T, min [SMin...]T, max [SMax...]T) [shape.SameOrScalar(SX, SMin, SMax)...]T
 
 // Clz returns the number of leading zero bits in each element of x.
 func Clz[T dtype.Ints, S []int](x [S...]T) [S...]T
