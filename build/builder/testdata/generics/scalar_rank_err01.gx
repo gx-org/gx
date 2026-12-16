@@ -1,0 +1,49 @@
+package scalar_rank_err01
+
+type floats interface {
+	float32 | float64
+}
+
+type ints interface {
+	int32 | int64
+}
+
+//gx:compeval
+func f(s []int) []int {
+	if len(s) == 0 {
+		return []int{}
+	}
+	return s
+}
+
+func h[S []int, T floats](y [f(S)...]T) {}
+
+func gMismatchedDType[S []int, T floats, U ints](x U) {
+	h[S, T](x) // ERROR cannot use type U as [f(S)...]T in argument to h
+}
+
+func hDynamic[N int, T floats](y [N]T) {}
+
+func gConcreteRank1[N int, T floats](x T) {
+	hDynamic[N, T](x) // ERROR cannot use type T as [N]T in argument to hDynamic
+}
+
+func hFixed[T floats](y [3]T) {}
+
+func gFixedRank1[T floats](x T) {
+	hFixed[T](x) // ERROR cannot use type T as [3]T in argument to hFixed
+}
+
+func hNonScalarCompeval[T floats](y [f([]int{2})...]T) {}
+
+func gNonScalarCompeval[T floats](x T) {
+	hNonScalarCompeval[T](x) // ERROR cannot use type T as [f([]int{2})...]T in argument to hNonScalarCompeval
+}
+
+func callNonScalarInstantiation(x float32) {
+	h[[]int{2}, float32](x) // ERROR cannot use type float32 as [f([]int{2})...]float32 in argument to h[[]int{2}][float32]
+}
+
+func callNonScalarInstantiationGeneric[T floats](x T) {
+	h[[]int{2}, T](x) // ERROR cannot use type T as [f([]int{2})...]T in argument to h[[]int{2}][T]
+}

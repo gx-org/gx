@@ -1055,8 +1055,10 @@ func (s *arrayType) assignableFrom(tpcmp TypeEval, x Type) (bool, error) {
 	if isArrayType {
 		return s.assignableToArray(tpcmp, arrayType)
 	}
-	if !s.RankF.IsAtomic() {
-		return false, nil
+	eq, err := s.RankF.Equal(tpcmp, scalarRank)
+	// NOMUTANTS(LCR): Rank.Equal returns eq=false on error; keeping defensive err check.
+	if err != nil || !eq {
+		return eq, err
 	}
 	return AssignableTo(tpcmp, x, s.DataType())
 }
