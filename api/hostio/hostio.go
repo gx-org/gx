@@ -102,6 +102,8 @@ func ToHost(vals []Value) ([]Value, error) {
 // FromAtom converts a Go value into a host array.
 func FromAtom(x any, typ ir.Type) (*HostArray, error) {
 	switch xT := any(x).(type) {
+	case bool:
+		return AtomBoolValue(typ, xT)
 	case float32:
 		return AtomFloatValue[float32](typ, xT)
 	case float64:

@@ -273,6 +273,23 @@ func TestAtomConstructors(t *testing.T) {
 	if got, err := hostio.ToAtom[int](fromAtomVal); err != nil || got != 42 {
 		t.Errorf("ToAtom[int](fromAtomVal) = (%v, %v), want (42, nil)", got, err)
 	}
+
+	for _, want := range []bool{true, false} {
+		fromAtomBoolVal, err := hostio.FromAtom(want, ir.BoolType())
+		if err != nil {
+			t.Fatalf("FromAtom(%v, ir.BoolType()) failed: %v", want, err)
+		}
+		if got, err := hostio.ToAtom[bool](fromAtomBoolVal); err != nil || got != want {
+			t.Errorf("ToAtom[bool](fromAtomBoolVal) = (%v, %v), want (%v, nil)", got, err, want)
+		}
+	}
+
+	if _, err := hostio.FromAtom(true, ir.Int32Type()); err == nil || !strings.Contains(err.Error(), "has data type Int32 but shape has data type Bool") {
+		t.Errorf("FromAtom(true, int32) error = %v, want dtype mismatch error", err)
+	}
+	if _, err := hostio.FromAtom("bad", ir.BoolType()); err == nil || !strings.Contains(err.Error(), "cannot convert Go value") {
+		t.Errorf("FromAtom(\"bad\", bool) error = %v, want unsupported Go value error", err)
+	}
 }
 
 func TestToAtomAndFlatShapeAndDTypeChecks(t *testing.T) {
