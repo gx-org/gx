@@ -7,6 +7,7 @@ import (
 
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/builder/testbuild"
+	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -438,4 +439,343 @@ func Target(x float32) float32 {
 		t.Errorf("cached EnsureImport(%q) = %q, want %q", "b/foo", gotB2, gotB)
 	}
 	checkExtraImports(t, g.ExtraImports(), wantExtras)
+}
+
+func collectVJPCallTargets(t *testing.T, block *ast.BlockStmt) []ast.Expr {
+	t.Helper()
+	var targets []ast.Expr
+	for _, stmt := range block.List {
+		assign, ok := stmt.(*ast.AssignStmt)
+		if !ok || len(assign.Rhs) != 1 {
+			continue
+		}
+		outerCall, ok := assign.Rhs[0].(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		fun := outerCall.Fun
+		for {
+			idx, ok := fun.(*ast.IndexExpr)
+			if !ok {
+				break
+			}
+			fun = idx.X
+		}
+		vjpCall, ok := fun.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		targets = append(targets, vjpCall.Fun)
+	}
+	return targets
+}
+
+func checkVJPCallTarget(t *testing.T, target ast.Expr, wantPkg, wantMacro string) {
+	t.Helper()
+	if wantPkg == "" {
+		id, ok := target.(*ast.Ident)
+		if !ok {
+			t.Fatalf("call target type = %T, want *ast.Ident", target)
+		}
+		if id.Name != wantMacro {
+			t.Errorf("call target ident = %q, want %q", id.Name, wantMacro)
+		}
+		return
+	}
+	sel, ok := target.(*ast.SelectorExpr)
+	if !ok {
+		t.Fatalf("call target type = %T, want *ast.SelectorExpr", target)
+	}
+	xIdent, ok := sel.X.(*ast.Ident)
+	if !ok {
+		t.Fatalf("selector X type = %T, want *ast.Ident", sel.X)
+	}
+	if xIdent.Name != wantPkg || sel.Sel.Name != wantMacro {
+		t.Errorf("call target = %s.%s, want %s.%s", xIdent.Name, sel.Sel.Name, wantPkg, wantMacro)
+	}
+}
+
+func TestVJPFuncEnsureImport(t *testing.T) {
+	tests := []struct {
+		name        string
+		pkgDir      string
+		samePackage bool
+		src         string
+		funcName    string
+		wantCalls   int
+		wantPkg     string
+		wantExtras  []wantImportSpec
+	}{
+		{
+			name: "no_nested_call_omits_extra_import",
+			src: `
+package testpkg
+
+func Target(x float32) float32 {
+	return x * x
+}
+`,
+			wantCalls: 0,
+		},
+		{
+			name: "missing_grad_import",
+			src: `
+package testpkg
+
+func helper(x float32) float32 {
+	return x
+}
+
+func Target(x float32) float32 {
+	return helper(x)
+}
+`,
+			wantCalls:  1,
+			wantPkg:    "grad",
+			wantExtras: []wantImportSpec{{path: `"math/grad"`}},
+		},
+		{
+			name: "existing_unshadowed_grad_import",
+			src: `
+package testpkg
+
+import "math/grad"
+
+func helper(x float32) float32 {
+	return x
+}
+
+func Target(x float32) float32 {
+	return helper(x)
+}
+`,
+			wantCalls: 1,
+			wantPkg:   "grad",
+		},
+		{
+			name: "aliased_grad_import",
+			src: `
+package testpkg
+
+import mygrad "math/grad"
+
+func helper(x float32) float32 {
+	return x
+}
+
+func Target(x float32) float32 {
+	return helper(x)
+}
+`,
+			wantCalls: 1,
+			wantPkg:   "mygrad",
+		},
+		{
+			name: "shadowed_by_param_without_import",
+			src: `
+package testpkg
+
+func helper(x float32) float32 {
+	return x
+}
+
+func Target(grad float32) float32 {
+	return helper(grad)
+}
+`,
+			wantCalls:  1,
+			wantPkg:    "grad1",
+			wantExtras: []wantImportSpec{{name: "grad1", path: `"math/grad"`}},
+		},
+		{
+			name: "shadowed_by_param_with_import",
+			src: `
+package testpkg
+
+import "math/grad"
+
+func helper(x float32) float32 {
+	return x
+}
+
+func Target(grad float32) float32 {
+	return helper(grad)
+}
+`,
+			wantCalls:  1,
+			wantPkg:    "grad1",
+			wantExtras: []wantImportSpec{{name: "grad1", path: `"math/grad"`}},
+		},
+		{
+			name: "shadowed_by_receiver",
+			src: `
+package testpkg
+
+import "math/grad"
+
+type S struct {
+	v float32
+}
+
+func helper(x float32) float32 {
+	return x
+}
+
+func (grad S) Target(x float32) float32 {
+	return helper(grad.v + x)
+}
+`,
+			funcName:   "S.Target",
+			wantCalls:  1,
+			wantPkg:    "grad1",
+			wantExtras: []wantImportSpec{{name: "grad1", path: `"math/grad"`}},
+		},
+		{
+			name: "shadowed_by_gen_param",
+			src: `
+package testpkg
+
+import "math/grad"
+
+type floats interface {
+	float32 | float64
+}
+
+func helper[T floats](x T) T {
+	return x
+}
+
+func Target[grad floats](x grad) grad {
+	return helper(x)
+}
+`,
+			wantCalls:  1,
+			wantPkg:    "grad_1",
+			wantExtras: []wantImportSpec{{name: "grad_1", path: `"math/grad"`}},
+		},
+		{
+			name:        "same_package_math_grad",
+			pkgDir:      "math",
+			samePackage: true,
+			src: `
+package grad
+
+func helper(x float32) float32 {
+	return x
+}
+
+func Target(x float32) float32 {
+	return helper(x)
+}
+`,
+			wantCalls: 1,
+			wantPkg:   "",
+		},
+		{
+			name: "multiple_nested_calls_single_import",
+			src: `
+package testpkg
+
+func helper1(x float32) float32 {
+	return x
+}
+
+func helper2(x float32) float32 {
+	return 2 * x
+}
+
+func Target(x float32) float32 {
+	return helper1(x) + helper2(x)
+}
+`,
+			wantCalls:  2,
+			wantPkg:    "grad",
+			wantExtras: []wantImportSpec{{path: `"math/grad"`}},
+		},
+		{
+			name: "generic_nested_call_missing_grad_import",
+			src: `
+package testpkg
+
+func helper[N int](x [N]float32) [N]float32 {
+	return x
+}
+
+func Target(x [2]float32) [2]float32 {
+	return helper[2](x)
+}
+`,
+			wantCalls:  1,
+			wantPkg:    "grad",
+			wantExtras: []wantImportSpec{{path: `"math/grad"`}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bld := testbuild.NewLocalBuilder()
+			var macroFile *ir.File
+			if !tc.samePackage {
+				bld.Continue(t, testbuild.DeclarePackage{
+					Path: "math",
+					Src: `
+package grad
+
+func Reverse()
+`,
+					Post: func(pkg *ir.Package) {
+						macroFile = pkg.FindFunc("Reverse").File()
+					},
+				})
+			}
+			pkg, err := bld.Build(tc.pkgDir, tc.src)
+			if err != nil {
+				t.Fatalf("Build() failed: %v", err)
+			}
+			funcName := tc.funcName
+			if funcName == "" {
+				funcName = "Target"
+			}
+			var fn ir.Func
+			if parts := strings.Split(funcName, "."); len(parts) == 2 {
+				fn = ir.MethodByName(pkg.IR().Decls.TypeByName(parts[0]), parts[1])
+			} else {
+				fn = pkg.IR().FindFunc(funcName)
+			}
+			if fn == nil {
+				t.Fatalf("function %s not found", funcName)
+			}
+			if tc.samePackage {
+				macroFile = fn.File()
+			}
+			macro := &ir.Macro{
+				MetaCore: ir.MetaCore{
+					Src:   &ast.FuncDecl{Name: &ast.Ident{Name: "Reverse"}},
+					FFile: macroFile,
+				},
+			}
+			macroCall := elements.NewMacroCall(macro, fn.File(), nil)
+			g, err := New(&macroCall, fn)
+			if err != nil {
+				t.Fatalf("New() failed: %v", err)
+			}
+			fetcher := &testFetcher{
+				t:    t,
+				file: fn.File(),
+				errs: (&fmterr.Errors{}).NewAppender(fn.File().FileSet()),
+			}
+			block, ok := g.Process(fetcher)
+			if !ok {
+				t.Fatalf("Process() failed: %v", fetcher.errs.Errors())
+			}
+			targets := collectVJPCallTargets(t, block)
+			if len(targets) != tc.wantCalls {
+				t.Fatalf("len(targets) = %d, want %d", len(targets), tc.wantCalls)
+			}
+			for _, target := range targets {
+				checkVJPCallTarget(t, target, tc.wantPkg, "Reverse")
+			}
+			checkExtraImports(t, g.ExtraImports(), tc.wantExtras)
+		})
+	}
 }
