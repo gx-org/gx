@@ -35,11 +35,10 @@ GxExtensionGoInfo = provider(
 )
 
 def _find_export_file(files, label):
-    for extension in ("x", "a"):
-        for file in files:
-            if file.extension == extension:
-                return file
-    fail("no .x or .a export file found in {}: {}".format(
+    for file in files:
+        if file.extension == "i":
+            return file
+    fail("no .i export file found in {}: {}".format(
         label,
         [file.path for file in files],
     ))
