@@ -244,6 +244,9 @@ type (
 		requireCompevalCall() bool
 		canBeGeneric() bool
 		irBuilder() irBuilder
+		// owner returns the declaration owning the IR built in the scope
+		// (e.g. a function or a named type) or nil if no declaration owns it.
+		owner() ir.SourceFile
 		String() string
 	}
 
@@ -330,6 +333,28 @@ func (s *fileResolveScope) nspace() *scope.RWScope[ir.Element] {
 
 func (s *fileResolveScope) toDefineScope() *defineLocalScope {
 	return nil
+}
+
+// owner returns nil: declarations set themselves as the owner of their IR with newOwnerScope.
+func (s *fileResolveScope) owner() ir.SourceFile {
+	return nil
+}
+
+// ownerResolveScope is a scope in which the IR is owned by a declaration.
+type ownerResolveScope struct {
+	resolveScope
+	decl ir.SourceFile
+}
+
+var _ resolveScope = (*ownerResolveScope)(nil)
+
+// newOwnerScope returns a scope in which the IR is owned by a declaration.
+func newOwnerScope(rscope resolveScope, decl ir.SourceFile) *ownerResolveScope {
+	return &ownerResolveScope{resolveScope: rscope, decl: decl}
+}
+
+func (s *ownerResolveScope) owner() ir.SourceFile {
+	return s.decl
 }
 
 type (

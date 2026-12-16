@@ -1282,7 +1282,7 @@ func cgx_type_package_name(cgxIFace C.cgx_type) *C.cchar_t {
 	iface := mustUnwrap[*typeHandle]("cgx_type_package_name", cgxIFace)
 	var pkgPath string
 	if named, _ := iface.typ.(*ir.NamedType); named != nil {
-		pkgPath = named.File.Package.Path()
+		pkgPath = named.FFile.Package.Path()
 	}
 	return C.CString(pkgPath)
 }

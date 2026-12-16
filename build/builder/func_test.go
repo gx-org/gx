@@ -76,7 +76,7 @@ func TestBuiltin(t *testing.T) {
 
 func TestBuiltinMethods(t *testing.T) {
 	typeA := &ir.NamedType{
-		File:       wantFile,
+		FFile:      wantFile,
 		Src:        &ast.TypeSpec{Name: irh.IdentAST("A")},
 		Underlying: ir.TypeExpr(nil, ir.Uint32Type()),
 	}

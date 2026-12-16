@@ -46,14 +46,14 @@ func (f *funcMeta) resolveOrder() int {
 	return -1
 }
 
-func (f *funcMeta) buildSignature(fScope *fileResolveScope) (ir.MetaCore, fnResolveScope, bool) {
+func (f *funcMeta) buildSignature(fScope *fileResolveScope, owner ir.SourceFile) (ir.MetaCore, fnResolveScope, bool) {
 	ext := ir.MetaCore{
 		Src:   f.src,
 		FFile: fScope.File(),
 	}
 	var ok bool
 	var fnScope *funcResolveScope
-	ext.FType, fnScope, ok = f.fType.buildFuncType(fScope)
+	ext.FType, fnScope, ok = f.fType.buildFuncType(newOwnerScope(fScope, owner))
 	return ext, fnScope, ok
 }
 
@@ -68,8 +68,11 @@ func (bFile *file) processIRMacroFunc(scope procScope, src *ast.FuncDecl, commen
 }
 
 func (f *funcMacro) buildSignature(fScope *fileResolveScope) (ir.Func, fnResolveScope, bool) {
-	core, fnScope, ok := f.funcMeta.buildSignature(fScope)
-	return &ir.Macro{MetaCore: core}, fnScope, ok
+	macro := &ir.Macro{}
+	var fnScope fnResolveScope
+	var ok bool
+	macro.MetaCore, fnScope, ok = f.funcMeta.buildSignature(fScope, macro)
+	return macro, fnScope, ok
 }
 
 type funcAnnotatorBuilder struct {
@@ -83,8 +86,11 @@ func (bFile *file) processAnnotatorFunc(scope procScope, src *ast.FuncDecl, comm
 }
 
 func (f *funcAnnotatorBuilder) buildSignature(fScope *fileResolveScope) (ir.Func, fnResolveScope, bool) {
-	core, fnScope, ok := f.funcMeta.buildSignature(fScope)
-	return &ir.AnnotatorFunc{MetaCore: core}, fnScope, ok
+	annotator := &ir.AnnotatorFunc{}
+	var fnScope fnResolveScope
+	var ok bool
+	annotator.MetaCore, fnScope, ok = f.funcMeta.buildSignature(fScope, annotator)
+	return annotator, fnScope, ok
 }
 
 type fieldAnnotatorBuilder struct {
@@ -98,8 +104,11 @@ func (bFile *file) processAnnotatorField(scope procScope, src *ast.FuncDecl, com
 }
 
 func (f *fieldAnnotatorBuilder) buildSignature(fScope *fileResolveScope) (ir.Func, fnResolveScope, bool) {
-	core, fnScope, ok := f.funcMeta.buildSignature(fScope)
-	return &ir.AnnotatorField{MetaCore: core}, fnScope, ok
+	annotator := &ir.AnnotatorField{}
+	var fnScope fnResolveScope
+	var ok bool
+	annotator.MetaCore, fnScope, ok = f.funcMeta.buildSignature(fScope, annotator)
+	return annotator, fnScope, ok
 }
 
 type irExpr struct {

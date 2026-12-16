@@ -58,13 +58,14 @@ func (f *fieldList) buildFieldList(dscope *defineLocalScope) (*ir.FieldList, boo
 		return nil, true
 	}
 	fList := &ir.FieldList{
-		Src:  f.src,
-		List: make([]*ir.FieldGroup, len(f.list)),
+		Src:    f.src,
+		Parent: dscope.owner(),
+		List:   make([]*ir.FieldGroup, len(f.list)),
 	}
 	ok := true
 	for i, group := range f.list {
 		var fieldOk bool
-		fList.List[i], fieldOk = group.build(dscope)
+		fList.List[i], fieldOk = group.build(dscope, fList)
 		ok = fieldOk && ok
 	}
 	for i, field := range fList.Fields() {
@@ -149,9 +150,10 @@ func processFieldGroup(pscope *fieldListProcScope, src *ast.Field, grpIndex int,
 	return grp, ok && tagOk
 }
 
-func (f *fieldGroup) build(dscope *defineLocalScope) (*ir.FieldGroup, bool) {
+func (f *fieldGroup) build(dscope *defineLocalScope, list *ir.FieldList) (*ir.FieldGroup, bool) {
 	grp := &ir.FieldGroup{
 		Src:    f.src,
+		Parent: list,
 		Fields: make([]*ir.Field, len(f.list)),
 	}
 	var ok bool

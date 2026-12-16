@@ -204,7 +204,10 @@ func (n *funcType) buildFuncType(rscope resolveScope) (*ir.FuncType, *funcResolv
 	}
 	if len(receiverTypeParamGroups) > 0 {
 		if genParams == nil {
-			genParams = &ir.FieldList{}
+			genParams = &ir.FieldList{Parent: typeParamsScope.owner()}
+		}
+		for _, group := range receiverTypeParamGroups {
+			group.Parent = genParams
 		}
 		genParams.List = append(receiverTypeParamGroups, genParams.List...)
 		for i, field := range genParams.Fields() {
@@ -360,7 +363,7 @@ func (f *funcDecl) buildSignature(fScope *fileResolveScope) (ir.Func, fnResolveS
 	ext := &ir.FuncDecl{Src: f.src, FFile: fScope.File()}
 	var fnscope *funcResolveScope
 	var ok bool
-	ext.FType, fnscope, ok = f.fType.buildFuncType(fScope)
+	ext.FType, fnscope, ok = f.fType.buildFuncType(newOwnerScope(fScope, ext))
 	return ext, fnscope, ok && fnscope.setFuncValue(ext)
 }
 
@@ -382,7 +385,7 @@ func (f *funcDecl) buildScopeBody(rscope resolveScope, extF *irFunc) (*funcResol
 	if !ok {
 		return nil, false
 	}
-	return newFuncScope(rscope, ftype)
+	return newFuncScope(newOwnerScope(rscope, extF.irFunc), ftype)
 }
 
 func (f *funcDecl) buildBody(fnscope fnResolveScope, extF *irFunc) bool {
@@ -430,7 +433,7 @@ func (f *funcBuiltin) buildSignature(fScope *fileResolveScope) (ir.Func, fnResol
 	ext := &ir.FuncBuiltin{Src: f.src, FFile: fScope.File()}
 	var fnScope *funcResolveScope
 	var ok bool
-	ext.FType, fnScope, ok = f.fType.buildFuncType(fScope)
+	ext.FType, fnScope, ok = f.fType.buildFuncType(newOwnerScope(fScope, ext))
 	if !ok {
 		return ext, nil, false
 	}
@@ -469,7 +472,7 @@ func (fn *funcLiteral) buildFuncLit(rscope resolveScope) (*ir.FuncLit, bool) {
 	}
 	var ok bool
 	var fnscope *funcResolveScope
-	lit.FType, fnscope, ok = fn.ftype.buildFuncType(rscope)
+	lit.FType, fnscope, ok = fn.ftype.buildFuncType(newOwnerScope(rscope, lit))
 	if !ok {
 		return lit, false
 	}

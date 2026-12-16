@@ -301,7 +301,7 @@ func TestHostArrayNamedTypeDefineString(t *testing.T) {
 	}
 	named := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("MyVec")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, irhelper.ArrayType(ir.Int32Type(), 2)),
 	}
 	arr, err := hostio.NewHostArrayFromFlat(named, []int32{10, 20}, 2)
@@ -412,7 +412,7 @@ func (c *recordingConverter) ElementFromArgValue(_ ir.Evaluator, field *ir.Field
 func newNamedStruct(file *ir.File, name string, genExprs ...ir.Expr) *ir.NamedType {
 	nt := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST(name)},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, &ir.StructType{}),
 	}
 	for _, expr := range genExprs {
@@ -434,7 +434,7 @@ func newAnonymousStruct(name string, typ ir.Type) *ir.StructType {
 func newFloatsType(file *ir.File) *ir.NamedType {
 	return &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Floats")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, ir.NewInterface(&ast.InterfaceType{}, []ir.Type{ir.Float32Type(), ir.Float64Type()}, nil)),
 	}
 }
@@ -495,7 +495,7 @@ func TestCheckType(t *testing.T) {
 	holderStruct := newAnonymousStruct("B", sb)
 	holder := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Holder")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, holderStruct),
 	}
 	blankStruct := irhelper.StructType(
@@ -504,20 +504,20 @@ func TestCheckType(t *testing.T) {
 	)
 	blankHolder := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("BlankHolder")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, blankStruct),
 	}
 	sbSliceType := irhelper.SliceType(ir.TypeExpr(nil, sb), 1)
 	sliceHolderStruct := newAnonymousStruct("Items", sbSliceType)
 	sliceHolder := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("SliceHolder")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, sliceHolderStruct),
 	}
 	outerHolderStruct := newAnonymousStruct("Inner", holder)
 	outerHolder := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("OuterHolder")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, outerHolderStruct),
 	}
 	mustStruct := func(typ *ir.StructType, fields map[string]ir.Element) *elements.Struct {
@@ -538,7 +538,7 @@ func TestCheckType(t *testing.T) {
 	}
 	pyObj := &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Obj")},
-		File:       file,
+		FFile:      file,
 		Underlying: ir.TypeExpr(nil, ir.UnknownType()),
 	}
 

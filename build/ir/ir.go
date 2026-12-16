@@ -208,7 +208,7 @@ type (
 		BaseType[ast.Expr]
 
 		Src    *ast.TypeSpec
-		File   *File
+		FFile  *File
 		origin *NamedType
 
 		GenParams  GenericParams
@@ -524,7 +524,7 @@ func referInFile(from, defFile *File, name *ast.Ident) ast.Expr {
 
 // Refer returns an AST expression referencing the named type from file.
 func (s *NamedType) Refer(file *File) ast.Expr {
-	ref := referInFile(file, s.File, s.Src.Name)
+	ref := referInFile(file, s.FFile, s.Src.Name)
 	var args []ast.Expr
 	for _, genericValue := range s.GenParams.Values {
 		if genericValue == nil {
@@ -641,7 +641,7 @@ func (s *NamedType) Instantiate(_ Fetcher, spec Instantiator) (Type, bool) {
 
 // FullName returns the full name of the type, that is the full package path and the type name.
 func (s *NamedType) FullName() string {
-	return s.File.Package.Path() + "." + s.Name()
+	return s.FFile.Package.Path() + "." + s.Name()
 }
 
 // Node returns the node in the AST tree.
@@ -737,8 +737,8 @@ func (s *NamedType) DefineString(from *File) string {
 // ReferString returns a reference to the type given a file context.
 func (s *NamedType) ReferString(from *File) string {
 	name := s.Name()
-	if s.File != nil && s.File.Package != nil && (from == nil || s.File.Package != from.Package) {
-		name = s.File.Package.Name.Name + "." + name
+	if s.FFile != nil && s.FFile.Package != nil && (from == nil || s.FFile.Package != from.Package) {
+		name = s.FFile.Package.Name.Name + "." + name
 	}
 	var args []string
 	for _, genericValue := range s.GenParams.Values {
@@ -779,9 +779,14 @@ func (s *NamedType) UnifyWith(uni Unifier, typ Type) bool {
 	return s.Underlying.Val().UnifyWith(uni, Underlying(typ))
 }
 
+// File returns the file declaring the type.
+func (s *NamedType) File() *File {
+	return s.FFile
+}
+
 // Package returns the package to which the type belongs to.
 func (s *NamedType) Package() *Package {
-	return s.File.Package
+	return s.FFile.Package
 }
 
 // IndexForVarArgs returns a type specific to a given index in varargs.
@@ -1899,6 +1904,11 @@ func (s *FuncLit) Visit(f Finder) {
 
 func (*ConstSpec) node() {}
 
+// File declaring the constants.
+func (s *ConstSpec) File() *File {
+	return s.FFile
+}
+
 // Visit traverses the constant specification and its expressions.
 func (s *ConstSpec) Visit(f Finder) {
 	s.visitSpec(f, s.Src.Pos(), s.Src.End())
@@ -1971,6 +1981,11 @@ func (cst *ConstExpr) Visit(f Finder) {
 
 func (*VarSpec) node() {}
 
+// File declaring the variables.
+func (s *VarSpec) File() *File {
+	return s.FFile
+}
+
 // Visit traverses the variable specification, its names, its declared type, and any multi-return initializer call.
 func (s *VarSpec) Visit(f Finder) {
 	s.visitSpec(f, s.Src.Pos(), s.Src.End())
@@ -2037,13 +2052,15 @@ type (
 	// FieldList is a list of fields, enclosed by parentheses,
 	// curly braces, or square brackets.
 	FieldList struct {
-		Src  *ast.FieldList
-		List []*FieldGroup
+		Src    *ast.FieldList
+		Parent SourceFile
+		List   []*FieldGroup
 	}
 
 	// FieldGroup is a list of field matched to a type.
 	FieldGroup struct {
 		Src    *ast.Field
+		Parent *FieldList
 		Fields []*Field
 		Type   *TypeValExpr
 		Anns   annotations.Annotations

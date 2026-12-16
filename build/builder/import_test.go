@@ -26,7 +26,7 @@ import (
 
 func TestImportType(t *testing.T) {
 	typInt := &ir.NamedType{
-		File:       &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("dtype")}},
+		FFile:      &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("dtype")}},
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Int")},
 		Underlying: ir.TypeExpr(nil, ir.Int32Type()),
 	}

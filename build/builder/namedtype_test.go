@@ -80,7 +80,7 @@ func (x matrix) top() [3]float32 {
 		},
 	)
 	typeA := &ir.NamedType{
-		File:       wantFile,
+		FFile:      wantFile,
 		Src:        &ast.TypeSpec{Name: irh.IdentAST("A")},
 		Underlying: ir.TypeExpr(nil, ir.Float32Type()),
 	}

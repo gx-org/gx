@@ -169,7 +169,7 @@ func makeArrayTypes(types []ir.Type, ranker rankFunc) []ir.Type {
 func makeNamedType(typ ir.Type) *ir.NamedType {
 	return &ir.NamedType{
 		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("named_" + typ.ReferString(nil))},
-		File:       testFile,
+		FFile:      testFile,
 		Underlying: ir.TypeExpr(nil, typ),
 		Meths:      []ir.PkgFunc{},
 	}

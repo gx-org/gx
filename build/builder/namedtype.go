@@ -75,7 +75,7 @@ func (n *namedType) build(ibld irBuilder) (*irNamedType, bool) {
 		Src: n.src,
 	}
 	var ok bool
-	ext.File, ok = irBuild[*ir.File](ibld, n.file)
+	ext.FFile, ok = irBuild[*ir.File](ibld, n.file)
 	nType := &irNamedType{
 		bType: n,
 		ext:   ext,
@@ -86,7 +86,7 @@ func (n *namedType) build(ibld irBuilder) (*irNamedType, bool) {
 
 func (n *namedType) buildUnderlying(pkgScope *pkgResolveScope, nType *ir.NamedType) bool {
 	rscope, scopeOk := pkgScope.fileScope(n.file)
-	ephemeral, ephemeralOk := newEphemeralResolveScope(rscope, n.src)
+	ephemeral, ephemeralOk := newEphemeralResolveScope(newOwnerScope(rscope, nType), n.src)
 	typeParamsScope := newDefineScope(ephemeral, defineGenericParam)
 	genParams, tParamsOk := n.typeParams.buildFieldList(typeParamsScope)
 	if !tParamsOk {

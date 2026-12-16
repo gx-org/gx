@@ -253,8 +253,8 @@ func enclosingStruct(file *ir.File, origin *ir.Field) *ir.NamedType {
 func populateNamedType(info *Info, file *ir.File, nt *ir.NamedType) {
 	origin := nt.OriginNamed()
 	info.Definition = origin
-	info.DeclaredBy = origin.File.Package.Path()
-	info.Documentation = specDoc(origin.File, origin.Src, origin.Src.Doc)
+	info.DeclaredBy = origin.FFile.Package.Path()
+	info.Documentation = specDoc(origin.FFile, origin.Src, origin.Src.Doc)
 
 	sep := " "
 	if origin.Src.Assign.IsValid() {
@@ -300,7 +300,7 @@ func methodSnippets(origin *ir.NamedType) string {
 	}
 	lines := make([]string, 0, len(origin.Meths))
 	for _, meth := range origin.Meths {
-		lines = append(lines, meth.FuncType().SourceSignature(origin.File, meth.NameDef()))
+		lines = append(lines, meth.FuncType().SourceSignature(origin.FFile, meth.NameDef()))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -413,7 +413,7 @@ func typeSnippet(origin *ir.NamedType) string {
 	spec.Doc = nil
 	spec.Comment = nil
 	var b strings.Builder
-	if err := format.Node(&b, origin.File.FileSet(), &ast.GenDecl{TokPos: spec.Pos(), Tok: token.TYPE, Specs: []ast.Spec{&spec}}); err != nil {
+	if err := format.Node(&b, origin.FFile.FileSet(), &ast.GenDecl{TokPos: spec.Pos(), Tok: token.TYPE, Specs: []ast.Spec{&spec}}); err != nil {
 		return ""
 	}
 	return b.String()

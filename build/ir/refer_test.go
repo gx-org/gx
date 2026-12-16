@@ -76,7 +76,7 @@ func reconstructFile(t *testing.T, pkg *ir.Package, file *ir.File) string {
 		}
 	}
 	for _, namedType := range pkg.Decls.Types {
-		if namedType.File == file {
+		if namedType.FFile == file {
 			decls = append(decls, positionedDecl{pos: namedType.Src.Pos(), decl: referNamedType(file, namedType)})
 		}
 		for _, method := range namedType.Meths {

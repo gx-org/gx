@@ -115,6 +115,7 @@ func CloneFields(list *ir.FieldList) *ir.FieldList {
 	ret.List = make([]*ir.FieldGroup, len(list.List))
 	for i, grp := range list.List {
 		ret.List[i] = cloneGroup(grp)
+		ret.List[i].Parent = &ret
 	}
 	return &ret
 }
@@ -149,6 +150,9 @@ func Fields(vals ...any) *ir.FieldList {
 		default:
 			panic(fmt.Sprintf("%T not supported", valT))
 		}
+	}
+	for _, group := range list.List {
+		group.Parent = list
 	}
 	return list
 }
@@ -321,6 +325,7 @@ func StructType(fields ...*ir.Field) *ir.StructType {
 			continue
 		}
 		stype.Fields.List = append(stype.Fields.List, field.Group)
+		field.Group.Parent = stype.Fields
 		done[field.Group] = true
 		field.Pos = i
 	}

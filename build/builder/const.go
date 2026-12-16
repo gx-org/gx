@@ -80,7 +80,7 @@ func (spec *constSpec) Build(irb irBuilder) (ir.IR, bool) {
 	ext := &ir.ConstSpec{Src: spec.src, FFile: fScope.File()}
 	typeOk := true
 	if spec.declaredType != nil {
-		ext.Type, typeOk = spec.declaredType.buildTypeExpr(fScope)
+		ext.Type, typeOk = spec.declaredType.buildTypeExpr(newOwnerScope(fScope, ext))
 	}
 	irb.Register(constDeclarator(ext))
 	return ext, ok && typeOk
@@ -127,7 +127,7 @@ func (cst *constExpr) buildExpression(ibld irBuilder, ext *ir.ConstExpr) bool {
 	if !ok {
 		return false
 	}
-	ext.Val, ok = buildExpr(fScope, cst.value)
+	ext.Val, ok = buildExpr(newOwnerScope(fScope, ext), cst.value)
 	if !ok {
 		return false
 	}
