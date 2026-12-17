@@ -91,7 +91,7 @@ func evalTranspose(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, r
 	return materialise.ElementFromNode(env.ExprEval(), mat, op, fType.Results.Type())
 }
 
-func outOfBoundAxis(env *engine.Env, call *ir.FuncCallExpr, axes *elements.Slice, idx int, name string) error {
+func outOfBoundAxis(env *engine.Env, call *ir.FuncCallExpr, axes ir.FixedSlice, idx int, name string) error {
 	shapeS := ir.ExprString(env.ExprEval(), call.Expr(), axes)
 	return ir.CompileErrorF("%s axis %d out of bound for array with %d axes (with axis lengths: %s)", name, idx, axes.Len(), shapeS)
 }

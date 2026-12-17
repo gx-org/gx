@@ -18,6 +18,7 @@ package coreiface
 import (
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/internal/undef"
 )
 
 // Under is an element with an underlying element.
@@ -168,4 +169,22 @@ func HasUnknown(el ir.Element) bool {
 		}
 	}
 	return false
+}
+
+// ConcreteSlice returns el as a fixed slice when its length is defined,
+// matches its stored element count, and contains no unknown elements,
+// or an undefined error otherwise.
+func ConcreteSlice(eval ir.Evaluator, el ir.Element) (ir.FixedSlice, error) {
+	sl, err := CastIfDef[ir.FixedSlice](el)
+	if err != nil {
+		return nil, err
+	}
+	rank, err := sl.Length(eval)
+	if err != nil {
+		return nil, err
+	}
+	if sl.Len() != rank || HasUnknown(sl) {
+		return nil, undef.Err()
+	}
+	return sl, nil
 }
