@@ -352,6 +352,66 @@ func f() [2]float32 {
 }
 `,
 		},
+		testbuild.Decl{
+			Src: `
+import "dtype"
+
+func acceptNum[A dtype.Nums](x A) A {
+	return x
+}
+
+func fromFloat[T dtype.Floats](x T) T {
+	return acceptNum[T](x)
+}
+
+func callFromFloat() float32 {
+	return fromFloat(float32(1))
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+import "dtype"
+
+func acceptFloat[A dtype.Floats](x A) A {
+	return x
+}
+
+func fromNum[T dtype.Nums](x T) T {
+	return acceptFloat[T](x) // ERROR T does not satisfy dtype.Floats
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+import "dtype"
+
+func acceptAny[A any](x A) A {
+	return x
+}
+
+func fromFloatToAny[T dtype.Floats](x T) T {
+	return acceptAny[T](x)
+}
+
+func callFromFloatToAny() float32 {
+	return fromFloatToAny(float32(1))
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+import "dtype"
+
+func acceptFloat[A dtype.Floats](x A) A {
+	return x
+}
+
+func fromAny[T any](x T) T {
+	return acceptFloat[T](x) // ERROR T does not satisfy dtype.Floats
+}
+`,
+		},
 	)
 }
 

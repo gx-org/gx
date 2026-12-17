@@ -347,7 +347,7 @@ func (s *GenericTypeParam) Assign(fetcher Fetcher, x Expr) (GenericValue, bool) 
 		return s.invalidValue(), fetcher.Err().Appendf(x.Node(), "%s is not a type", x.SourceString(fetcher.File()))
 	}
 	gotType, wantType := typeValExpr.Val(), s.field.Group.Type.Val()
-	assignedOk, err := gotType.AssignableTo(fetcher, wantType)
+	assignedOk, err := AssignableTo(fetcher, gotType, wantType)
 	if err != nil {
 		return s.invalidValue(), fetcher.Err().AppendAt(x.Node(), err)
 	}
