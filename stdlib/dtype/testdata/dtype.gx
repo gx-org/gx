@@ -21,3 +21,66 @@ func TestReinterpretUint32Int32Array() [4]int32 {
 	// Want:
 	// [4]int32{0, 2147483647, -2147483648, -2147483647}
 }
+
+func isSameAsFloat32[T dtype.Floats]() bool {
+	return dtype.IsSame[T, float32]()
+}
+
+func TestIsSame() (bool, bool, bool, bool) {
+	return dtype.IsSame[float32, float32](),
+		dtype.IsSame[float32, float64](),
+		isSameAsFloat32[float32](),
+		isSameAsFloat32[bfloat16]()
+	// Want:
+	// 0: bool(true)
+	// 1: bool(false)
+	// 2: bool(true)
+	// 3: bool(false)
+}
+
+func selectFloatTag[T dtype.Floats]() int32 {
+	if dtype.IsSame[T, bfloat16]() {
+		return 1
+	}
+	if dtype.IsSame[T, float32]() {
+		return 2
+	}
+	return 3
+}
+
+func TestIsSameDispatch() (int32, int32, int32) {
+	return selectFloatTag[bfloat16](),
+		selectFloatTag[float32](),
+		selectFloatTag[float64]()
+	// Want:
+	// 0: int32(1)
+	// 1: int32(2)
+	// 2: int32(3)
+}
+
+func TestIsSameNums() (bool, bool, bool, bool, bool) {
+	return dtype.IsSame[int32, int32](),
+		dtype.IsSame[int32, uint32](),
+		dtype.IsSame[int, int64](),
+		dtype.IsSame[uint32, uint64](),
+		dtype.IsSame[int32, float32]()
+	// Want:
+	// 0: bool(true)
+	// 1: bool(false)
+	// 2: bool(true)
+	// 3: bool(false)
+	// 4: bool(false)
+}
+
+//gx:compeval
+func TestIsSameCompeval() (bool, bool, bool, bool) {
+	return dtype.IsSame[float32, float32](),
+		dtype.IsSame[float32, bfloat16](),
+		dtype.IsSame[int, int64](),
+		dtype.IsSame[int32, float32]()
+	// Want:
+	// 0: true
+	// 1: false
+	// 2: true
+	// 3: false
+}

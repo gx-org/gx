@@ -19,6 +19,8 @@ import (
 	"fmt"
 
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/interp/constants"
+	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
 	"github.com/gx-org/gx/stdlib/builtin"
@@ -30,7 +32,27 @@ var Package = builtin.PackageBuilder{
 	Builders: []builtin.Builder{
 		builtin.ParseSource(),
 		builtin.ImplementBuiltin("Reinterpret", evalReinterpret),
+		builtin.ImplementBuiltin("IsSame", evalIsSame),
 	},
+}
+
+func evalIsSame(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {
+	if len(genArgs) != 2 {
+		return nil, fmt.Errorf("dtype.IsSame got %d type arguments, want 2", len(genArgs))
+	}
+	lhs, err := elements.DTypeFromElement(genArgs[0])
+	if err != nil {
+		return nil, err
+	}
+	rhs, err := elements.DTypeFromElement(genArgs[1])
+	if err != nil {
+		return nil, err
+	}
+	result, err := env.Engine().ElementFromHostValue(env.ExprEval(), constants.NewBool(lhs == rhs))
+	if err != nil {
+		return nil, err
+	}
+	return []ir.Element{result}, nil
 }
 
 func evalReinterpret(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) ([]ir.Element, error) {

@@ -17,3 +17,8 @@ type (
 // Source and target types must have the same size for now; different sizes requires calculating a
 // different result shape.
 func Reinterpret[T, S Nums, M []int]([M...]S) [M...]T
+
+// IsSame reports whether A and B are the same data type.
+//
+// gx:compeval
+func IsSame[A, B Nums]() bool
