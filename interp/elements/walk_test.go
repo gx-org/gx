@@ -434,3 +434,193 @@ func TestFinalize(t *testing.T) {
 		t.Errorf("Finalize() call counts after error = (%d, %d), want (1, 0)", failLeaf.calls, afterLeaf.calls)
 	}
 }
+
+func TestTransformNilElement(t *testing.T) {
+	var called bool
+	got, err := elements.Transform(func(leaf ir.Element) (ir.Element, error) {
+		called = true
+		if leaf != nil {
+			t.Errorf("leaf = %v, want nil", leaf)
+		}
+		return testInt(42), nil
+	}, nil)
+	if err != nil {
+		t.Fatalf("elements.Transform(nil) failed: %v", err)
+	}
+	if !called {
+		t.Error("elements.Transform(nil) did not call callback")
+	}
+	if got != testInt(42) {
+		t.Errorf("elements.Transform(nil) = %v, want 42", got)
+	}
+}
+
+func TestTransformTypedSampleTree(t *testing.T) {
+	_, _, tree := makeSampleTree(t)
+
+	var seen []string
+	// Pass a root want type distinct from every leaf slot to verify composite child types override it.
+	got, err := elements.TransformTyped(func(want ir.Type, leaf ir.Element) (testValue, error) {
+		v, ok := leaf.(testInt)
+		if !ok {
+			return nil, fmt.Errorf("unexpected leaf type %T", leaf)
+		}
+		seen = append(seen, fmt.Sprintf("%d:%s", v, want.ReferString(nil)))
+		return v * 10, nil
+	}, ir.Float64Type(), tree)
+	if err != nil {
+		t.Fatalf("elements.TransformTyped() failed: %v", err)
+	}
+
+	wantSeen := []string{"1:int32", "2:int32", "3:int32"}
+	if !slices.Equal(seen, wantSeen) {
+		t.Errorf("TransformTyped() visited %v, want %v", seen, wantSeen)
+	}
+	wantStr := "walktest.Sample{\n\tval: 10,\n\titems: []int32{20, 30},\n}"
+	if gotStr := ir.DefineString(nil, got); gotStr != wantStr {
+		t.Errorf("ir.DefineString(nil, got) = %q, want %q", gotStr, wantStr)
+	}
+}
+
+func TestTransformTypedSlots(t *testing.T) {
+	t.Run("root_leaf", func(t *testing.T) {
+		var gotWant ir.Type
+		got, err := elements.TransformTyped(func(want ir.Type, leaf ir.Element) (testValue, error) {
+			gotWant = want
+			return leaf.(testInt) + 1, nil
+		}, ir.Float64Type(), testInt(7))
+		if err != nil {
+			t.Fatalf("elements.TransformTyped(root leaf) failed: %v", err)
+		}
+		if gotWant != ir.Float64Type() {
+			t.Errorf("root leaf want = %v, want %v", gotWant, ir.Float64Type())
+		}
+		if got != testInt(8) {
+			t.Errorf("elements.TransformTyped(root leaf) = %v, want 8", got)
+		}
+	})
+
+	t.Run("named_scalar_underlying", func(t *testing.T) {
+		namedScalar := &ir.NamedType{
+			Src:        &ast.TypeSpec{Name: irhelper.IdentAST("Score")},
+			FFile:      &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
+			Underlying: ir.TypeExpr(nil, ir.Float32Type()),
+		}
+		el := elements.NewNamedType(namedScalar, testInt(5))
+		var gotWant ir.Type
+		if _, err := elements.TransformTyped(func(want ir.Type, leaf ir.Element) (ir.Element, error) {
+			gotWant = want
+			return leaf, nil
+		}, ir.BoolType(), el); err != nil {
+			t.Fatalf("elements.TransformTyped(named scalar) failed: %v", err)
+		}
+		if gotWant != ir.Float32Type() {
+			t.Errorf("named scalar want = %v, want %v", gotWant, ir.Float32Type())
+		}
+	})
+
+	t.Run("struct_distinct_slots_and_skipped_fields", func(t *testing.T) {
+		floatSliceType := irhelper.SliceType(ir.TypeExpr(nil, ir.Float64Type()), 1)
+		structType := &ir.StructType{
+			Fields: irhelper.Fields(
+				"_", ir.BoolType(),
+				ir.Int64Type(),
+				"present", ir.Float32Type(),
+				"missing", ir.Int64Type(),
+				"items", floatSliceType,
+			),
+		}
+		sliceEl, err := elements.NewSlice(floatSliceType, []ir.Element{testInt(2), testInt(3)})
+		if err != nil {
+			t.Fatalf("elements.NewSlice() failed: %v", err)
+		}
+		structEl := mustTestStruct(t, structType, map[string]ir.Element{
+			"present": testInt(1),
+			"items":   sliceEl,
+		})
+
+		var seen []string
+		if _, err := elements.TransformTyped(func(want ir.Type, leaf ir.Element) (ir.Element, error) {
+			seen = append(seen, fmt.Sprintf("%d:%s", leaf.(testInt), want.ReferString(nil)))
+			return leaf, nil
+		}, ir.BoolType(), structEl); err != nil {
+			t.Fatalf("elements.TransformTyped(struct) failed: %v", err)
+		}
+		wantSeen := []string{"1:float32", "2:float64", "3:float64"}
+		if !slices.Equal(seen, wantSeen) {
+			t.Errorf("TransformTyped(struct) visited %v, want %v", seen, wantSeen)
+		}
+	})
+
+	t.Run("varargs", func(t *testing.T) {
+		varArgsType := &ir.VarArgsType{
+			Src: &ast.Ellipsis{},
+			Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Float32Type()), 1),
+		}
+		varArgsEl, err := elements.NewSlice(varArgsType, []ir.Element{testInt(7)})
+		if err != nil {
+			t.Fatalf("elements.NewSlice(varArgsType) failed: %v", err)
+		}
+		var gotWant ir.Type
+		if _, err := elements.TransformTyped(func(want ir.Type, leaf ir.Element) (ir.Element, error) {
+			gotWant = want
+			return leaf, nil
+		}, ir.BoolType(), varArgsEl); err != nil {
+			t.Fatalf("elements.TransformTyped(varargs) failed: %v", err)
+		}
+		if gotWant != ir.Float32Type() {
+			t.Errorf("varargs element want = %v, want %v", gotWant, ir.Float32Type())
+		}
+	})
+}
+
+func TestTransformTypedWithCustomFactory(t *testing.T) {
+	_, _, tree := makeSampleTree(t)
+
+	got, err := elements.TransformTypedWith(customFactory{}, func(want ir.Type, leaf ir.Element) (*customNode, error) {
+		v, ok := leaf.(testInt)
+		if !ok {
+			return nil, fmt.Errorf("unexpected leaf type %T", leaf)
+		}
+		return &customNode{
+			typ:  want,
+			text: fmt.Sprintf("leaf(%s:%d)", want.ReferString(nil), v),
+		}, nil
+	}, ir.Float64Type(), tree)
+	if err != nil {
+		t.Fatalf("elements.TransformTypedWith() failed: %v", err)
+	}
+
+	want := "named(struct(items=slice(leaf(int32:2),leaf(int32:3)),val=leaf(int32:1)))"
+	if got.text != want {
+		t.Errorf("TransformTypedWith() text = %q, want %q", got.text, want)
+	}
+}
+
+func TestTransformTypedErrors(t *testing.T) {
+	t.Run("slice_without_element_type", func(t *testing.T) {
+		badSliceType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.Int32Type()), Rank: 0}
+		sliceEl, err := elements.NewSlice(badSliceType, []ir.Element{testInt(1)})
+		if err != nil {
+			t.Fatalf("elements.NewSlice() failed: %v", err)
+		}
+		if got, err := elements.TransformTyped(func(_ ir.Type, leaf ir.Element) (ir.Element, error) {
+			return leaf, nil
+		}, badSliceType, sliceEl); err == nil || !strings.Contains(err.Error(), "cannot get element type") {
+			t.Errorf("TransformTyped(rank-0 slice) = (%v, %v), want error containing %q", got, err, "cannot get element type")
+		}
+	})
+
+	t.Run("named_type_without_underlying", func(t *testing.T) {
+		badNamed := &ir.NamedType{
+			Src:   &ast.TypeSpec{Name: irhelper.IdentAST("Broken")},
+			FFile: &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("walktest")}},
+		}
+		el := elements.NewNamedType(badNamed, testInt(1))
+		if got, err := elements.TransformTyped(func(_ ir.Type, leaf ir.Element) (ir.Element, error) {
+			return leaf, nil
+		}, badNamed, el); err == nil || !strings.Contains(err.Error(), "no underlying type") {
+			t.Errorf("TransformTyped(nil underlying) = (%v, %v), want error containing %q", got, err, "no underlying type")
+		}
+	})
+}

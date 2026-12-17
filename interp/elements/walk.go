@@ -64,20 +64,40 @@ func (w roWalker) process(want ir.Type, el ir.Element) error {
 	return nil
 }
 
-// NamedType walks the underlying element of a named type.
-func (w roWalker) NamedType(n *NamedType) (ir.Element, error) {
-	named, err := cast.To[*ir.NamedType](n.typ)
+func namedUnderlyingType(typ ir.TypeMethods) (ir.Type, error) {
+	named, err := cast.To[*ir.NamedType](typ)
 	if err != nil {
 		return nil, err
 	}
 	if named.Underlying == nil {
 		return nil, fmterr.Internalf("named type %s has no underlying type", named.ReferString(nil))
 	}
+	return named.Underlying.Val(), nil
+}
+
+func sliceElementType(typ ir.Type) (ir.Type, error) {
+	slicer, err := cast.To[ir.SlicerType](ir.Underlying(typ))
+	if err != nil {
+		return nil, err
+	}
+	elemType, ok := slicer.ElementType()
+	if !ok {
+		return nil, fmterr.Internalf("cannot get element type of %s", typ.ReferString(nil))
+	}
+	return elemType, nil
+}
+
+// NamedType walks the underlying element of a named type.
+func (w roWalker) NamedType(n *NamedType) (ir.Element, error) {
+	underType, err := namedUnderlyingType(n.typ)
+	if err != nil {
+		return nil, err
+	}
 	under, err := n.Under()
 	if err != nil {
 		return nil, err
 	}
-	return n, w.process(named.Underlying.Val(), under)
+	return n, w.process(underType, under)
 }
 
 // Struct walks the field values of a structure in declaration order.
@@ -97,13 +117,9 @@ func (w roWalker) Struct(s *Struct) (ir.Element, error) {
 
 // Slice walks the elements of a slice.
 func (w roWalker) Slice(s *Slice) (ir.Element, error) {
-	slicer, err := cast.To[ir.SlicerType](ir.Underlying(s.typ))
+	elemType, err := sliceElementType(s.typ)
 	if err != nil {
 		return nil, err
-	}
-	elemType, ok := slicer.ElementType()
-	if !ok {
-		return nil, fmterr.Internalf("cannot get element type of %s", s.typ.ReferString(nil))
 	}
 	for i, el := range s.values {
 		child := roWalker{visit: w.visit, path: fmt.Sprintf("%s[%d]", w.path, i)}
@@ -166,10 +182,10 @@ func (defaultFactory[T]) NewSlice(typ ir.Type, values []T) (T, error) {
 // trWalker transforms the leaves of the elements it walks through.
 type trWalker[T ir.Element] struct {
 	factory Factory[T]
-	cb      func(ir.Element) (T, error)
+	cb      func(want ir.Type, leaf ir.Element) (T, error)
 }
 
-func (w trWalker[T]) process(el ir.Element) (T, error) {
+func (w trWalker[T]) process(want ir.Type, el ir.Element) (T, error) {
 	if walkable, canWalk := el.(walkable); canWalk {
 		res, err := walkable.Walk(w)
 		if err != nil {
@@ -182,16 +198,20 @@ func (w trWalker[T]) process(el ir.Element) (T, error) {
 		}
 		return cast.To[T](res)
 	}
-	return w.cb(el)
+	return w.cb(want, el)
 }
 
 // NamedType returns a new named type with the transformed underlying element.
 func (w trWalker[T]) NamedType(n *NamedType) (ir.Element, error) {
+	underType, err := namedUnderlyingType(n.typ)
+	if err != nil {
+		return nil, err
+	}
 	under, err := n.Under()
 	if err != nil {
 		return nil, err
 	}
-	underT, err := w.process(under)
+	underT, err := w.process(underType, under)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +230,7 @@ func (w trWalker[T]) Struct(s *Struct) (ir.Element, error) {
 		if !ok {
 			continue
 		}
-		val, err := w.process(fieldVal)
+		val, err := w.process(field.Type(), fieldVal)
 		if err != nil {
 			return nil, err
 		}
@@ -221,20 +241,42 @@ func (w trWalker[T]) Struct(s *Struct) (ir.Element, error) {
 
 // Slice returns a new slice with the transformed elements.
 func (w trWalker[T]) Slice(s *Slice) (ir.Element, error) {
+	elemType, err := sliceElementType(s.typ)
+	if err != nil {
+		return nil, err
+	}
 	values := make([]T, len(s.values))
 	for i, el := range s.values {
-		var err error
-		if values[i], err = w.process(el); err != nil {
+		if values[i], err = w.process(elemType, el); err != nil {
 			return nil, err
 		}
 	}
 	return w.factory.NewSlice(s.typ, values)
 }
 
+// TransformTypedWith recursively transforms an element using factory to create
+// NamedType, Struct, and Slice elements and cb to transform leaves.
+// Each leaf callback receives the expected type want for its slot: for a leaf
+// root this is the want argument passed here, while for children of composites
+// want is derived from the value's own composite type rather than the root want.
+// want may be an *ir.GenericTypeParam; resolving it is left to the caller.
+func TransformTypedWith[T ir.Element](factory Factory[T], cb func(want ir.Type, leaf ir.Element) (T, error), want ir.Type, el ir.Element) (T, error) {
+	return trWalker[T]{factory: factory, cb: cb}.process(want, el)
+}
+
+// TransformTyped recursively transforms an element into another, passing the
+// expected type of each leaf slot to cb.
+// See TransformTypedWith for how want is derived for roots and composite children.
+func TransformTyped[T ir.Element](cb func(want ir.Type, leaf ir.Element) (T, error), want ir.Type, el ir.Element) (T, error) {
+	return TransformTypedWith(defaultFactory[T]{}, cb, want, el)
+}
+
 // TransformWith recursively transforms an element using factory to create
 // NamedType, Struct, and Slice elements and cb to transform leaves.
 func TransformWith[T ir.Element](factory Factory[T], cb func(ir.Element) (T, error), el ir.Element) (T, error) {
-	return trWalker[T]{factory: factory, cb: cb}.process(el)
+	return TransformTypedWith(factory, func(_ ir.Type, leaf ir.Element) (T, error) {
+		return cb(leaf)
+	}, nil, el)
 }
 
 // Transform recursively transforms an element into another.

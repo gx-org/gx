@@ -16,7 +16,6 @@
 package eagereval
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"unsafe"
@@ -27,7 +26,6 @@ import (
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/api/trace"
-	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/concrete"
@@ -329,12 +327,6 @@ func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
 	return constants.Convert(constants.CBool, el)
 }
 
-type inputFactory struct {
-	visit func(suffix string, want ir.Type, el ir.Element) error
-}
-
-var _ elements.Factory[ir.Element] = inputFactory{}
-
 func checkInputElement(tev ir.TypeEval, name string, want ir.Type, el ir.Element) error {
 	if el == nil || el.Type() == nil {
 		return hostio.InputTypeError(name, want, el)
@@ -422,45 +414,24 @@ func (ao *Ops) checkOpShape(ev ir.Evaluator, typ ir.Type, el ir.Element) error {
 	return err
 }
 
-func (f inputFactory) NewNamedType(typ ir.TypeMethods, under ir.Element) (ir.Element, error) {
-	valNamed, err := cast.To[*ir.NamedType](typ)
+func convertInputLeaf(ao *Ops, ev ir.Evaluator, want ir.Type, leaf ir.Element) (ir.Element, error) {
+	leafVal, err := cast.To[hostio.Value](leaf)
 	if err != nil {
 		return nil, err
 	}
-	if err := f.visit("", valNamed.Underlying.Val(), under); err != nil {
-		return nil, err
+	var converted NumericalNode
+	if arr, ok := leafVal.(*hostio.HostArray); ok {
+		converted, err = ao.nodeFromArray(arr, arr.Type())
+	} else {
+		converted, err = ao.toElement(ev, leafVal, leafVal.Type())
 	}
-	return elements.NewNamedType(typ, under), nil
-}
-
-func (f inputFactory) NewStruct(typ *ir.StructType, fields map[string]ir.Element) (ir.Element, error) {
-	for _, field := range typ.Fields.Fields() {
-		if !ir.ValidIdent(field.Name) {
-			continue
-		}
-		fieldName := field.Name.Name
-		if err := f.visit("."+fieldName, field.Type(), fields[fieldName]); err != nil {
-			return nil, err
-		}
-	}
-	return elements.NewStruct(typ, fields)
-}
-
-func (f inputFactory) NewSlice(typ ir.Type, values []ir.Element) (ir.Element, error) {
-	sliceType, err := cast.To[*ir.SliceType](ir.Underlying(typ))
 	if err != nil {
 		return nil, err
 	}
-	elementType, ok := sliceType.ElementType()
-	if !ok {
-		return nil, fmterr.Internalf("cannot get element type of %s", typ.ReferString(nil))
+	if err := ao.checkOpShape(ev, want, converted); err != nil {
+		return nil, err
 	}
-	for i, item := range values {
-		if err := f.visit(fmt.Sprintf("[%d]", i), elementType, item); err != nil {
-			return nil, err
-		}
-	}
-	return elements.NewSlice(typ, values)
+	return converted, nil
 }
 
 func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Value) (ir.Element, error) {
@@ -480,28 +451,9 @@ func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Val
 	}, field.Type(), val); err != nil {
 		return nil, err
 	}
-	opShapeFactory := inputFactory{
-		visit: func(_ string, want ir.Type, el ir.Element) error {
-			return ao.checkOpShape(ev, want, el)
-		},
-	}
-	el, err := elements.TransformWith(opShapeFactory, func(leaf ir.Element) (ir.Element, error) {
-		leafVal, err := cast.To[hostio.Value](leaf)
-		if err != nil {
-			return nil, err
-		}
-		if arr, ok := leafVal.(*hostio.HostArray); ok {
-			return ao.nodeFromArray(arr, arr.Type())
-		}
-		return ao.toElement(ev, leafVal, leafVal.Type())
-	}, val)
-	if err != nil {
-		return nil, err
-	}
-	if err := ao.checkOpShape(ev, field.Type(), el); err != nil {
-		return nil, err
-	}
-	return el, nil
+	return elements.TransformTyped(func(want ir.Type, leaf ir.Element) (ir.Element, error) {
+		return convertInputLeaf(ao, ev, want, leaf)
+	}, field.Type(), val)
 }
 
 // ElementFromReceiverValue converts a function receiver value into an element.
