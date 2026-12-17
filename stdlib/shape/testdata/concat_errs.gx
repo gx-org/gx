@@ -1,0 +1,58 @@
+package concat_errs
+
+import "shape"
+
+func testConcatNegativeAxis() [3][2]float32 {
+	return shape.Concat[-1]( // ERROR concat axis -1 out of bound for array with 2 axes (with axis lengths: []int{2, 2})
+		[2][2]float32{{1, 2}, {3, 4}},
+		[2][2]float32{{5, 6}, {7, 8}},
+	)
+}
+
+func concatGeneric[S1, S2 []int](a [S1...]float32, b [S2...]float32) [shape.ConcatAxis(0, [][]int{S1, S2})...]float32 {
+	var out [shape.ConcatAxis(0, [][]int{S1, S2})...]float32
+	return out
+}
+
+func concatWithAxis[Axis int, S1, S2 []int](a [S1...]float32, b [S2...]float32) [shape.ConcatAxis(Axis, [][]int{S1, S2})...]float32 {
+	var out [shape.ConcatAxis(Axis, [][]int{S1, S2})...]float32
+	return out
+}
+
+func concatGenericShapes[Shapes [][]int]() [shape.ConcatAxis(0, Shapes)...]float32 {
+	var out [shape.ConcatAxis(0, Shapes)...]float32
+	return out
+}
+
+func concatUnpacked[S []int](a [2][S...]float32, b [1][4]float32) [shape.ConcatAxis(0, [][]int{{2, S...}, {1, 4}})...]float32 {
+	var out [shape.ConcatAxis(0, [][]int{{2, S...}, {1, 4}})...]float32
+	return out
+}
+
+func testConcatGenericInconsistentRanks() [2][2]float32 {
+	return concatGeneric([2][2]float32{{1, 2}, {3, 4}}, [3]float32{1, 2, 3}) // ERROR argument 2 has 1 axe(s) but argument 1 has 2 axe(s)
+}
+
+func testConcatGenericInconsistentSecondaryAxis() [3][2]float32 {
+	return concatGeneric([1][3]float32{{1, 2, 3}}, [2][2]float32{{3, 4}, {5, 6}}) // ERROR argument 2 shape ([]int{2, 2}) incompatible with argument 1 shape ([]int{1, 3}): [2] != [3] for axis 0
+}
+
+func testConcatGenericNegativeAxis() [3][2]float32 {
+	return concatWithAxis[-1]([2][2]float32{{1, 2}, {3, 4}}, [2][2]float32{{5, 6}, {7, 8}}) // ERROR concat axis -1 out of bound for array with 2 axes (with axis lengths: []int{2, 2})
+}
+
+func testConcatGenericOutOfRangeAxis() [3][2]float32 {
+	return concatWithAxis[2]([2][2]float32{{1, 2}, {3, 4}}, [2][2]float32{{5, 6}, {7, 8}}) // ERROR concat axis 2 out of bound for array with 2 axes (with axis lengths: []int{2, 2})
+}
+
+func testConcatGenericZeroShapes() [1]float32 {
+	return concatGenericShapes[[][]int{}]() // ERROR not enough arguments for concat() (expected 1, found 0)
+}
+
+func testConcatGenericShapesMismatch() [4][3]float32 {
+	return concatGenericShapes[[][]int{{2, 3}, {2, 4}}]() // ERROR argument 2 shape ([]int{2, 4}) incompatible with argument 1 shape ([]int{2, 3}): [4] != [3] for axis 0
+}
+
+func testConcatUnpackedMismatch() [3][3]float32 {
+	return concatUnpacked([2][3]float32{}, [1][4]float32{}) // ERROR argument 2 shape ([]int{1, 4}) incompatible with argument 1 shape ([]int{2, 3}): [4] != [3] for axis 0
+}

@@ -79,7 +79,7 @@ func BoolFromElement(el ir.Element) (bool, error) {
 // AxesFromElement returns a shape from a state element.
 // An error is returned if a concrete shape cannot be returned.
 func AxesFromElement(el ir.Element) ([]int, error) {
-	slice, err := coreiface.CastIfDef[*Slice](el)
+	slice, err := coreiface.ConcreteSlice(nil, el)
 	if err != nil {
 		return nil, err
 	}

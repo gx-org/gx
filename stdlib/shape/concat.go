@@ -19,6 +19,7 @@ import (
 
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
+	"github.com/gx-org/gx/internal/interp/coreiface"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/materialise"
@@ -27,7 +28,11 @@ import (
 )
 
 func checkConsistent(env *engine.Env, call *ir.FuncCallExpr, ref ir.Element, axisIdx int, refShape []engine.NumericalElement, argNum int, el ir.Element) (engine.NumericalElement, error) {
-	argShape, err := elements.Map(elements.ToNumericalElement, el)
+	argShapeSlice, err := coreiface.ConcreteSlice(env.ExprEval(), el)
+	if err != nil {
+		return nil, err
+	}
+	argShape, err := coreiface.MapSlice(coreiface.CastIfDef[engine.NumericalElement], argShapeSlice.Elements())
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +91,8 @@ func concatAxis(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.
 	if err != nil {
 		return nil, err
 	}
-	varargsSlice, err := elements.ToWithElements(args[1])
+	eval := env.ExprEval()
+	varargsSlice, err := coreiface.ConcreteSlice(eval, args[1])
 	if err != nil {
 		return nil, err
 	}
@@ -94,15 +100,15 @@ func concatAxis(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.
 	if len(varargsElts) == 0 {
 		return nil, ir.CompileErrorF("not enough arguments for concat() (expected 1, found 0)")
 	}
-	firstShapeElts, err := elements.SliceFromElement(varargsElts[0])
+	firstShapeElts, err := coreiface.ConcreteSlice(eval, varargsElts[0])
 	if err != nil {
 		return nil, err
 	}
-	if idx >= firstShapeElts.Len() {
+	if idx < 0 || idx >= firstShapeElts.Len() {
 		err := outOfBoundAxis(env, call, firstShapeElts, idx, "concat")
 		return []ir.Element{args[0]}, err
 	}
-	firstShape, err := elements.Map(elements.ToNumericalElement, firstShapeElts)
+	firstShape, err := coreiface.MapSlice(coreiface.CastIfDef[engine.NumericalElement], firstShapeElts.Elements())
 	if err != nil {
 		return nil, err
 	}

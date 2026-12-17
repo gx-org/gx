@@ -1,6 +1,7 @@
 package elements_test
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
@@ -187,6 +189,68 @@ func TestSliceLengthUnknownShape(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("Length() = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+type testConstElement struct {
+	engine.NumericalElement
+	cst engine.Constant
+}
+
+func (c testConstElement) Type() ir.Type             { return c.cst.Type() }
+func (c testConstElement) Constant() engine.Constant { return c.cst }
+
+func intConstEl(t *testing.T, v int) engine.ConstantElement {
+	t.Helper()
+	cst, err := numbers.NewConstant(ir.IntType(), v)
+	if err != nil {
+		t.Fatalf("numbers.NewConstant(%d): %v", v, err)
+	}
+	return testConstElement{cst: cst}
+}
+
+func TestAxesFromElement(t *testing.T) {
+	c2, c3 := intConstEl(t, 2), intConstEl(t, 3)
+
+	cases := []struct {
+		name      string
+		el        ir.Element
+		want      []int
+		wantUndef bool
+		wantErr   string
+	}{
+		{name: "concrete", el: mustSlice(t, c2, c3), want: []int{2, 3}},
+		{name: "empty_scalar", el: mustSlice(t), want: []int{}},
+		{name: "nil", el: nil, wantUndef: true},
+		{name: "unknown", el: elements.Unknown(), wantUndef: true},
+		{name: "contains_unknown", el: mustSlice(t, c2, elements.Unknown()), wantUndef: true},
+		{name: "unpacked_rank_mismatch", el: mustSlice(t, fakeUnknownShaper{sh: shapes.Make(dtypes.Int32, 2)}), wantUndef: true},
+		{name: "non_constant_int", el: mustSlice(t, c2, testInt(3)), wantUndef: true},
+		{name: "non_1d_unknown_shaper_error", el: mustSlice(t, fakeUnknownShaper{sh: shapes.Make(dtypes.Int32, 2, 3)}), wantErr: "cannot determine length"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := elements.AxesFromElement(tc.el)
+			if tc.wantUndef {
+				if !undef.Is(err) {
+					t.Fatalf("AxesFromElement() = (%v, %v), want undef", got, err)
+				}
+				return
+			}
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("AxesFromElement() = (%v, %v), want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("AxesFromElement() unexpected error: %v", err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("AxesFromElement() = %v, want %v", got, tc.want)
 			}
 		})
 	}

@@ -1,0 +1,63 @@
+package gather_errs
+
+import "shape"
+
+func testGatherZeroAxes() [shape.GatherAxis([]int{4}, []int{})...]float32 { // ERROR expect indices to have at least one axis but got zero
+	return [4]float32{}
+}
+
+func testGatherTooManyAxes() [2]float32 {
+	return shape.Gather([4]float32{1, 2, 3, 4}, [1][1][1]int{{{0}}}) // ERROR expect indices to have maximum 2 axes but got 3
+}
+
+func testGatherOverIndexed() [2]float32 {
+	return shape.Gather([4]float32{1, 2, 3, 4}, [2][2]int{{0, 0}, {1, 0}}) // ERROR cannot specify int(2) position(s) with 2 axis indices (in [int(2)][int(2)]) to specify values in input array of 1 axis length(s)
+}
+
+func testGatherNegativePositions() [shape.GatherAxis([]int{4}, []int{2, -1})...]float32 { // ERROR expect indices last axis length to be non-negative but got -1
+	return [2]float32{}
+}
+
+func gatherGeneric[InputShape, IndicesShape []int](x [InputShape...]float32, indices [IndicesShape...]int) [shape.GatherAxis(InputShape, IndicesShape)...]float32 {
+	var out [shape.GatherAxis(InputShape, IndicesShape)...]float32
+	return out
+}
+
+func gatherSymbolicIndices[InputShape []int, N, D int](x [InputShape...]float32, indices [N][D]int) [shape.GatherAxis(InputShape, []int{N, D})...]float32 {
+	var out [shape.GatherAxis(InputShape, []int{N, D})...]float32
+	return out
+}
+
+func gatherExplicit[InputShape, IndicesShape []int]() [shape.GatherAxis(InputShape, IndicesShape)...]float32 {
+	var out [shape.GatherAxis(InputShape, IndicesShape)...]float32
+	return out
+}
+
+func gatherUnpacked[S []int](x [2][S...]float32, indices [2][4]int) [shape.GatherAxis([]int{2, S...}, []int{2, 4})...]float32 {
+	var out [shape.GatherAxis([]int{2, S...}, []int{2, 4})...]float32
+	return out
+}
+
+func testGatherGenericTooManyAxes() [2]float32 {
+	return gatherGeneric([4]float32{1, 2, 3, 4}, [1][1][1]int{{{0}}}) // ERROR expect indices to have maximum 2 axes but got 3
+}
+
+func testGatherGenericOverIndexed() [2]float32 {
+	return gatherGeneric([4]float32{1, 2, 3, 4}, [2][2]int{{0, 0}, {1, 0}}) // ERROR cannot specify int(2) position(s) with 2 axis indices (in [int(2)][int(2)]) to specify values in input array of 1 axis length(s)
+}
+
+func testGatherSymbolicIndicesOverIndexed() [2]float32 {
+	return gatherSymbolicIndices([4]float32{1, 2, 3, 4}, [2][2]int{{0, 0}, {1, 0}}) // ERROR cannot specify int(2) position(s) with 2 axis indices (in [int(2)][int(2)]) to specify values in input array of 1 axis length(s)
+}
+
+func testGatherExplicitZeroAxes() [4]float32 {
+	return gatherExplicit[[]int{4}, []int{}]() // ERROR expect indices to have at least one axis but got zero
+}
+
+func testGatherExplicitNegativePositions() [2]float32 {
+	return gatherExplicit[[]int{4}, []int{2, -1}]() // ERROR expect indices last axis length to be non-negative but got -1
+}
+
+func testGatherUnpackedOverIndexed() [2]float32 {
+	return gatherUnpacked([2][3]float32{}, [2][4]int{}) // ERROR cannot specify int(2) position(s) with 4 axis indices (in [int(2)][int(4)]) to specify values in input array of 2 axis length(s)
+}

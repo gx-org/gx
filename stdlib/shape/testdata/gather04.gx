@@ -1,0 +1,49 @@
+package gather04
+
+import "shape"
+
+func gather[InputShape, IndicesShape []int](x [InputShape...]float32, indices [IndicesShape...]int) [shape.GatherAxis(InputShape, IndicesShape)...]float32 {
+	return shape.Gather(x, indices)
+}
+
+func gatherSymbolicIndices[InputShape []int, N, D int](x [InputShape...]float32, indices [N][D]int) [shape.GatherAxis(InputShape, []int{N, D})...]float32 {
+	return shape.Gather(x, indices)
+}
+
+func gatherConcreteInputSymbolicIndices[N, D int](x [3][2]float32, indices [N][D]int) [shape.GatherAxis([]int{3, 2}, []int{N, D})...]float32 {
+	return shape.Gather(x, indices)
+}
+
+func gatherConcreteInput[IndicesShape []int](x [3][2]float32, indices [IndicesShape...]int) [shape.GatherAxis([]int{3, 2}, IndicesShape)...]float32 {
+	return shape.Gather(x, indices)
+}
+
+func gatherUnpackedInput[S []int](x [2][S...]float32, indices [2][1]int) [shape.GatherAxis([]int{2, S...}, []int{2, 1})...]float32 {
+	return shape.Gather(x, indices)
+}
+
+func TestGatherAxisGeneric() [2]float32 {
+	return gather([4]float32{2, 4, 6, 8}, [2][1]int{{1}, {2}})
+	// Want:
+	// [2]float32{4, 6}
+}
+
+func TestGatherAxisGenericVariants() ([2]float32, [2]float32, [2][2]float32, [2][3]float32) {
+	a := [3][2]float32{{1, 2}, {3, 4}, {5, 6}}
+	b := [2][3]float32{{1, 2, 3}, {4, 5, 6}}
+	return gatherSymbolicIndices(a, [2][2]int{{2, 0}, {0, 1}}),
+		gatherConcreteInputSymbolicIndices(a, [2][2]int{{2, 0}, {0, 1}}),
+		gatherConcreteInput(a, [2][1]int{{1}, {0}}),
+		gatherUnpackedInput(b, [2][1]int{{1}, {0}})
+	// Want:
+	// 0: [2]float32{5, 2}
+	// 1: [2]float32{5, 2}
+	// 2: [2][2]float32{
+	// 	{3, 4},
+	// 	{1, 2},
+	// }
+	// 3: [2][3]float32{
+	// 	{4, 5, 6},
+	// 	{1, 2, 3},
+	// }
+}

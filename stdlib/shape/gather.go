@@ -27,12 +27,13 @@ import (
 )
 
 func gatherAxis(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
-	inputSlice, err := elements.SliceFromElement(args[0])
+	eval := env.ExprEval()
+	inputSlice, err := coreiface.ConcreteSlice(eval, args[0])
 	if err != nil {
 		return nil, err
 	}
 	input := inputSlice.Elements()
-	indicesSlice, err := elements.SliceFromElement(args[1])
+	indicesSlice, err := coreiface.ConcreteSlice(eval, args[1])
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +49,9 @@ func gatherAxis(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.
 		numPositions, err = elements.IntFromElement(indices[1])
 		if err != nil {
 			return nil, err
+		}
+		if numPositions < 0 {
+			return nil, ir.CompileErrorF("expect indices last axis length to be non-negative but got %d", numPositions)
 		}
 	}
 	out := []ir.Element{indices[0]}
