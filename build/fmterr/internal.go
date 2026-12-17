@@ -22,12 +22,16 @@ import (
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
+// reportInstructions tells humans and agents what to do when they encounter an internal error.
+// It is replaced by a link to the GitHub issue tracker when the code is exported to GitHub.
+const reportInstructions = "Please report it at https://github.com/gx-org/gx/issues."
+
 type internal struct {
 	err error
 }
 
 func (err internal) Error() string {
-	return fmt.Sprintf("GX internal error. This is a bug in GX. Please report it. Error:\n%+v", err.err)
+	return fmt.Sprintf("GX internal error. This is a bug in GX. %s Error:\n%+v", reportInstructions, err.err)
 }
 
 // IsInternal returns true if the error is an internal GX error.
