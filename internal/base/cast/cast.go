@@ -41,3 +41,12 @@ func ToIfDef[T any](x any) (xT T, err error) {
 	}
 	return
 }
+
+// ToIfNotNil casts an instance to a given type.
+// If x is nil, it returns the zero value of T and a nil error.
+func ToIfNotNil[T any](x any) (xT T, err error) {
+	if x == nil {
+		return xT, nil
+	}
+	return To[T](x)
+}
