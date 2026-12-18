@@ -18,6 +18,9 @@ import (
 	"testing"
 
 	"github.com/gx-org/gx/base/uname"
+	"github.com/gx-org/gx/build/builder"
+	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/src/gx/ast"
 )
 
 func TestName(t *testing.T) {
@@ -191,5 +194,61 @@ func TestHas(t *testing.T) {
 	}
 	if unames.Has("x2") {
 		t.Errorf("Has(%q) = true for unused name, want false", "x2")
+	}
+}
+
+func TestRegisterImports(t *testing.T) {
+	file := &ir.File{
+		Imports: []*ir.ImportDecl{
+			{Src: &ast.ImportSpec{}, Path: "a/b"},
+			{Src: &ast.ImportSpec{Name: &ast.Ident{Name: "alias"}}, Path: "c/d"},
+			{Src: &ast.ImportSpec{Name: &ast.Ident{Name: "_"}}, Path: "e/f"},
+		},
+	}
+	unames := uname.New()
+	unames.RegisterImports(file)
+	for _, name := range []string{"b", "alias"} {
+		if !unames.Has(name) {
+			t.Errorf("Has(%q) = false, want true", name)
+		}
+	}
+	for _, name := range []string{"d", "f", "_"} {
+		if unames.Has(name) {
+			t.Errorf("Has(%q) = true, want false", name)
+		}
+	}
+}
+
+func TestRegisterDecls(t *testing.T) {
+	const src = `
+package testpkg
+
+const pkgConst = float32(1.0)
+
+type PkgType struct {
+	v float32
+}
+
+var pkgVar, pkgVar2 int32
+
+func helper(x float32) float32 {
+	return x
+}
+`
+	pkg := builder.New().NewIncrementalPackage("testpkg")
+	if err := pkg.Build(src); err != nil {
+		t.Fatalf("Build() failed: %v", err)
+	}
+	unames := uname.New()
+	unames.RegisterDecls(pkg.IR().Decls)
+	for _, name := range []string{"pkgConst", "PkgType", "pkgVar", "pkgVar2", "helper"} {
+		if !unames.Has(name) {
+			t.Errorf("Has(%q) = false, want true", name)
+		}
+	}
+	for _, name := range []string{"v", "x", "_", ""} {
+		if unames.Has(name) {
+			t.Errorf("Has(%q) = true, want false", name)
+		}
 	}
 }

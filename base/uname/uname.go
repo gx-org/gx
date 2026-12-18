@@ -168,6 +168,43 @@ func (n *Unique) RegisterFieldNames(fields *ir.FieldList) {
 	}
 }
 
+// RegisterImports registers the names under which a file references its imports.
+func (n *Unique) RegisterImports(file *ir.File) {
+	for _, imp := range file.Imports {
+		if name := imp.Name(); ir.ValidName(name) {
+			n.Register(name)
+		}
+	}
+}
+
+// RegisterDecls registers the names of package-level constants, types, functions, and variables.
+func (n *Unique) RegisterDecls(decls *ir.Declarations) {
+	for _, spec := range decls.Consts {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				n.Register(expr.VName.Name)
+			}
+		}
+	}
+	for _, tp := range decls.Types {
+		if ir.ValidName(tp.Name()) {
+			n.Register(tp.Name())
+		}
+	}
+	for _, fn := range decls.Funcs {
+		if ir.ValidName(fn.Name()) {
+			n.Register(fn.Name())
+		}
+	}
+	for _, spec := range decls.Vars {
+		for _, expr := range spec.Exprs {
+			if ir.ValidIdent(expr.VName) {
+				n.Register(expr.VName.Name)
+			}
+		}
+	}
+}
+
 // Default returns a default value if a name is empty or equal to "_".
 func Default(name, def string) string {
 	if name == "" || name == "_" {

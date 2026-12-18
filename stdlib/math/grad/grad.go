@@ -72,33 +72,6 @@ func findParamField(file *ir.File, src ir.Node, fn ir.Func, name string) (*ir.Fi
 	return nil, fmterr.Errorf(file.FileSet(), src.Node(), "no parameter named %q in %s", name, fn.ReferString(file))
 }
 
-func registerPackageDecls(unames *uname.Unique, decls *ir.Declarations) {
-	for _, spec := range decls.Consts {
-		for _, expr := range spec.Exprs {
-			if ir.ValidIdent(expr.VName) {
-				unames.Register(expr.VName.Name)
-			}
-		}
-	}
-	for _, tp := range decls.Types {
-		if ir.ValidName(tp.Name()) {
-			unames.Register(tp.Name())
-		}
-	}
-	for _, fn := range decls.Funcs {
-		if ir.ValidName(fn.Name()) {
-			unames.Register(fn.Name())
-		}
-	}
-	for _, spec := range decls.Vars {
-		for _, expr := range spec.Exprs {
-			if ir.ValidIdent(expr.VName) {
-				unames.Register(expr.VName.Name)
-			}
-		}
-	}
-}
-
 // FuncGrad computes the gradient of a function.
 func FuncGrad(file *ir.File, call *ir.FuncCallExpr, mac *ir.Macro, args []ir.Element) (ir.MacroElement, error) {
 	fn, err := interp.PkgFuncFromElement(args[0])
@@ -139,12 +112,8 @@ func FuncGrad(file *ir.File, call *ir.FuncCallExpr, mac *ir.Macro, args []ir.Ele
 		m.unames.Register(fn.Name())
 	}
 	targetFile := fn.File()
-	for _, imp := range targetFile.Imports {
-		if ir.ValidName(imp.Name()) {
-			m.unames.Register(imp.Name())
-		}
-	}
-	registerPackageDecls(m.unames, targetFile.Package.Decls)
+	m.unames.RegisterImports(targetFile)
+	m.unames.RegisterDecls(targetFile.Package.Decls)
 	m.unames.Register(file.FindImport(mac.File().Package.Path()).Name())
 	return m, nil
 }
