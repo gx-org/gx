@@ -2188,3 +2188,121 @@ type pair struct {
 		}
 	})
 }
+
+func TestElementFromArgValueEagerArrayCompatibility(t *testing.T) {
+	bld := builder.New()
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg
+
+type (
+	ConcreteFloat  float32
+	ConcreteFloat2 float32
+	Vec            [2]int32
+	OtherVec       [2]int32
+	floats         interface{ float32 | float64 }
+)
+
+func UseConcreteArray(x [2]ConcreteFloat) [2]ConcreteFloat { return x }
+func UseGenericArrayFloats[T floats](x [2]T) [2]T { return x }
+func UseVec(v Vec) Vec { return v }
+func UseAny(x any) any { return x }`)
+
+	useConcrete := pkg.IR().FindFunc("UseConcreteArray").(*ir.FuncDecl)
+	reg, _ := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, useConcrete.FType, nil)
+	itp, err := interp.New(reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fitp, err := itp.ForFile(pkg.IR().File(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	concreteFloatType := pkg.IR().Decls.TypeByName("ConcreteFloat")
+	subFitp, err := fitp.SubInterp(nil, map[string]ir.Element{"T": elements.NewGenType(concreteFloatType)})
+	if err != nil {
+		t.Fatalf("SubInterp failed: %v", err)
+	}
+
+	concreteFloatArray2 := irhelper.ArrayType(concreteFloatType, 2)
+	float32Array2 := irhelper.ArrayType(ir.Float32Type(), 2)
+	float32Array3 := irhelper.ArrayType(ir.Float32Type(), 3)
+	int32Array2 := irhelper.ArrayType(ir.Int32Type(), 2)
+	otherNamed := irhelper.ArrayType(pkg.IR().Decls.TypeByName("ConcreteFloat2"), 2)
+	float32Host, err := hostio.NewHostArrayFromFlat(float32Array2, []float32{1, 2}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	concreteFloatHost, err := hostio.NewHostArrayFromFlat(concreteFloatArray2, []float32{1, 2}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tParamAny := ir.NewGenericTypeParam(irhelper.Field("T", ir.AnyType(), nil))
+	anyGenericArrayField := irhelper.Field("x", irhelper.ArrayType(tParamAny, 2), nil)
+	floatsGenericFn := pkg.IR().FindFunc("UseGenericArrayFloats").(*ir.FuncDecl)
+	wantType := concreteFloatArray2.ReferString(nil)
+	for _, fnTC := range []struct {
+		name  string
+		ev    ir.Evaluator
+		fType *ir.FuncType
+		field *ir.Field
+	}{
+		{"concrete_named_element_array", fitp, useConcrete.FType, useConcrete.FType.Params.Fields()[0]},
+		{"generic_any_named_element_array", subFitp, nil, anyGenericArrayField},
+		{"generic_constrained_named_element_array", subFitp, floatsGenericFn.FType, floatsGenericFn.FType.Params.Fields()[0]},
+	} {
+		t.Run(fnTC.name, func(t *testing.T) {
+			_, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fnTC.fType, nil)
+			for _, tc := range []struct {
+				name string
+				val  hostio.Value
+			}{
+				{"host_float32", float32Host},
+				{"node_float32", &fakeNode{typ: float32Array2}},
+				{"host_concrete", concreteFloatHost},
+				{"node_concrete", &fakeNode{typ: concreteFloatArray2}},
+			} {
+				got, err := ops.ElementFromArgValue(fnTC.ev, fnTC.field, 0, tc.val)
+				if err != nil {
+					t.Fatalf("%s unexpected error: %v", tc.name, err)
+				}
+				if gotType := got.Type().ReferString(nil); gotType != wantType {
+					t.Errorf("%s type = %q, want %q", tc.name, gotType, wantType)
+				}
+			}
+			for _, tc := range []struct {
+				name string
+				val  hostio.Value
+				want string
+			}{
+				{"other_named_element", &fakeNode{typ: otherNamed}, "cannot use [2]testpkg.ConcreteFloat2 as [2]testpkg.ConcreteFloat"},
+				{"int32_rejected", &fakeNode{typ: int32Array2}, "cannot use [2]int32 as [2]testpkg.ConcreteFloat"},
+				{"rank_mismatch", &fakeNode{typ: float32Array3}, "cannot use [3]float32 as [2]testpkg.ConcreteFloat"},
+			} {
+				if _, err := ops.ElementFromArgValue(fnTC.ev, fnTC.field, 0, tc.val); err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("%s error = %v, want substring %q", tc.name, err, tc.want)
+				}
+			}
+		})
+	}
+
+	t.Run("distinct_named_array_rejected", func(t *testing.T) {
+		fn := pkg.IR().FindFunc("UseVec").(*ir.FuncDecl)
+		_, ops := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, fn.FType, nil)
+		otherVecType := pkg.IR().Decls.TypeByName("OtherVec")
+		if _, err := ops.ElementFromArgValue(fitp, fn.FType.Params.Fields()[0], 0, &fakeNode{typ: otherVecType}); err == nil || !strings.Contains(err.Error(), "cannot use testpkg.OtherVec as testpkg.Vec") {
+			t.Errorf("got error %v, want substring %q", err, "cannot use testpkg.OtherVec as testpkg.Vec")
+		}
+	})
+
+	t.Run("any_preserves_leaf_type", func(t *testing.T) {
+		anyFn := pkg.IR().FindFunc("UseAny").(*ir.FuncDecl)
+		_, anyOps := newRegistry(&fakeBackend{}, bld, &fakeFunction{}, anyFn.FType, nil)
+		got, err := anyOps.ElementFromArgValue(fitp, anyFn.FType.Params.Fields()[0], 0, &fakeNode{typ: int32Array2})
+		if err != nil {
+			t.Fatalf("any unexpected error: %v", err)
+		}
+		if got.Type() != int32Array2 {
+			t.Errorf("any converted type = %v, want %v", got.Type(), int32Array2)
+		}
+	})
+}
