@@ -50,7 +50,7 @@ func (f *slice) SliceAt(_ *engine.Env, expr *ir.IndexExpr, index engine.Numerica
 	return New(storepath.NewUniqueIR(expr), typ)
 }
 
-func (f *slice) Slice(_ *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+func (f *slice) Slice(_ *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
 	return New(storepath.NewUniqueIR(expr), typ)
 }
 

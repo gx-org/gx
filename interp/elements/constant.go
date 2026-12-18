@@ -197,8 +197,8 @@ func (c *ConstantNode[N]) SliceAt(env *engine.Env, expr *ir.IndexExpr, index eng
 }
 
 // Slice returns a slice of the array.
-func (c *ConstantNode[N]) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
-	return c.node.Slice(env, expr, low, high, typ)
+func (c *ConstantNode[N]) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
+	return c.node.Slice(env, expr, axes, typ)
 }
 
 // SliceArray returns the element on the first axis at index, folding constant

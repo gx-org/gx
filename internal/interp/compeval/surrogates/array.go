@@ -117,9 +117,9 @@ func (a *array) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.Numeri
 	return cpevops.NewIndex(env, expr, a, index, typ)
 }
 
-// Slice the array given a low and high value.
-func (a *array) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
-	return cpevops.NewSlice(env, expr, a, low, high, typ)
+// Slice the array given slice axes.
+func (a *array) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
+	return cpevops.NewSlice(env, expr, a, axes, typ)
 }
 
 // Expr returns the IR expression represented by the variable.

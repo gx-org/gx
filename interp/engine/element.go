@@ -59,10 +59,16 @@ type (
 		EvalShape() (shapes.Shape, error)
 	}
 
+	// SliceAxis represents evaluated slice bounds along a single axis.
+	SliceAxis struct {
+		Low  NumericalElement
+		High NumericalElement
+	}
+
 	// Slicer is a state element that can be sliced.
 	Slicer interface {
 		SliceAt(env *Env, expr *ir.IndexExpr, index NumericalElement, typ ir.Type) (ir.Element, error)
-		Slice(env *Env, expr *ir.SliceExpr, low, high NumericalElement, typ ir.Type) (ir.Element, error)
+		Slice(env *Env, expr *ir.SliceExpr, axes []SliceAxis, typ ir.Type) (ir.Element, error)
 	}
 
 	// FieldIndex is an element representing a field index.

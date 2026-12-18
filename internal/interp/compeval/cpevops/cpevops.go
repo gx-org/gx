@@ -102,6 +102,6 @@ func (c *core) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.Numeric
 	return NewIndex(env, expr, c.el, index, typ)
 }
 
-func (c *core) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
-	return NewSlice(env, expr, c.el, low, high, typ)
+func (c *core) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
+	return NewSlice(env, expr, c.el, axes, typ)
 }

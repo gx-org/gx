@@ -556,7 +556,7 @@ func (n *arrayArgument) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engin
 }
 
 // Slice the argument.
-func (n *arrayArgument) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+func (n *arrayArgument) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
 	return nil, errors.Errorf("not implemented for %T", n)
 }
 

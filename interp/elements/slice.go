@@ -96,12 +96,16 @@ func (n *Slice) Flatten() ([]ir.Element, error) {
 }
 
 // Slice returns a slice of a slice.
-func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
-	lowIndex, err := n.lowBound(low)
+func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
+	if len(axes) == 0 {
+		return nil, fmterr.Internalf("slice expression has no axes")
+	}
+	ax := axes[0]
+	lowIndex, err := n.lowBound(ax.Low)
 	if err != nil {
 		return nil, err
 	}
-	highIndex, err := n.highBound(high)
+	highIndex, err := n.highBound(ax.High)
 	if err != nil {
 		return nil, err
 	}

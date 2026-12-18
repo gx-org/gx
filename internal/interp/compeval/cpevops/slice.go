@@ -17,6 +17,7 @@ package cpevops
 import (
 	"fmt"
 
+	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/interp/engine"
@@ -30,13 +31,24 @@ type arraySlice struct {
 	typ       ir.Type
 }
 
+func optionalElementSourceString(from *ir.File, el engine.Element) string {
+	if el == nil {
+		return ""
+	}
+	return el.SourceString(from)
+}
+
 // NewSlice returns a slice operation.
-func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, low, high engine.NumericalElement, typ ir.Type) (_ engine.Element, err error) {
-	lowEl, err := cast.To[engine.Element](low)
+func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, axes []engine.SliceAxis, typ ir.Type) (_ engine.Element, err error) {
+	if len(axes) == 0 {
+		return nil, fmterr.Internalf("slice expression has no axes")
+	}
+	ax := axes[0]
+	lowEl, err := cast.ToIfNotNil[engine.Element](ax.Low)
 	if err != nil {
 		return nil, err
 	}
-	highEl, err := cast.To[engine.Element](high)
+	highEl, err := cast.ToIfNotNil[engine.Element](ax.High)
 	if err != nil {
 		return nil, err
 	}
@@ -65,5 +77,5 @@ func (a *arraySlice) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
 }
 
 func (a *arraySlice) SourceString(from *ir.File) string {
-	return fmt.Sprintf("%s[%s:%s]", a.x.SourceString(from), a.low.SourceString(from), a.high.SourceString(from))
+	return fmt.Sprintf("%s[%s:%s]", a.x.SourceString(from), optionalElementSourceString(from, a.low), optionalElementSourceString(from, a.high))
 }
