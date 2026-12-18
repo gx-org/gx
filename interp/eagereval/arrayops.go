@@ -103,11 +103,7 @@ func (ao *Ops) SubGraph(name string) (engine.Engine, error) {
 	return nil, errors.Errorf("cannot create sub-graph %s: not supported in eager mode", name)
 }
 
-func (ao *Ops) toElement(ev ir.Evaluator, val compute.Value, tp ir.Type) (NumericalNode, error) {
-	tp, err := concrete.Concrete(ev, tp)
-	if err != nil {
-		return nil, err
-	}
+func (ao *Ops) toElement(val compute.Value, tp ir.Type) (NumericalNode, error) {
 	return ao.bck.ToElement(val, tp)
 }
 
@@ -125,7 +121,7 @@ func (ao *Ops) Einsum(ev ir.Evaluator, ref *ir.EinsumExpr, x, y engine.Numerical
 	if err != nil {
 		return nil, err
 	}
-	return ao.toElement(ev, dotNode, typ)
+	return ao.toElement(dotNode, typ)
 }
 
 func elementsToInt(els []engine.NumericalElement) ([]int, error) {
@@ -165,7 +161,7 @@ func (ao *Ops) BroadcastInDim(ctx ir.Evaluator, expr ir.Expr, x engine.Numerical
 	if err != nil {
 		return nil, err
 	}
-	return ao.toElement(ctx, reshaped, typ)
+	return ao.toElement(reshaped, typ)
 }
 
 // Concat concatenates elements into a 1D array.
@@ -188,7 +184,7 @@ func (ao *Ops) Concat(ctx ir.Evaluator, expr ir.Expr, xs []engine.NumericalEleme
 	if err != nil {
 		return nil, err
 	}
-	return ao.toElement(ctx, array1d, typ)
+	return ao.toElement(array1d, typ)
 }
 
 // Set a slice in an array.
@@ -234,7 +230,7 @@ func (ao *Ops) Set(ctx ir.Evaluator, expr *ir.FuncCallExpr, x, updates ir.Elemen
 	if err != nil {
 		return nil, err
 	}
-	return ao.toElement(ctx, setNode, typ)
+	return ao.toElement(setNode, typ)
 }
 
 func constantFromBytes(g compute.Function, data []byte, sh shapes.Shape) (compute.Value, error) {
@@ -266,7 +262,7 @@ func (ao *Ops) ElementsFromNodes(ev ir.Evaluator, nodes []compute.Value, types [
 	els := make([]ir.Element, len(nodes))
 	for i, node := range nodes {
 		var err error
-		els[i], err = ao.toElement(ev, node, types[i])
+		els[i], err = ao.toElement(node, types[i])
 		if err != nil {
 			return nil, err
 		}
@@ -456,7 +452,7 @@ func convertInputLeaf(ao *Ops, tev ir.TypeEval, want ir.Type, leaf ir.Element) (
 	if arr, ok := leafVal.(*hostio.HostArray); ok {
 		converted, err = ao.nodeFromArray(arr, target)
 	} else {
-		converted, err = ao.toElement(tev, leafVal, target)
+		converted, err = ao.toElement(leafVal, target)
 	}
 	if err != nil {
 		return nil, err
@@ -556,7 +552,7 @@ func (ao *Ops) alignLeafType(env *engine.Env, ev ir.Evaluator, tpcmp ir.TypeEval
 	if !ok {
 		return leaf, nil
 	}
-	return ao.toElement(ev, node.Value(), wantType)
+	return ao.toElement(node.Value(), wantType)
 }
 
 // RebuildFromTemplate reconstructs an element with the composite wrapper
