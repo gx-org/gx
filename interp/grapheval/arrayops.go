@@ -23,7 +23,6 @@ import (
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/ir"
-	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/tracer/processor"
 	"github.com/gx-org/gx/interp/elements"
@@ -210,11 +209,8 @@ func (ao *Ops) NodeFromArray(val *hostio.HostArray) (materialise.Node, error) {
 func (ao *Ops) ElementsFromNodes(ev ir.Evaluator, nodes []compute.Value, types []ir.Type) ([]ir.Element, error) {
 	els := make([]ir.Element, len(nodes))
 	for i, node := range nodes {
-		tp, err := concrete.Concrete(ev, types[i])
-		if err != nil {
-			return nil, err
-		}
-		els[i], err = NewBackendNode(ao, tp, node)
+		var err error
+		els[i], err = NewBackendNode(ao, types[i], node)
 		if err != nil {
 			return nil, err
 		}

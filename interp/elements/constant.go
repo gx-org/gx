@@ -19,7 +19,6 @@ import (
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
-	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/csteager"
@@ -60,16 +59,17 @@ var (
 	_ ir.WithLength          = (*ConstantNode[Node])(nil)
 )
 
-// NewConstantNode concretizes cst's type, builds its backend value on eng.Graph(),
+// NewConstantNode builds cst's backend value on eng.Graph()
 // and wraps the node produced by toNode.
 func NewConstantNode[N Node](ev ir.Evaluator, eng engine.Engine, cst engine.Constant, toNode func(compute.Value, ir.Type) (N, error)) (*ConstantNode[N], error) {
-	ctyp, err := concrete.Concrete(ev, cst.Type())
-	if err != nil {
-		return nil, err
-	}
+	ctyp := cst.Type()
 	cArray := ir.ToArrayType(ctyp)
 	if cArray == nil {
-		return nil, fmterr.Internalf("cannot get array type from %s", ctyp.ReferString(ev.File()))
+		var file *ir.File
+		if ev != nil {
+			file = ev.File()
+		}
+		return nil, fmterr.Internalf("cannot get array type from %s", ctyp.ReferString(file))
 	}
 	// The constant is built given the kind of its data type,
 	// which is different from the kind of the type for arrays.
