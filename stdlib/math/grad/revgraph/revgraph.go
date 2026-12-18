@@ -107,33 +107,8 @@ func New(macro *elements.MacroCall, fn ir.Func) (*Graph, error) {
 	g.nParams = nameFields(g.unames, "par", fType.Params)
 	g.unames.RegisterFieldNames(fType.GenParams.Fields)
 	file := g.fn.File()
-	for _, imp := range file.Imports {
-		g.unames.Register(imp.Name())
-	}
-	for _, spec := range file.Package.Decls.Consts {
-		for _, expr := range spec.Exprs {
-			if ir.ValidIdent(expr.VName) {
-				g.unames.Register(expr.VName.Name)
-			}
-		}
-	}
-	for _, tp := range file.Package.Decls.Types {
-		if ir.ValidName(tp.Name()) {
-			g.unames.Register(tp.Name())
-		}
-	}
-	for _, fn := range file.Package.Decls.Funcs {
-		if ir.ValidName(fn.Name()) {
-			g.unames.Register(fn.Name())
-		}
-	}
-	for _, spec := range file.Package.Decls.Vars {
-		for _, expr := range spec.Exprs {
-			if ir.ValidIdent(expr.VName) {
-				g.unames.Register(expr.VName.Name)
-			}
-		}
-	}
+	g.unames.RegisterImports(file)
+	g.unames.RegisterDecls(file.Package.Decls)
 	g.nResults = nameFields(g.unames, "res", fType.Results)
 	// Build the VJP params and function signatures.
 	var err error
