@@ -71,7 +71,7 @@ func (n *fakeNode) SliceAt(_ *engine.Env, _ *ir.IndexExpr, index engine.Numerica
 	return nil, fmt.Errorf("cannot index %T with %T: not supported", n, index)
 }
 
-func (n *fakeNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _, _ engine.NumericalElement, _ ir.Type) (ir.Element, error) {
+func (n *fakeNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _ []engine.SliceAxis, _ ir.Type) (ir.Element, error) {
 	return nil, fmt.Errorf("not implemented for %T", n)
 }
 
@@ -92,7 +92,7 @@ func (n *fakeSlicerNode) SliceAt(_ *engine.Env, _ *ir.IndexExpr, _ engine.Numeri
 	return &fakeNode{typ: typ}, nil
 }
 
-func (n *fakeSlicerNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _, _ engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+func (n *fakeSlicerNode) Slice(_ *engine.Env, _ *ir.SliceExpr, _ []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
 	n.sliceCalls++
 	return &fakeNode{typ: typ}, nil
 }
@@ -1129,7 +1129,7 @@ func Index2DDelegated() [2]int32 {
 		if _, err := cst.SliceArray(env, nil, idx, ir.Int32Type()); err != nil {
 			t.Fatalf("SliceArray failed: %v", err)
 		}
-		if _, err := cst.Slice(nil, nil, nil, nil, cst.Type()); err != nil {
+		if _, err := cst.Slice(nil, nil, []engine.SliceAxis{{}}, cst.Type()); err != nil {
 			t.Fatalf("Slice failed: %v", err)
 		}
 		if wrapped.sliceAtCalls != 1 || wrapped.sliceArrayCalls != 1 || wrapped.sliceCalls != 1 {
@@ -1154,7 +1154,7 @@ func Index2DDelegated() [2]int32 {
 		if _, err := cst.SliceArray(nil, nil, idx, ir.Int32Type()); err == nil || !strings.Contains(err.Error(), "not supported") {
 			t.Errorf("SliceArray error = %v, want not supported", err)
 		}
-		if _, err := cst.Slice(nil, nil, nil, nil, cst.Type()); err == nil || !strings.Contains(err.Error(), "not implemented") {
+		if _, err := cst.Slice(nil, nil, []engine.SliceAxis{{}}, cst.Type()); err == nil || !strings.Contains(err.Error(), "not implemented") {
 			t.Errorf("Slice error = %v, want not implemented", err)
 		}
 	})

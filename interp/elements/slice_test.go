@@ -113,7 +113,7 @@ func TestSliceConcreteType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sliced, err := s.Slice(nil, &ir.SliceExpr{}, nil, nil, wantType)
+	sliced, err := s.Slice(nil, &ir.SliceExpr{}, []engine.SliceAxis{{}}, wantType)
 	if err != nil {
 		t.Fatalf("s.Slice() returned an error: %v", err)
 	}
@@ -122,6 +122,13 @@ func TestSliceConcreteType(t *testing.T) {
 	}
 	if s.Type() != origType {
 		t.Errorf("s.Type() was mutated to %v, want %v", s.Type(), origType)
+	}
+}
+
+func TestSliceEmptyAxes(t *testing.T) {
+	s := mustSlice(t, testInt(1), testInt(2))
+	if _, err := s.Slice(nil, &ir.SliceExpr{}, nil, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), "no axes") {
+		t.Errorf("Slice(nil axes) error = %v, want no axes", err)
 	}
 }
 

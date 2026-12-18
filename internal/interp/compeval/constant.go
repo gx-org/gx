@@ -134,12 +134,12 @@ func (c *constant) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.Num
 	return slicer.SliceAt(env, expr, index, typ)
 }
 
-func (c *constant) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, typ ir.Type) (ir.Element, error) {
+func (c *constant) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
 	slicer, err := c.toSlicer(env)
 	if err != nil {
 		return nil, err
 	}
-	return slicer.Slice(env, expr, low, high, typ)
+	return slicer.Slice(env, expr, axes, typ)
 }
 
 // AlgExpr returns an algebraic expression.

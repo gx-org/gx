@@ -121,7 +121,7 @@ func (*tuple) SliceAt(env *engine.Env, expr *ir.IndexExpr, index engine.Numerica
 	return nil, fmterr.InternalAt(env.File().FileSet(), expr.Node(), "cannot index a tuple")
 }
 
-func (*tuple) Slice(env *engine.Env, expr *ir.SliceExpr, low, high engine.NumericalElement, _ ir.Type) (ir.Element, error) {
+func (*tuple) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, _ ir.Type) (ir.Element, error) {
 	return nil, fmterr.InternalAt(env.File().FileSet(), expr.Node(), "cannot slice a tuple")
 }
 

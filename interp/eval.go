@@ -652,6 +652,13 @@ func evalCompositeStructLiteral(fitp *Interpreter, expr *ir.StructLitExpr, cType
 	return elements.NewNamedType(nType, strct), nil
 }
 
+func evalOptionalNumExpr(fitp *Interpreter, expr ir.Expr) (engine.NumericalElement, error) {
+	if expr == nil {
+		return nil, nil
+	}
+	return evalNumExpr(fitp, expr)
+}
+
 func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 	el, err := evalExpr(fitp, expr.X)
 	if err != nil {
@@ -660,17 +667,13 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 	if len(expr.Axes) == 0 {
 		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "slice expression %s has no axes", expr.SourceString(nil))
 	}
-	// TODO(b/597344955): Pass all expr.Axes after refactoring engine.Slicer.
-	ax := expr.Axes[0]
-	var low, high engine.NumericalElement
-	if ax.Low != nil {
-		low, err = evalNumExpr(fitp, ax.Low)
+	axes := make([]engine.SliceAxis, len(expr.Axes))
+	for i, ax := range expr.Axes {
+		axes[i].Low, err = evalOptionalNumExpr(fitp, ax.Low)
 		if err != nil {
 			return nil, err
 		}
-	}
-	if ax.High != nil {
-		high, err = evalNumExpr(fitp, ax.High)
+		axes[i].High, err = evalOptionalNumExpr(fitp, ax.High)
 		if err != nil {
 			return nil, err
 		}
@@ -686,7 +689,7 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 	if !isSlice {
 		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "index expression not supported for %s expression (element: %T)", expr.X.SourceString(nil), el)
 	}
-	return slice.Slice(fitp.env, expr, low, high, typ)
+	return slice.Slice(fitp.env, expr, axes, typ)
 }
 
 func evalSliceLiteral(fitp *Interpreter, expr *ir.SliceLitExpr) (ir.Element, error) {
