@@ -440,10 +440,10 @@ func (n *binaryExpr) buildBackward(bckstmts *astOutAll, bck *special.Expr) bool 
 	default:
 		return bckstmts.err().Appendf(n.irnode.Src, "gradient of binary operator %s not supported", n.irnode.Src.Op)
 	}
-	if !buildBinaryOperandBackward(bckstmts, n, bck, n.y, yres, "y") {
+	if !buildBinaryOperandBackward(bckstmts, n, bck, n.y, n.irnode.Y.Type(), yres, "y") {
 		return false
 	}
-	return buildBinaryOperandBackward(bckstmts, n, bck, n.x, xres, "x")
+	return buildBinaryOperandBackward(bckstmts, n, bck, n.x, n.irnode.X.Type(), xres, "x")
 }
 
 func buildBinaryOperandBackward(
@@ -451,11 +451,15 @@ func buildBinaryOperandBackward(
 	parent *binaryExpr,
 	bck *special.Expr,
 	child expr,
+	operandType ir.Type,
 	cotangent *special.Expr,
 	suffix string,
 ) bool {
-	if cotangent != bck && bckstmts.dependsOn(child) {
-		cotangent = bckstmts.assignSpecialExprSuffix(parent.id, cotangent, suffix)
+	if bckstmts.dependsOn(child) {
+		cotangent = bckstmts.reduceScalarCotangent(cotangent, operandType, parent.irnode.Type())
+		if cotangent != bck {
+			cotangent = bckstmts.assignSpecialExprSuffix(parent.id, cotangent, suffix)
+		}
 	}
 	return buildBackward(bckstmts, cotangent, child)
 }
@@ -512,6 +516,41 @@ func (n *castExpr) buildBackward(bckstmts *astOutAll, bck *special.Expr) bool {
 	xbck := bck.Cast(n.irnode.X.Type())
 	xbck = bckstmts.assignSpecialExpr(n.id, xbck)
 	return buildBackward(bckstmts, xbck, n.x)
+}
+
+func isScalarType(typ ir.Type) bool {
+	arr := ir.ToArrayType(typ)
+	return arr != nil && arr.Rank().IsAtomic()
+}
+
+func isNonScalarArrayType(typ ir.Type) bool {
+	arr := ir.ToArrayType(typ)
+	return arr != nil && !arr.Rank().IsAtomic()
+}
+
+func (bckstmts *astOutAll) reduceScalarCotangent(cotangent *special.Expr, operandType, resultType ir.Type) *special.Expr {
+	if cotangent.IsZero() || !isScalarType(operandType) || !isNonScalarArrayType(resultType) {
+		return cotangent
+	}
+	return bckstmts.graph.sumAllExpr(cotangent)
+}
+
+func (g *Graph) pkgFuncExpr(pkgPath, name string) ast.Expr {
+	ident := g.EnsureImport(pkgPath)
+	if ident == "" {
+		return &ast.Ident{Name: name}
+	}
+	return &ast.SelectorExpr{
+		X:   &ast.Ident{Name: ident},
+		Sel: &ast.Ident{Name: name},
+	}
+}
+
+func (g *Graph) sumAllExpr(cotangent *special.Expr) *special.Expr {
+	return special.New(&ast.CallExpr{
+		Fun:  g.pkgFuncExpr("num", "SumAll"),
+		Args: []ast.Expr{cotangent.RemoveParen().AST()},
+	})
 }
 
 type numberCastExpr struct {

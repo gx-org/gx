@@ -779,3 +779,36 @@ func Reverse()
 		})
 	}
 }
+
+func TestPkgFuncExprSamePackage(t *testing.T) {
+	numPkgSrc := `
+package num
+
+func Target(x [2]float32, s float32) [2]float32 {
+	return x + s
+}
+`
+	g := newGraphForImportTest(t, "", numPkgSrc, "Target")
+	fetcher := &testFetcher{
+		t:    t,
+		file: g.Func().File(),
+		errs: (&fmterr.Errors{}).NewAppender(g.Func().File().FileSet()),
+	}
+	block, ok := g.Process(fetcher)
+	if !ok {
+		t.Fatalf("Process() failed: %v", fetcher.errs.Errors())
+	}
+	checkExtraImports(t, g.ExtraImports(), nil)
+	var found bool
+	ast.Inspect(block, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok {
+			if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "SumAll" {
+				found = true
+			}
+		}
+		return true
+	})
+	if !found {
+		t.Errorf("expected unqualified SumAll call in processed block")
+	}
+}

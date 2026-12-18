@@ -1,0 +1,72 @@
+package scalararray01
+
+import (
+	"dtype"
+	"math/grad"
+)
+
+type batch struct {
+	Scale [2]float64
+	Eps   float64
+}
+
+func batchVarEps(b batch) [2]float64 {
+	return ([2]float64{1, 3} + b.Eps) * b.Scale
+}
+
+// gx:=grad.Func(batchVarEps, "b")
+func batchVarEpsGrad()
+
+func TestBatchGrad() ([2]float64, batch, batch) {
+	b := batch{Scale: [2]float64{2, 3}, Eps: 7}
+	vjp := grad.Reverse(batchVarEps)
+	trace(vjp)
+	y, bckB := vjp(b)
+	_, fnB := batchVarEpsGrad(b)
+	c := [2]float64{1, 1}
+	return y, bckB(c), fnB
+	// Want:
+	// 0: [2]float64{16, 30}
+	// 1: batch{
+	// 	Scale: [2]float64{8, 10},
+	// 	Eps: float64(5),
+	// }
+	// 2: batch{
+	// 	Scale: [2]float64{8, 10},
+	// 	Eps: float64(5),
+	// }
+	// Trace:
+	// scalararray01.gx:0
+	// 	func(b batch) ([2]float64, func(res [2]float64) batch) {
+	// 		fwd0 := [2]float64{1, 3} + b.Eps
+	// 		fwd1 := fwd0 * b.Scale
+	// 		selfVJPFunc := func(res [2]float64) batch {
+	// 			bck1y := fwd0 * res
+	// 			bck1x := res * b.Scale
+	// 			bck0y := num.SumAll(bck1x)
+	// 			return batch{
+	// 				Scale: bck1y,
+	// 				Eps: bck0y,
+	// 			}
+	// 		}
+	// 		return fwd1, selfVJPFunc
+	// 	}
+}
+
+func scalarOps[M, N int, T dtype.Floats](x [M][N]T, s T) [M][N]T {
+	return (x + s) + 2*(s+x) + 4*(x-s) + 8*(s-x) + 16*(x*s) + 32*(s*x) + 64*(x/s) + 128*(s/x)
+}
+
+func TestScalarOps() ([1][2]float64, [1][2]float64, float64) {
+	y, bckX, bckS := grad.Reverse(scalarOps[1, 2, float64])([1][2]float64{{2, 4}}, 2)
+	c := [1][2]float64{{1, 1}}
+	return y, bckX(c), bckS(c)
+	// Want:
+	// 0: [1][2]float64{
+	// 	{396, 586},
+	// }
+	// 1: [1][2]float64{
+	// 	{63, 111},
+	// }
+	// 2: float64(302)
+}
