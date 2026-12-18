@@ -29,6 +29,9 @@ import (
 const goModCache = "GOMODCACHE"
 
 func modCachePath() (string, error) {
+	if cachePath := os.Getenv(goModCache); cachePath != "" {
+		return cachePath, nil
+	}
 	cmd := exec.Command("go", "env")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -51,6 +54,12 @@ func modCachePath() (string, error) {
 }
 
 func (imp *Importer) moduleOSPath(dep *module.Version) (string, error) {
+	imp.goCacheOnce.Do(func() {
+		imp.goCachePath, imp.goCacheErr = modCachePath()
+	})
+	if imp.goCacheErr != nil {
+		return "", imp.goCacheErr
+	}
 	dir, file := filepath.Split(dep.Path)
 	osPath := filepath.Join(imp.goCachePath, dir, fmt.Sprintf("%s@%s", file, dep.Version))
 	dirStat, err := os.Stat(osPath)
