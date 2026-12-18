@@ -228,3 +228,41 @@ func (c coreFunc) specialise(fe *grapheval.FuncEval, ftype *ir.FuncType, genArg 
 	}
 	return fun.FuncType(), nil
 }
+
+// leadingGenericValues returns the contiguous leading non-nil receiver generic values
+// up to the number of generic parameters declared on ftype.
+// Unspecialised generic types pre-allocate nil slots via ir.GenericParams.SetFields.
+func leadingGenericValues(named *ir.NamedType, ftype *ir.FuncType) []ir.GenericValue {
+	if named == nil || ftype == nil {
+		return nil
+	}
+	values := named.GenParams.Values[:min(len(named.GenParams.Values), ftype.GenParams.Fields.Len())]
+	for i, val := range values {
+		if val == nil {
+			return values[:i]
+		}
+	}
+	return values
+}
+
+// specialiseMethod evaluates leading receiver generic values and binds them sequentially via BuildGen.
+func (s *PackageCompileSetup) specialiseMethod(fn Func, decl *ir.FuncDecl, recvValues []ir.GenericValue) (Func, error) {
+	fe, err := grapheval.New(s.devSetup.Device(), decl.FullyQualifiedName(), s.devSetup.opts)
+	if err != nil {
+		return nil, err
+	}
+	fetcher, err := coreFunc{pkg: s, fn: decl}.newInferFetcher(fe)
+	if err != nil {
+		return nil, err
+	}
+	for _, recvVal := range recvValues {
+		genVal, err := evalGenValue(fetcher, recvVal)
+		if err != nil {
+			return nil, err
+		}
+		if fn, err = fn.BuildGen(genVal); err != nil {
+			return nil, err
+		}
+	}
+	return fn, nil
+}

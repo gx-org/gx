@@ -152,6 +152,17 @@ func (s *PackageCompileSetup) NewFuncFromDecl(decl *ir.FuncDecl) Func {
 	return newFuncCache(s, decl)
 }
 
+// NewMethodFromDecl returns a new function for a method on named given its IR definition.
+// If named has concrete leading receiver generic parameter values, they are bound via BuildGen.
+func (s *PackageCompileSetup) NewMethodFromDecl(named *ir.NamedType, decl *ir.FuncDecl) (Func, error) {
+	fn := s.NewFuncFromDecl(decl)
+	recvValues := leadingGenericValues(named, decl.FuncType())
+	if len(recvValues) == 0 {
+		return fn, nil
+	}
+	return s.specialiseMethod(fn, decl, recvValues)
+}
+
 func optionsToString(opts []options.PackageOption) string {
 	optsS := make([]string, len(opts))
 	for i, opt := range opts {
