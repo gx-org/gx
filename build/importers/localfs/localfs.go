@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/pkg/errors"
 	"golang.org/x/mod/module"
@@ -32,7 +33,9 @@ import (
 type Importer struct {
 	mod *gxmodule.Module
 
+	goCacheOnce sync.Once
 	goCachePath string
+	goCacheErr  error
 	deps        map[string]*module.Version
 }
 
@@ -56,11 +59,6 @@ func NewWithModule(mod *gxmodule.Module) (*Importer, error) {
 	}
 	for _, req := range mod.File().Require {
 		imp.deps[req.Mod.Path] = &req.Mod
-	}
-	var err error
-	imp.goCachePath, err = modCachePath()
-	if err != nil {
-		return nil, err
 	}
 	return imp, nil
 }
