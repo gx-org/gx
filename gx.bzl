@@ -54,7 +54,7 @@ def gx_library(name, srcs, deps = [], tags = [], visibility = None, testonly = F
     go_src = name + "_gx.go"
     gx_files = ""
     for src in srcs:
-        gx_files = gx_files + "google3/" + "$(location " + src + "),"
+        gx_files = gx_files + "google3/" + "$(execpath " + src + "),"
     gx_deps = []
     go_deps = []
     for dep in deps:
@@ -76,7 +76,7 @@ def gx_library(name, srcs, deps = [], tags = [], visibility = None, testonly = F
         outs = [go_src],
         tools = [go_packager],
         cmd = (
-            "$(location " + go_packager + ")" +
+            "$(execpath " + go_packager + ")" +
             " --go_package_name=" + name + "_gx" +
             " --gx_import_path=google3/" + native.package_name() + "/" + name +
             " --target_folder=$(@D)" +
@@ -118,7 +118,7 @@ def gx_library(name, srcs, deps = [], tags = [], visibility = None, testonly = F
         outs = [go_binder_src],
         tools = [go_generate_binder],
         cmd = (
-            "$(location " + go_generate_binder + ")" +
+            "$(execpath " + go_generate_binder + ")" +
             " --target_folder=$(@D)" +
             " --target_name=" + go_binder_src +
             " --go_package_name=" + name + "_gx"
@@ -176,7 +176,7 @@ def go_gx_library(name, lib, deps = [], tags = [], visibility = None, testonly =
         outs = [go_file],
         tools = [gx_binder],
         cmd = (
-            "$(location " + gx_binder + ")" +
+            "$(execpath " + gx_binder + ")" +
             " --target_folder=$(GENDIR)"
         ),
     )
@@ -238,7 +238,7 @@ def cc_gx_library(name, lib, deps = [], tags = [], visibility = None, testonly =
         outs = [cc_file, header_file],
         tools = [gx_binder],
         cmd = (
-            "$(location " + gx_binder + ")" +
+            "$(execpath " + gx_binder + ")" +
             " --language=cc" +
             " --target_folder=$(GENDIR)"
         ),
@@ -282,7 +282,7 @@ def py_gx_library(name, lib, tags = [], visibility = None, testonly = False, bac
         outs = [py_file],
         tools = [pygx_tool],
         cmd = (
-            "$(location " + pygx_tool + ") pybind" +
+            "$(execpath " + pygx_tool + ") pybind" +
             " --default_backend=" + backend +
             " --target_folder=$(GENDIR) " +
             lib_path
@@ -363,7 +363,7 @@ def go_test_gen_main(name, package, srcs):
     testsmain = "//third_party/gxlang/gx/golang/tools/testsmain"
     go_files = ""
     for src in srcs:
-        go_files = go_files + "$(location " + src + "),"
+        go_files = go_files + "$(execpath " + src + "),"
     out = name + ".go"
     native.genrule(
         name = "genrule." + out,
@@ -371,7 +371,7 @@ def go_test_gen_main(name, package, srcs):
         outs = [out],
         tools = [testsmain],
         cmd = (
-            "$(location " + testsmain + ")" +
+            "$(execpath " + testsmain + ")" +
             " --go_package_name=" + package +
             " --target_folder=$(@D)" +
             " --target_name=" + out +
