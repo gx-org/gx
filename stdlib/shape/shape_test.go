@@ -15,6 +15,7 @@
 package shape_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -226,4 +227,71 @@ func TestConcatAxisUnknownShapes(t *testing.T) {
 			t.Fatalf("ConcatAxis(-1, ...) = (%v, %v), want out of bound error", got, err)
 		}
 	})
+}
+
+func TestReverseAxesUnknownShapes(t *testing.T) {
+	reverseAxes, env := lookupShapeBuiltin(t, "ReverseAxes")
+	call := &ir.FuncCallExpr{Src: &ast.CallExpr{}}
+
+	dynRank := unknownSlice(t, elements.Unknown())
+	unpackedUnknown := unknownSlice(t, intConst(t, 2), elements.Unknown())
+	tupleDynRank := unknownSlice(t, tupleUndef{})
+	unpackedTuple := unknownSlice(t, intConst(t, 2), tupleUndef{})
+	unknownRank0 := unknownSlice(t, unknownShaper{sh: shapes.Make(dtypes.Int32, 0)})
+	unknownRank1 := unknownSlice(t, unknownShaper{sh: shapes.Make(dtypes.Int32, 1)})
+	unknownRank2 := unknownSlice(t, unknownShaper{sh: shapes.Make(dtypes.Int32, 2)})
+
+	undefCases := []struct {
+		name string
+		axes ir.Element
+	}{
+		{name: "unknown", axes: elements.Unknown()},
+		{name: "wrapped_unknown", axes: underWrapper{elements.Unknown()}},
+		{name: "slice_contains_unknown", axes: dynRank},
+		{name: "unpacked_unknown", axes: unpackedUnknown},
+		{name: "wrapped_slice_contains_unknown", axes: underWrapper{dynRank}},
+		{name: "unknown_shaper_rank0", axes: unknownRank0},
+		{name: "unknown_shaper_rank1", axes: unknownRank1},
+		{name: "unknown_shaper_rank2", axes: unknownRank2},
+		{name: "tuple_undef", axes: tupleDynRank},
+		{name: "unpacked_tuple_undef", axes: unpackedTuple},
+	}
+
+	for _, tc := range undefCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := reverseAxes(env, call, nil, nil, nil, []ir.Element{tc.axes})
+			if !undef.Is(err) {
+				t.Fatalf("ReverseAxes(%v) = (%v, %v), want undef", tc.axes, got, err)
+			}
+		})
+	}
+
+	okCases := []struct {
+		name string
+		axes ir.Element
+		want []int
+	}{
+		{name: "concrete_ok", axes: intConstSlice(t, 2, 3, 4), want: []int{4, 3, 2}},
+		{name: "wrapped_concrete_ok", axes: underWrapper{intConstSlice(t, 2, 3, 4)}, want: []int{4, 3, 2}},
+		{name: "empty_ok", axes: intConstSlice(t), want: []int{}},
+	}
+
+	for _, tc := range okCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := reverseAxes(env, call, nil, nil, nil, []ir.Element{tc.axes})
+			if err != nil {
+				t.Fatalf("ReverseAxes(%v) unexpected error: %v", tc.axes, err)
+			}
+			if len(got) != 1 {
+				t.Fatalf("ReverseAxes(%v) returned %d elements, want 1", tc.axes, len(got))
+			}
+			gotDims, err := elements.Map(elements.IntFromElement, got[0])
+			if err != nil {
+				t.Fatalf("elements.Map(IntFromElement, %v) unexpected error: %v", got[0], err)
+			}
+			if !slices.Equal(gotDims, tc.want) {
+				t.Fatalf("ReverseAxes(%v) = %v, want %v", tc.axes, gotDims, tc.want)
+			}
+		})
+	}
 }
