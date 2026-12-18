@@ -91,3 +91,34 @@ func NewStVec[Size int](val [Size]float32) StVec[Size] {
 func AddStVecs[Size int](x, y StVec[Size]) StVec[Size] {
 	return StVec[Size]{Val: x.Val + y.Val}
 }
+
+// Scaled returns the vector multiplied by scale.
+func (s StVec[Size]) Scaled(scale float32) [Size]float32 {
+	return s.Val * [Size]float32(scale)
+}
+
+// ScaleByFirst returns the vector scaled by the first element of v.
+func (s StVec[Size]) ScaleByFirst[N int](v [N]float32) [Size]float32 {
+	return s.Scaled(v[0])
+}
+
+const vecPairSize = 2
+
+// VecPair is a type-generic structure storing two typed vectors of fixed size.
+type VecPair[T dtype.Floats, Size int] struct {
+	First  [Size]T
+	Second [Size]T
+}
+
+// NewVecPairF32 returns a VecPair of float32 vectors of length vecPairSize.
+func NewVecPairF32() VecPair[float32, vecPairSize] {
+	return VecPair[float32, vecPairSize]{
+		First:  [vecPairSize]float32{1, 2},
+		Second: [vecPairSize]float32{3, 4},
+	}
+}
+
+// Add returns the sum of First, Second, and x.
+func (p VecPair[T, Size]) Add(x [Size]T) [Size]T {
+	return p.First + p.Second + x
+}
