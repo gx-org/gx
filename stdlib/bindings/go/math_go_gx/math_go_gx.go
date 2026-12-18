@@ -34,11 +34,11 @@ import (
 	"github.com/gx-org/gx/interp/grapheval"
 	"github.com/pkg/errors"
 
-	gxdep3 "github.com/gx-org/gx/stdlib/bindings/go/cperrors_go_gx"
-	gxdep0 "github.com/gx-org/gx/stdlib/bindings/go/dtype_go_gx"
-	gxdep4 "github.com/gx-org/gx/stdlib/bindings/go/math/grad_go_gx"
-	gxdep1 "github.com/gx-org/gx/stdlib/bindings/go/num_go_gx"
-	gxdep2 "github.com/gx-org/gx/stdlib/bindings/go/shape_go_gx"
+	gxdep0 "github.com/gx-org/gx/stdlib/bindings/go/cperrors_go_gx"
+	gxdep1 "github.com/gx-org/gx/stdlib/bindings/go/dtype_go_gx"
+	gxdep2 "github.com/gx-org/gx/stdlib/bindings/go/math/grad_go_gx"
+	gxdep4 "github.com/gx-org/gx/stdlib/bindings/go/num_go_gx"
+	gxdep3 "github.com/gx-org/gx/stdlib/bindings/go/shape_go_gx"
 )
 
 // Force some package dependencies.
@@ -79,11 +79,11 @@ type PackageHandle struct {
 	GFuncs GenericFuncs
 
 	// Package dependencies
-	gxdep3 *gxdep3.PackageHandle
 	gxdep0 *gxdep0.PackageHandle
-	gxdep4 *gxdep4.PackageHandle
 	gxdep1 *gxdep1.PackageHandle
 	gxdep2 *gxdep2.PackageHandle
+	gxdep4 *gxdep4.PackageHandle
+	gxdep3 *gxdep3.PackageHandle
 }
 
 // GenericFuncs builds generic functions.
@@ -121,19 +121,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle.GFuncs = GenericFuncs{handle: handle}
 
 	// Build dependencies.
-	handle.gxdep3, err = gxdep3.Build(
-		handle.PackageCompileSetup.Setup(),
-	)
-	if err != nil {
-		return nil, err
-	}
 	handle.gxdep0, err = gxdep0.Build(
-		handle.PackageCompileSetup.Setup(),
-	)
-	if err != nil {
-		return nil, err
-	}
-	handle.gxdep4, err = gxdep4.Build(
 		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {
@@ -146,6 +134,18 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 		return nil, err
 	}
 	handle.gxdep2, err = gxdep2.Build(
+		handle.PackageCompileSetup.Setup(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	handle.gxdep4, err = gxdep4.Build(
+		handle.PackageCompileSetup.Setup(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	handle.gxdep3, err = gxdep3.Build(
 		handle.PackageCompileSetup.Setup(),
 	)
 	if err != nil {

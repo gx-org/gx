@@ -327,29 +327,55 @@ func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
 	return constants.Convert(constants.CBool, el)
 }
 
-func checkInputElement(tev ir.TypeEval, name string, want ir.Type, el ir.Element) error {
-	if el == nil || el.Type() == nil {
-		return hostio.InputTypeError(name, want, el)
+func compatibleInputType(tev ir.TypeEval, have, want ir.Type) (ir.Type, ir.Type, bool, error) {
+	var err error
+	if want, err = concrete.Concrete(tev, want); err != nil {
+		return nil, nil, false, err
 	}
-	if tp, ok := want.(*ir.GenericTypeParam); ok {
-		var err error
-		if want, err = concrete.Concrete(tev, tp); err != nil {
-			return err
-		}
+	if have == nil {
+		return nil, want, false, nil
 	}
-	if ir.IsUnknown(el.Type()) {
+	if ir.IsUnknown(have) {
 		switch ir.Underlying(want).(type) {
 		case *ir.StructType, *ir.SliceType:
-			return hostio.InputTypeError(name, want, el)
+			return nil, want, false, nil
 		}
-		return nil
+		return have, want, true, nil
 	}
-	ok, err := ir.AssignableTo(tev, el.Type(), want)
+	if ok, err := ir.AssignableTo(tev, have, want); err != nil || ok {
+		return have, want, ok, err
+	}
+	haveArr, haveIsArr := have.(ir.ArrayType)
+	wantArr, wantIsArr := want.(ir.ArrayType)
+	if !haveIsArr || !wantIsArr || wantArr.Rank().IsAtomic() {
+		return nil, want, false, nil
+	}
+	wantDType := wantArr.DataType()
+	wantBase := ir.Underlying(wantDType)
+	if wantBase == wantDType {
+		return nil, want, false, nil
+	}
+	if dtypeOK, err := ir.AssignableTo(tev, haveArr.DataType(), wantBase); err != nil || !dtypeOK {
+		return nil, want, false, err
+	}
+	rankOK, err := haveArr.Rank().AssignableTo(tev, wantArr.Rank())
+	if err != nil || !rankOK {
+		return nil, want, false, err
+	}
+	return ir.NewArrayType(wantArr.ArrayType(), wantDType, haveArr.Rank()), want, true, nil
+}
+
+func checkInputElement(tev ir.TypeEval, name string, want ir.Type, el ir.Element) error {
+	var have ir.Type
+	if el != nil {
+		have = el.Type()
+	}
+	_, resolvedWant, ok, err := compatibleInputType(tev, have, want)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return hostio.InputTypeError(name, want, el)
+		return hostio.InputTypeError(name, resolvedWant, el)
 	}
 	return nil
 }
@@ -414,21 +440,28 @@ func (ao *Ops) checkOpShape(ev ir.Evaluator, typ ir.Type, el ir.Element) error {
 	return err
 }
 
-func convertInputLeaf(ao *Ops, ev ir.Evaluator, want ir.Type, leaf ir.Element) (ir.Element, error) {
+func convertInputLeaf(ao *Ops, tev ir.TypeEval, want ir.Type, leaf ir.Element) (ir.Element, error) {
 	leafVal, err := cast.To[hostio.Value](leaf)
 	if err != nil {
 		return nil, err
 	}
+	target, resolvedWant, ok, err := compatibleInputType(tev, leafVal.Type(), want)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, hostio.InputTypeError("", resolvedWant, leaf)
+	}
 	var converted NumericalNode
 	if arr, ok := leafVal.(*hostio.HostArray); ok {
-		converted, err = ao.nodeFromArray(arr, arr.Type())
+		converted, err = ao.nodeFromArray(arr, target)
 	} else {
-		converted, err = ao.toElement(ev, leafVal, leafVal.Type())
+		converted, err = ao.toElement(tev, leafVal, target)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := ao.checkOpShape(ev, want, converted); err != nil {
+	if err := ao.checkOpShape(tev, resolvedWant, converted); err != nil {
 		return nil, err
 	}
 	return converted, nil
@@ -452,7 +485,7 @@ func (ao *Ops) elementFromValue(ev ir.Evaluator, field *ir.Field, val hostio.Val
 		return nil, err
 	}
 	return elements.TransformTyped(func(want ir.Type, leaf ir.Element) (ir.Element, error) {
-		return convertInputLeaf(ao, ev, want, leaf)
+		return convertInputLeaf(ao, tev, want, leaf)
 	}, field.Type(), val)
 }
 
