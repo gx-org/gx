@@ -3104,3 +3104,57 @@ func vjpF(x, y float32) (float32, float32, func(res float32, res1 float32) float
 		},
 	)
 }
+
+func TestVJPScalarArray(t *testing.T) {
+	testbuild.Run(t,
+		declareGradPackage,
+		testgrad.Reverse{
+			Src: `
+func F(x [2]float32) [2]float32 {
+	return float32(2)*x + float32(1)
+}
+`,
+			Want: `
+func vjpF(x [2]float32) ([2]float32, func(res [2]float32) [2]float32) {
+	fwd0 := float32(2)
+	fwd1 := fwd0 * x
+	fwd2 := float32(1)
+	fwd3 := fwd1 + fwd2
+	selfVJPFunc := func(res [2]float32) [2]float32 {
+		bck1y := fwd0 * res
+		return bck1y
+	}
+	return fwd3, selfVJPFunc
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func F(x [2]float32, s float32) [2]float32 {
+	a := x + s
+	a = x
+	return a
+}
+`,
+			Want: `
+func vjpF(x [2]float32, s float32) ([2]float32, func(res [2]float32) [2]float32, func(res [2]float32) float32) {
+	fwd0 := x + s
+	a := fwd0
+	a1 := x
+	bwdAll := func(res [2]float32) ([2]float32, float32) {
+		return res, 0
+	}
+	selfVJPFuncWRTx := func(res [2]float32) [2]float32 {
+		g, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTs := func(res [2]float32) float32 {
+		_, g := bwdAll(res)
+		return g
+	}
+	return a1, selfVJPFuncWRTx, selfVJPFuncWRTs
+}
+`,
+		},
+	)
+}
