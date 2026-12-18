@@ -97,7 +97,7 @@ func outOfBoundAxis(env *engine.Env, call *ir.FuncCallExpr, axes ir.FixedSlice, 
 }
 
 func reverseAxes(env *engine.Env, call *ir.FuncCallExpr, _ *ir.FuncType, recv ir.Element, genArgs, args []ir.Element) (_ []ir.Element, err error) {
-	axes, err := elements.SliceFromElement(args[0])
+	axes, err := coreiface.ConcreteSlice(env.ExprEval(), args[0])
 	if err != nil {
 		return nil, err
 	}
