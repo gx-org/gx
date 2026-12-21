@@ -17,6 +17,7 @@ package storepath
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/gx-org/gx/build/ir"
@@ -109,6 +110,118 @@ func (*typeIndex) Store() ir.Storage {
 func (p *typeIndex) SourceString(from *ir.File) string {
 	return p.x.SourceString(from)
 }
+
+// Key identifies an index or slice bound within a Path.
+type Key interface {
+	Same(Key) bool
+}
+
+func sameKey(a, b Key) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Same(b)
+}
+
+func isNilAST(expr ast.Expr) bool {
+	if expr == nil {
+		return true
+	}
+	v := reflect.ValueOf(expr)
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
+func astExpr(e ir.Expr) ast.Expr {
+	if e == nil {
+		return nil
+	}
+	if src := e.Expr(); !isNilAST(src) {
+		return src
+	}
+	return e.Refer(nil)
+}
+
+type sliceIndex struct {
+	parent    Path
+	src       *ast.IndexExpr
+	indexExpr ir.Expr
+	key       Key
+	typ       ir.Type
+}
+
+// NewSliceIndex returns a path indexing a slice given a parent path, AST source, index expression, key, and result type.
+func NewSliceIndex(parent Path, src *ast.IndexExpr, indexExpr ir.Expr, key Key, typ ir.Type) Path {
+	return &sliceIndex{parent: parent, src: src, indexExpr: indexExpr, key: key, typ: typ}
+}
+
+func (p *sliceIndex) Same(other Path) bool {
+	otherT, ok := other.(*sliceIndex)
+	return ok && p.key.Same(otherT.key) && p.parent.Same(otherT.parent)
+}
+
+func (p *sliceIndex) Expr() ir.Expr {
+	parentExpr := p.parent.Expr()
+	var src ast.IndexExpr
+	if p.src != nil {
+		src = *p.src
+	}
+	src.X = astExpr(parentExpr)
+	src.Index = astExpr(p.indexExpr)
+	return &ir.IndexExpr{Src: &src, X: parentExpr, Index: p.indexExpr, Typ: p.typ}
+}
+
+func (p *sliceIndex) Parent() Path                      { return p.parent }
+func (*sliceIndex) Store() ir.Storage                   { return nil }
+func (p *sliceIndex) SourceString(from *ir.File) string { return p.Expr().SourceString(from) }
+
+type sliceRange struct {
+	parent   Path
+	src      *ast.SliceExpr
+	lowExpr  ir.Expr
+	highExpr ir.Expr
+	low      Key
+	high     Key
+	typ      ir.Type
+}
+
+// NewSliceRange returns a path slicing a slice given a parent path, AST source, bound expressions, bound keys, and result type.
+func NewSliceRange(parent Path, src *ast.SliceExpr, lowExpr, highExpr ir.Expr, low, high Key, typ ir.Type) Path {
+	return &sliceRange{
+		parent:   parent,
+		src:      src,
+		lowExpr:  lowExpr,
+		highExpr: highExpr,
+		low:      low,
+		high:     high,
+		typ:      typ,
+	}
+}
+
+func (p *sliceRange) Same(other Path) bool {
+	otherT, ok := other.(*sliceRange)
+	return ok && sameKey(p.low, otherT.low) && sameKey(p.high, otherT.high) && p.parent.Same(otherT.parent)
+}
+
+func (p *sliceRange) Expr() ir.Expr {
+	parentExpr := p.parent.Expr()
+	var src ast.SliceExpr
+	if p.src != nil {
+		src = *p.src
+	}
+	src.X = astExpr(parentExpr)
+	src.Low = astExpr(p.lowExpr)
+	src.High = astExpr(p.highExpr)
+	return &ir.SliceExpr{
+		Src:  &src,
+		X:    parentExpr,
+		Axes: []ir.SliceAxis{{Src: &src, Low: p.lowExpr, High: p.highExpr}},
+		Typ:  p.typ,
+	}
+}
+
+func (p *sliceRange) Parent() Path                      { return p.parent }
+func (*sliceRange) Store() ir.Storage                   { return nil }
+func (p *sliceRange) SourceString(from *ir.File) string { return p.Expr().SourceString(from) }
 
 // fieldRoot of the path.
 type fieldRoot struct {
