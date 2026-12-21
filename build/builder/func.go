@@ -123,6 +123,10 @@ func defineFieldForStorage(s localScope, field *ir.Field, storage ir.Storage) bo
 }
 
 func defineField(s localScope, storage *ir.FieldStorage) bool {
+	// Skip creating a surrogate while a named type is still resolving; it cannot be used as an axis length.
+	if nType, isNamed := storage.Type().(*ir.NamedType); isNamed && nType.Underlying == nil {
+		return true
+	}
 	return defineFieldForStorage(s, storage.Field, storage)
 }
 
@@ -186,7 +190,7 @@ func (n *funcType) buildReceiverTypeParams(typeParamsScope *defineLocalScope) ([
 	return groups, true
 }
 
-func (n *funcType) buildFuncType(rscope resolveScope) (*ir.FuncType, *funcResolveScope, bool) {
+func (n *funcType) buildFuncSignature(rscope resolveScope) (*ir.FuncType, bool) {
 	ext := &ir.FuncType{
 		BaseType: ir.BaseType[*ast.FuncType]{Src: n.src},
 		Nature:   n.nature,
@@ -194,13 +198,13 @@ func (n *funcType) buildFuncType(rscope resolveScope) (*ir.FuncType, *funcResolv
 	var recvOk, paramsOk, resultsOk bool
 	sigscope, ephemeralOk := newEphemeralResolveScope(rscope, n.src)
 	if !ephemeralOk {
-		return ext, nil, false
+		return ext, false
 	}
 	typeParamsScope := newDefineScope(sigscope, defineGenericParam)
 	receiverTypeParamGroups, receiverTypeParamsOk := n.buildReceiverTypeParams(typeParamsScope)
 	genParams, tParamsOk := n.typeParams.buildFieldList(typeParamsScope)
 	if !receiverTypeParamsOk || !tParamsOk {
-		return ext, nil, false
+		return ext, false
 	}
 	if len(receiverTypeParamGroups) > 0 {
 		if genParams == nil {
@@ -221,7 +225,8 @@ func (n *funcType) buildFuncType(rscope resolveScope) (*ir.FuncType, *funcResolv
 			defineFieldForStorage(sigscope, field, field.Storage())
 		}
 	}
-	paramScope := newDefineScope(sigscope, defineField)
+	sigChildScope := withDeferNamedType(sigscope, true)
+	paramScope := newDefineScope(sigChildScope, defineField)
 	paramScope.ftype = ext
 	ext.Params, paramsOk = n.params.buildFieldList(paramScope)
 	if n.varargs != nil {
@@ -231,10 +236,9 @@ func (n *funcType) buildFuncType(rscope resolveScope) (*ir.FuncType, *funcResolv
 			ext.VarArgs = varArgsType
 		}
 	}
-	resultScope := newDefineScope(sigscope, nil)
-	ext.Results, resultsOk = n.results.buildFieldList(resultScope)
+	ext.Results, resultsOk = n.results.buildFieldList(newDefineScope(sigChildScope, nil))
 	if !tParamsOk || !paramsOk || !resultsOk || !recvOk {
-		return ext, nil, false
+		return ext, false
 	}
 	for _, field := range ext.Results.Fields() {
 		if !rankInferOk(rscope, field.Type().Node(), field.Type()) {
@@ -244,8 +248,16 @@ func (n *funcType) buildFuncType(rscope resolveScope) (*ir.FuncType, *funcResolv
 	if ext.Nature.Unroll {
 		resultsOk = resultsOk && checkUnrollResultTypes(rscope, ext)
 	}
+	return ext, resultsOk
+}
+
+func (n *funcType) buildFuncType(rscope resolveScope) (*ir.FuncType, *funcResolveScope, bool) {
+	ext, ok := n.buildFuncSignature(rscope)
+	if !ok {
+		return ext, nil, false
+	}
 	fnscope, fnscopeOk := newFuncScope(rscope, ext)
-	return ext, fnscope, resultsOk && fnscopeOk && tParamsOk
+	return ext, fnscope, fnscopeOk
 }
 
 func (n *funcType) source() ast.Node {
@@ -253,7 +265,7 @@ func (n *funcType) source() ast.Node {
 }
 
 func (n *funcType) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
-	tp, _, ok := n.buildFuncType(rscope)
+	tp, ok := n.buildFuncSignature(rscope)
 	if !ok {
 		return nil, false
 	}

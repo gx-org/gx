@@ -144,15 +144,15 @@ func (d *decls) resolveAll(pkgScope *pkgResolveScope) bool {
 		pkgScope.unresolvedTypes[nType.ext] = nType.bType
 		ok = ok && nTypeOk
 	}
+	// Build all constants before variables so variable types can reference package constants.
+	if compEvalOk := d.buildConstants(pkgScope); !compEvalOk {
+		return false
+	}
 	// Build all variables.
 	for pNode := range iterToken[*varExpr](d.declarations, filterTok(token.VAR)) {
 		ext, vrOk := pNode.node.build(ibld)
 		ibld.Set(pNode, ext)
 		ok = ok && vrOk
-	}
-	// Build all constants.
-	if compEvalOk := d.buildConstants(pkgScope); !compEvalOk {
-		return false
 	}
 	// Resolve underlying types in declaration order.
 	// Types used before being resolved are resolved on demand (see resolveNamedType).

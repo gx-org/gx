@@ -1,0 +1,25 @@
+package namedtype05
+
+// Test options:
+// setStatic v int32 7
+
+const (
+	a T = 2
+	c   = B(4)
+	d   = T(a)
+)
+
+var v T
+
+type (
+	B T
+	T int32
+)
+
+func TestStaticVarAndChained() (T, B, T) {
+	return v, c, d
+	// Want:
+	// 0: T(7)
+	// 1: B(4)
+	// 2: T(2)
+}

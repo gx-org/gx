@@ -90,11 +90,15 @@ func (n *namedType) buildUnderlying(pkgScope *pkgResolveScope, nType *ir.NamedTy
 	typeParamsScope := newDefineScope(ephemeral, defineGenericParam)
 	genParams, tParamsOk := n.typeParams.buildFieldList(typeParamsScope)
 	if !tParamsOk {
+		nType.Underlying = invalidTypeExprVal
 		return false
 	}
 	nType.GenParams.SetFields(genParams)
 	var underOk bool
 	nType.Underlying, underOk = n.underlying.buildTypeExpr(ephemeral)
+	if nType.Underlying == nil {
+		nType.Underlying = invalidTypeExprVal
+	}
 	if structType, isStruct := ir.Underlying(nType.Underlying.Val()).(*ir.StructType); isStruct {
 		structType.GenParams = &nType.GenParams
 	}
@@ -104,10 +108,10 @@ func (n *namedType) buildUnderlying(pkgScope *pkgResolveScope, nType *ir.NamedTy
 // resolveNamedType builds the type parameters and the underlying type of a named type
 // declared in the package if they have not been built yet.
 //
-// Named types are resolved in declaration order. Specialising a generic type requires its
-// underlying type, so a generic type specialised before being resolved (for example by a
-// field of a structure declared before it, or by a package variable) is resolved on demand.
-func (s *pkgResolveScope) resolveNamedType(src ast.Node, nType *ir.NamedType) bool {
+// Named types are resolved in declaration order. Specialising a generic type or using a
+// named type in a package-level variable or constant requires its underlying type, so a
+// named type used before being resolved is resolved on demand.
+func (s *pkgResolveScope) resolveNamedType(src ast.Node, nType *ir.NamedType) (ok bool) {
 	bType, unresolved := s.unresolvedTypes[nType]
 	if !unresolved {
 		return true
@@ -116,8 +120,40 @@ func (s *pkgResolveScope) resolveNamedType(src ast.Node, nType *ir.NamedType) bo
 		return s.Err().Appendf(src, "invalid recursive type %s", nType.Name())
 	}
 	s.unresolvedTypes[nType] = nil
-	defer delete(s.unresolvedTypes, nType)
+	s.resolveDepth++
+	defer func() {
+		delete(s.unresolvedTypes, nType)
+		s.resolveDepth--
+		if s.resolveDepth == 0 && len(s.typeChecks) > 0 {
+			checks := s.typeChecks
+			s.typeChecks = nil
+			for _, check := range checks {
+				ok = check() && ok
+			}
+		}
+	}()
 	return bType.buildUnderlying(s, nType)
+}
+
+func (s *pkgResolveScope) isResolvingNamedType(typ ir.Type) bool {
+	nType, isNamed := typ.(*ir.NamedType)
+	if !isNamed {
+		return false
+	}
+	bType, unresolved := s.unresolvedTypes[nType]
+	return unresolved && bType == nil
+}
+
+func (s *pkgResolveScope) deferTypeCheck(check func() bool) {
+	s.typeChecks = append(s.typeChecks, check)
+}
+
+func resolveNamed(rscope resolveScope, src ast.Node, typ ir.Type) bool {
+	nType, isNamed := typ.(*ir.NamedType)
+	if !isNamed {
+		return true
+	}
+	return rscope.fileScope().resolveNamedType(src, nType)
 }
 
 func assignMethod(scope *fileResolveScope, ext *ir.NamedType, fn *irFunc) bool {

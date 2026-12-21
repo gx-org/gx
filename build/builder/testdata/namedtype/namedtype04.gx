@@ -1,0 +1,20 @@
+package namedtype04
+
+type T int32
+
+const (
+	a T = 2
+	b   = T(3)
+)
+
+func TestTypedConst() T {
+	return a
+	// Want:
+	// T(2)
+}
+
+func TestConvertedConst() T {
+	return b
+	// Want:
+	// T(3)
+}

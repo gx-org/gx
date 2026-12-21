@@ -78,6 +78,28 @@ func (x matrix) top() [3]float32 {
 }
 `,
 		},
+		testbuild.Decl{
+			Src: `
+type node struct { children []node }
+type recur func(recur)
+type recurNamed func(x recurNamed)
+type recurRes func() (r recurRes)
+type mutualStruct struct { f func(x mutualFunc) }
+type mutualFunc func(x mutualStruct)
+type fwd func(x Later)
+type fwdAxis func(n LaterInt, x [n]int32)
+type Later int32
+type LaterInt int
+type Node interface {
+	Parent() Node
+	With(n Node) (p Node)
+	Children() []Node
+}
+type S struct { xs [][2]Target }
+type F func([2]Target)
+type Target int32
+`,
+		},
 	)
 	typeA := &ir.NamedType{
 		FFile:      wantFile,
@@ -162,6 +184,53 @@ func g([2]float32) [2]float32
 func f(a A) A {
 	a.a = g(a.a)
 	return a
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type R R // ERROR invalid recursive type R
+const a R = 2
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type Bad[U missing] int32 // ERROR undefined: missing
+const a Bad[int32] = 2
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type Bad[U missing] int32 // ERROR undefined: missing
+func f() Bad {
+	return 2
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type R [][2]R // ERROR array of R not supported
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type F func([2]F) // ERROR array of F not supported
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type S struct { xs [][2]S } // ERROR array of S not supported
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type R [2]R // ERROR invalid recursive type R
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type Node interface {
+	Node // ERROR invalid recursive type Node
 }
 `,
 		},

@@ -89,6 +89,9 @@ func (n *callExpr) buildTypeCast(rscope resolveScope, callee ir.Expr, store ir.S
 	if typRef == nil {
 		return typeError(rscope, callee)
 	}
+	if !resolveNamed(rscope, callee.Node(), typRef.Val()) {
+		return invalidExpr(), false
+	}
 	if _, ok := checkTypeInstantiated(rscope, callee.Node(), typRef); !ok {
 		return invalidExpr(), false
 	}

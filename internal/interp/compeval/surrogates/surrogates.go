@@ -72,6 +72,9 @@ func (*invalid) Expr(ir.Evaluator, ast.Expr) ([]ir.Expr, error) {
 
 // New surrogate value given a path and a type.
 func New(path storepath.Path, typ ir.Type) (Element, error) {
+	if named, isNamed := typ.(*ir.NamedType); isNamed && named.Underlying == nil {
+		return NewInvalid(), fmterr.Internalf("cannot create surrogate for unresolved named type %s", named.Name())
+	}
 	switch typ.Kind() {
 	case irkind.String:
 		return NewString(path), nil
