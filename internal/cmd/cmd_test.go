@@ -136,3 +136,46 @@ func TestRunErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestGenbindErrors(t *testing.T) {
+	emptyDir := t.TempDir()
+	tests := []struct {
+		name       string
+		args       []string
+		wantStderr string
+	}{
+		{
+			name:       "unknown_language",
+			args:       []string{"genbind", "--language=unknown", "example.com/pkg"},
+			wantStderr: "gx genbind: cannot create bindings for language \"unknown\": no binder available; available binders are [cc go]\n",
+		},
+		{
+			name:       "missing_go_mod",
+			args:       []string{"genbind", "--modfile=" + emptyDir, "example.com/pkg"},
+			wantStderr: "gx genbind: cannot create local importer: module file go.mod not found\n",
+		},
+		{
+			name:       "no_package",
+			args:       []string{"genbind"},
+			wantStderr: "gx: accepts 1 arg(s), received 0\n",
+		},
+		{
+			name:       "unknown_flag",
+			args:       []string{"genbind", "--unknown", "example.com/pkg"},
+			wantStderr: "gx: unknown flag: --unknown\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cmdLine := "gx " + strings.Join(test.args, " ")
+			stderr, err := execute(t, test.args...)
+			// An error makes the gx binary exit with a non-zero status.
+			if err == nil {
+				t.Errorf("%s: got no error, want an error", cmdLine)
+			}
+			if stderr != test.wantStderr {
+				t.Errorf("%s: got standard error:\n%q\nwant:\n%q", cmdLine, stderr, test.wantStderr)
+			}
+		})
+	}
+}
