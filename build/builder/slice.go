@@ -61,7 +61,11 @@ func (n *sliceType) source() ast.Node {
 }
 
 func (n *sliceType) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
-	dtypeExpr, ok := n.dtype.buildTypeExpr(rscope)
+	var typScope resolveScope = rscope
+	if lscope, isLocal := rscope.(localScope); isLocal {
+		typScope = withDeferNamedType(lscope, true)
+	}
+	dtypeExpr, ok := n.dtype.buildTypeExpr(typScope)
 	return ir.TypeExpr(n.src, &ir.SliceType{
 		BaseType: ir.BaseType[ast.Expr]{Src: n.src},
 		Rank:     n.rank,

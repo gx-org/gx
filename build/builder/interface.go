@@ -123,7 +123,7 @@ func (s *iface) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
 	for _, method := range s.methods {
 		imeth := &ir.IMethod{Src: method.src}
 		var methOk bool
-		imeth.FType, _, methOk = method.fType.buildFuncType(newOwnerScope(rscope, imeth))
+		imeth.FType, methOk = method.fType.buildFuncSignature(newOwnerScope(rscope, imeth))
 		if !methOk {
 			ok = false
 			continue

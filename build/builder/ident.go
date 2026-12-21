@@ -65,6 +65,9 @@ func (n *ident) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
 	if typExpr == nil {
 		return typeError(rscope, idt)
 	}
+	if (!rscope.deferNamedType() || !rscope.fileScope().isResolvingNamedType(typExpr.Val())) && !resolveNamed(rscope, n.source(), typExpr.Val()) {
+		return invalidTypeExprVal, false
+	}
 	return checkTypeInstantiated(rscope, n.source(), typExpr)
 }
 

@@ -106,6 +106,9 @@ type (
 		// unresolvedTypes maps named types declared in the package to their builder node
 		// until their underlying type has been built. A nil value marks a type being resolved.
 		unresolvedTypes map[*ir.NamedType]*namedType
+		// resolveDepth tracks nested resolveNamedType calls; typeChecks run when it returns to 0.
+		resolveDepth int
+		typeChecks   []func() bool
 		// methods is a mapping from type name to method name to method
 		methods *ordered.Map[*ir.NamedType, *ordered.Map[string, *irFunc]]
 		// fileScopes maps a builder file to its scope.
@@ -243,6 +246,7 @@ type (
 		toDefineScope() *defineLocalScope
 		requireCompevalCall() bool
 		canBeGeneric() bool
+		deferNamedType() bool
 		irBuilder() irBuilder
 		// owner returns the declaration owning the IR built in the scope
 		// (e.g. a function or a named type) or nil if no declaration owns it.
@@ -308,6 +312,10 @@ func (s *fileResolveScope) requireCompevalCall() bool {
 }
 
 func (s *fileResolveScope) canBeGeneric() bool {
+	return false
+}
+
+func (s *fileResolveScope) deferNamedType() bool {
 	return false
 }
 
@@ -571,6 +579,22 @@ func newGenericTypeScope(parent resolveScope) *genericTypeScope {
 
 func (s *genericTypeScope) canBeGeneric() bool {
 	return true
+}
+
+type deferNamedTypeScope struct {
+	localScope
+	deferNamed bool
+}
+
+func (s *deferNamedTypeScope) deferNamedType() bool {
+	return s.deferNamed
+}
+
+func withDeferNamedType(lscope localScope, deferNamed bool) localScope {
+	if lscope.deferNamedType() == deferNamed {
+		return lscope
+	}
+	return &deferNamedTypeScope{localScope: lscope, deferNamed: deferNamed}
 }
 
 type arrayLitResolveScope struct {

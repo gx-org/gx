@@ -43,9 +43,21 @@ func (n *arrayType) source() ast.Node {
 
 func (n *arrayType) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
 	dtyp, dtypeOk := n.dtyp.buildTypeExpr(rscope)
-	if dtypeOk && !ir.IsDataType(dtyp.Val()) {
-		rscope.Err().Appendf(n.source(), "array of %s not supported", dtyp.SourceString(rscope.fileScope().File()))
-		dtypeOk = false
+	file := rscope.fileScope().File()
+	checkDataType := func() bool {
+		if ir.IsDataType(dtyp.Val()) {
+			return true
+		}
+		return rscope.Err().Appendf(n.source(), "array of %s not supported", dtyp.SourceString(file))
+	}
+	deferDataType := false
+	if dtypeOk {
+		if nType, isNamed := dtyp.Val().(*ir.NamedType); isNamed && nType.Underlying == nil {
+			// Defer IsDataType until the in-progress named type has its underlying type built.
+			deferDataType = true
+		} else {
+			dtypeOk = checkDataType()
+		}
 	}
 	lscope, ok := rscope.(localScope)
 	if !ok {
@@ -54,9 +66,14 @@ func (n *arrayType) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
 	// Note that rank.resolve() may return a new concrete rankNode instance if the rank was generic.
 	// In that case, we return a new instance of arrayType (see below) and keep the generic arrayType
 	// and rank unchanged so they can be specialized again for the next call.
-	rank, rankOk := n.rnk.build(lscope)
+	rank, rankOk := n.rnk.build(withDeferNamedType(lscope, false))
 	if !rankOk {
 		return invalidTypeExprVal, false
+	}
+	if deferDataType {
+		rscope.fileScope().deferTypeCheck(func() bool {
+			return !ir.IsValid(dtyp.Val()) || checkDataType()
+		})
 	}
 	arrayType := ir.NewArrayType(n.src, dtyp.Val(), rank)
 	return ir.TypeExpr(n.src, arrayType), dtypeOk

@@ -156,6 +156,9 @@ func (n *NamedType) SourceString(from *ir.File) string {
 	if underStruct, ok := n.under.(*Struct); ok {
 		return underStruct.SourceStringWithName(from, n.typ.ReferString(from))
 	}
+	if n.under != nil && n.under.Type() == n.typ {
+		return ir.DefineString(from, n.under)
+	}
 	return fmt.Sprintf("%s(%s)", n.typ.ReferString(from), ir.DefineString(from, n.under))
 }
 

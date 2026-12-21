@@ -31,6 +31,7 @@ type named struct {
 var (
 	_ engine.NamedType = (*named)(nil)
 	_ cmp.Canonical    = (*named)(nil)
+	_ ir.WithStore     = (*named)(nil)
 )
 
 var emptyStruct = &ir.StructType{
@@ -54,6 +55,10 @@ func newNamedType(path storepath.Path, typ *ir.NamedType) (Element, error) {
 		path:  path,
 		ntype: elements.NewNamedType(typ, under),
 	}, nil
+}
+
+func (n *named) Store() ir.Storage {
+	return n.path.Store()
 }
 
 func (n *named) Under() (ir.Element, error) {
