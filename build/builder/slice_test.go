@@ -194,6 +194,124 @@ func f(x [2][3][4]float32) ([3][4]float32, [2][3]float32, [2][3]float32, [3][4]f
 	)
 }
 
+func TestSliceGenericAxisLengths(t *testing.T) {
+	testbuild.Run(t,
+		testbuild.Decl{Src: `
+func f[K int, S []int](x [S[0]]float32, y [S[K+1]]float32) ([S[0]]float32, [S[1+K]]float32) {
+	i := 0
+	return [S[i]]float32(x), [S[1+K]]float32(y)
+}
+`},
+		testbuild.Decl{Src: `
+//gx:compeval
+func firstAxis(s []int) int { return s[0] }
+
+func f[S []int](x [firstAxis(S)]float32) [S[0]]float32 { return [S[0]]float32(x) }
+`},
+		testbuild.Decl{Src: `
+//gx:compeval
+func first[T any](s []T) T { return s[0] }
+
+//gx:compeval
+func tail[T any](s []T) []T { return s[1:] }
+
+func inner[S []int](x [first(S)]float32, y [tail(S)[0]]float32, z [tail(S)...]float32) ([S[0]]float32, [S[1:][0]]float32, [S[1:]...]float32) {
+	return [S[0]]float32(x), [S[1:][0]]float32(y), [S[1:]...]float32(z)
+}
+
+func outer[S []int](x [first(S)]float32, y [tail(S)[0]]float32, z [tail(S)...]float32) ([S[0]]float32, [S[1:][0]]float32, [S[1:]...]float32) {
+	return inner[S](x, y, z)
+}
+
+func test() ([2]float32, [3]float32, [3][4]float32) {
+	return outer[[]int{2, 3, 4}]([2]float32{1, 2}, [3]float32{1, 2, 3}, [3][4]float32{})
+}
+`},
+		testbuild.Decl{Src: `
+func f[S [][]int](x [S[0][1]]float32) [S[0][1]]float32 { return [S[0][1]]float32(x) }
+`},
+		testbuild.Decl{Src: `
+func f[K int, S []int](x [S[1:][0]]float32, y [S[:K][1]]float32, z [S[:][0]]float32) ([S[1:][0]]float32, [S[:K][1]]float32, [S[:][0]]float32) {
+	return [S[1:][0]]float32(x), [S[:K][1]]float32(y), [S[:][0]]float32(z)
+}
+`},
+		testbuild.Decl{Src: `
+func f[K, M int, S []int](
+	a [S[K+1:M][0]]float32,
+	b [S[K+1:M]...]float32,
+	c [S[1:3]...]float32,
+	d [S[1:][1:][0]]float32,
+	e [S[1:][1:]...]float32,
+) ([S[1+K:M][0]]float32, [S[1+K:M]...]float32, [S[1:3]...]float32, [S[1:][1:][0]]float32, [S[1:][1:]...]float32) {
+	return [S[1+K:M][0]]float32(a),
+		[S[1+K:M]...]float32(b),
+		[S[1:3]...]float32(c),
+		[S[1:][1:][0]]float32(d),
+		[S[1:][1:]...]float32(e)
+}
+
+func test() ([3]float32, [3][4]float32, [3][4]float32, [4]float32, [4][5]float32) {
+	return f[0, 3, []int{2, 3, 4, 5}]([3]float32{}, [3][4]float32{}, [3][4]float32{}, [4]float32{}, [4][5]float32{})
+}
+`},
+		testbuild.Decl{Src: `
+//gx:unroll
+func sliceIndexAxes(s []int) []int {
+	tail := s[1:]
+	mid := s[1:3]
+	return []int{s[0], tail[0], mid[1]}
+}
+
+func f[S []int](x [S[0]]float32, y [S[1:][0]]float32) (int32, [S[0]]float32, [S[1:][0]]float32) {
+	sum := int32(0)
+	for _, ax := range sliceIndexAxes(S) {
+		sum += int32(ax)
+	}
+	return sum, [S[0]]float32(x), [S[1:][0]]float32(y)
+}
+
+func test() (int32, [2]float32, [3]float32) {
+	return f[[]int{2, 3, 4}]([2]float32{1, 2}, [3]float32{1, 2, 3})
+}
+`},
+		testbuild.Decl{Src: `
+func f[K int, S []int](x [S[int(K)]]float32) [S[int(K)]]float32 {
+	return [S[int(K)]]float32(x) // ERROR cannot convert [S[int(K)]]float32 to [S[int(K)]]float32
+}
+`},
+		testbuild.Decl{Src: `
+func f[K int, S []int](x [S[int(K):][0]]float32) [S[int(K):][0]]float32 {
+	return [S[int(K):][0]]float32(x) // ERROR cannot convert [S[int(K):][0]]float32 to [S[int(K):][0]]float32
+}
+`},
+		testbuild.Decl{Src: `
+func f[S []int](x [S[1:][0]]float32) [S[2:][0]]float32 {
+	return [S[2:][0]]float32(x) // ERROR cannot convert [S[1:][0]]float32 to [S[2:][0]]float32
+}
+`},
+		testbuild.Decl{Src: `
+func f[S []int](x [S[:2][0]]float32) [S[0:2][0]]float32 {
+	return [S[0:2][0]]float32(x) // ERROR cannot convert [S[:2][0]]float32 to [S[0:2][0]]float32
+}
+`},
+		testbuild.Decl{Src: `
+func f[S []int](x [S[0]]float32) [S[1]]float32 {
+	return [S[1]]float32(x) // ERROR cannot convert [S[0]]float32 to [S[1]]float32
+}
+`},
+		testbuild.Decl{Src: `
+func f[S1, S2 []int](x [S1[0]]float32) [S2[0]]float32 {
+	return [S2[0]]float32(x) // ERROR cannot convert [S1[0]]float32 to [S2[0]]float32
+}
+`},
+		testbuild.Decl{Src: `
+func f[A, B int, S []int](x [S[A]]float32) [S[B]]float32 {
+	return [S[B]]float32(x) // ERROR cannot convert [S[A]]float32 to [S[B]]float32
+}
+`},
+	)
+}
+
 func TestSliceErrors(t *testing.T) {
 	testbuild.Run(t,
 		testbuild.Decl{

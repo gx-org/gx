@@ -1,0 +1,243 @@
+package surrogates
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/pkg/errors"
+	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irhelper"
+	"github.com/gx-org/gx/internal/algexpr"
+	"github.com/gx-org/gx/internal/interp/compeval/cmp"
+	"github.com/gx-org/gx/internal/interp/compeval/surrogates/storepath"
+	"github.com/gx-org/gx/interp/engine"
+	"github.com/gx-org/gx/src/gx/ast"
+)
+
+type stubBound struct {
+	engine.NumericalElement
+	id      string
+	typ     ir.Type
+	algErr  error
+	exprErr error
+	gotSrc  ast.Expr
+}
+
+func (b *stubBound) Type() ir.Type {
+	if b.typ != nil {
+		return b.typ
+	}
+	return ir.IntType()
+}
+
+func (b *stubBound) SourceString(*ir.File) string {
+	return b.id
+}
+
+func (b *stubBound) Expr(_ ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
+	b.gotSrc = src
+	if b.exprErr != nil {
+		return nil, b.exprErr
+	}
+	return []ir.Expr{irhelper.IntNumberAs(0, ir.IntType())}, nil
+}
+
+func (b *stubBound) AlgExpr(ir.Evaluator) (cmp.Expr, error) {
+	if b.algErr != nil {
+		return nil, b.algErr
+	}
+	return algexpr.NewSymbFrom(b, func(other ir.Element) bool {
+		otherB, ok := other.(*stubBound)
+		return ok && b.id == otherB.id
+	}, irhelper.IntNumberAs(0, ir.IntType())), nil
+}
+
+type nonCanonicalBound struct {
+	engine.NumericalElement
+}
+
+func (*nonCanonicalBound) Type() ir.Type { return ir.IntType() }
+
+type otherKey struct{}
+
+func (otherKey) Same(storepath.Key) bool { return false }
+
+func newTestEnv() *engine.Env {
+	return engine.NewEnv(nil, nil, func(*engine.Env) ir.Evaluator { return nil }, nil)
+}
+
+func newTestSlice(name string) *slice {
+	return newSliceType(storepath.NewVar(&ir.VarExpr{VName: &ast.Ident{Name: name}}), ir.IntSliceType())
+}
+
+func mustComparable(t *testing.T, id string) cmp.Comparable {
+	t.Helper()
+	expr, err := (&stubBound{id: id}).AlgExpr(nil)
+	if err != nil {
+		t.Fatalf("AlgExpr(%q) error = %v", id, err)
+	}
+	sim, err := expr.Simplify(nil)
+	if err != nil {
+		t.Fatalf("Simplify(%q) error = %v", id, err)
+	}
+	return sim
+}
+
+func TestComparableKeySame(t *testing.T) {
+	k1 := comparableKey{val: mustComparable(t, "1")}
+	k1Copy := comparableKey{val: mustComparable(t, "1")}
+	k2 := comparableKey{val: mustComparable(t, "2")}
+
+	if !k1.Same(k1Copy) {
+		t.Errorf("k1.Same(k1Copy) = false, want true")
+	}
+	if k1.Same(k2) {
+		t.Errorf("k1.Same(k2) = true, want false")
+	}
+	if k1.Same(otherKey{}) {
+		t.Errorf("k1.Same(otherKey{}) = true, want false")
+	}
+}
+
+func TestSliceEmptyAxes(t *testing.T) {
+	s := newTestSlice("S")
+	env := newTestEnv()
+	for _, axes := range [][]engine.SliceAxis{nil, {}} {
+		if _, err := s.Slice(env, &ir.SliceExpr{}, axes, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), "no axes") {
+			t.Errorf("Slice(axes=%v) error = %v, want no axes", axes, err)
+		}
+	}
+}
+
+func TestSliceAndIndexForwardsBoundASTSrc(t *testing.T) {
+	s := newTestSlice("S")
+	env := newTestEnv()
+
+	idxAST := &ast.BasicLit{Value: "0"}
+	idxStub := &stubBound{id: "0"}
+	if _, err := s.SliceAt(env, &ir.IndexExpr{Src: &ast.IndexExpr{}, Index: &ir.NumberInt{Src: idxAST}, Typ: ir.IntType()}, idxStub, ir.IntType()); err != nil {
+		t.Fatalf("SliceAt() unexpected error: %v", err)
+	}
+	if idxStub.gotSrc != idxAST {
+		t.Errorf("SliceAt forwarded src %p, want %p", idxStub.gotSrc, idxAST)
+	}
+
+	lowAST := &ast.BasicLit{Value: "1"}
+	highAST := &ast.BasicLit{Value: "3"}
+	lowStub := &stubBound{id: "1"}
+	highStub := &stubBound{id: "3"}
+	sliceExpr := &ir.SliceExpr{
+		Src:  &ast.SliceExpr{},
+		Axes: []ir.SliceAxis{{Low: &ir.NumberInt{Src: lowAST}, High: &ir.NumberInt{Src: highAST}}},
+		Typ:  ir.IntSliceType(),
+	}
+	if _, err := s.Slice(env, sliceExpr, []engine.SliceAxis{{Low: lowStub, High: highStub}}, ir.IntSliceType()); err != nil {
+		t.Fatalf("Slice() unexpected error: %v", err)
+	}
+	if lowStub.gotSrc != lowAST {
+		t.Errorf("Slice low forwarded src %p, want %p", lowStub.gotSrc, lowAST)
+	}
+	if highStub.gotSrc != highAST {
+		t.Errorf("Slice high forwarded src %p, want %p", highStub.gotSrc, highAST)
+	}
+}
+
+func TestSliceAndIndexFallbackUnique(t *testing.T) {
+	s := newTestSlice("S")
+	env := newTestEnv()
+
+	unknownBound := &stubBound{id: "u", typ: ir.UnknownType()}
+	nonCanonBound := &nonCanonicalBound{}
+
+	idxExpr := &ir.IndexExpr{Src: &ast.IndexExpr{}, Typ: ir.IntType()}
+	for _, bound := range []engine.NumericalElement{unknownBound, nonCanonBound} {
+		el1, err := s.SliceAt(env, idxExpr, bound, ir.IntType())
+		if err != nil {
+			t.Fatalf("SliceAt() unexpected error: %v", err)
+		}
+		el2, err := s.SliceAt(env, idxExpr, bound, ir.IntType())
+		if err != nil {
+			t.Fatalf("SliceAt() unexpected error: %v", err)
+		}
+		if el1.(*array).path.Same(el2.(*array).path) {
+			t.Errorf("SliceAt fallback paths unexpectedly matched for %v", bound)
+		}
+	}
+
+	sliceExpr := &ir.SliceExpr{Src: &ast.SliceExpr{}, Axes: []ir.SliceAxis{{}}, Typ: ir.IntSliceType()}
+	for _, axes := range [][]engine.SliceAxis{
+		{{Low: unknownBound}},
+		{{High: unknownBound}},
+		{{Low: nonCanonBound}},
+		{{High: nonCanonBound}},
+	} {
+		el1, err := s.Slice(env, sliceExpr, axes, ir.IntSliceType())
+		if err != nil {
+			t.Fatalf("Slice() unexpected error: %v", err)
+		}
+		el2, err := s.Slice(env, sliceExpr, axes, ir.IntSliceType())
+		if err != nil {
+			t.Fatalf("Slice() unexpected error: %v", err)
+		}
+		if el1.(*slice).path.Same(el2.(*slice).path) {
+			t.Errorf("Slice fallback paths unexpectedly matched for axes %+v", axes)
+		}
+	}
+}
+
+func TestSliceAndIndexExprErrors(t *testing.T) {
+	s := newTestSlice("S")
+	env := newTestEnv()
+	badExpr := &stubBound{id: "badExpr", exprErr: errors.New("expr boom")}
+	badAlg := &stubBound{id: "badAlg", algErr: errors.New("alg boom")}
+
+	if _, err := s.SliceAt(env, &ir.IndexExpr{Src: &ast.IndexExpr{}, Typ: ir.IntType()}, badExpr, ir.IntType()); err == nil || !strings.Contains(err.Error(), "expr boom") {
+		t.Errorf("SliceAt(exprErr) error = %v, want expr boom", err)
+	}
+	if _, err := s.SliceAt(env, &ir.IndexExpr{Src: &ast.IndexExpr{}, Typ: ir.IntType()}, badAlg, ir.IntType()); err == nil || !strings.Contains(err.Error(), "alg boom") {
+		t.Errorf("SliceAt(algErr) error = %v, want alg boom", err)
+	}
+	sliceExpr := &ir.SliceExpr{Src: &ast.SliceExpr{}, Axes: []ir.SliceAxis{{}}, Typ: ir.IntSliceType()}
+	if _, err := s.Slice(env, sliceExpr, []engine.SliceAxis{{Low: badExpr}}, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), "expr boom") {
+		t.Errorf("Slice(low=badExpr) error = %v, want expr boom", err)
+	}
+	if _, err := s.Slice(env, sliceExpr, []engine.SliceAxis{{High: badExpr}}, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), "expr boom") {
+		t.Errorf("Slice(high=badExpr) error = %v, want expr boom", err)
+	}
+	if _, err := s.Slice(env, sliceExpr, []engine.SliceAxis{{Low: badAlg}}, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), "alg boom") {
+		t.Errorf("Slice(low=badAlg) error = %v, want alg boom", err)
+	}
+	if _, err := s.Slice(env, sliceExpr, []engine.SliceAxis{{High: badAlg}}, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), "alg boom") {
+		t.Errorf("Slice(high=badAlg) error = %v, want alg boom", err)
+	}
+}
+
+func TestSliceAndIndexUseConcretizedType(t *testing.T) {
+	s := newTestSlice("S")
+	env := newTestEnv()
+	tParam := ir.NewGenericTypeParam(&ir.Field{Name: &ast.Ident{Name: "T"}})
+	tSlice := irhelper.SliceType(ir.TypeExpr(nil, tParam), 1)
+	unconcretizedIdx := &ir.IndexExpr{Src: &ast.IndexExpr{}, Typ: tParam}
+	unconcretizedSlice := &ir.SliceExpr{Src: &ast.SliceExpr{}, Axes: []ir.SliceAxis{{}}, Typ: tSlice}
+
+	for _, bound := range []engine.NumericalElement{
+		&stubBound{id: "0"},
+		&stubBound{id: "u", typ: ir.UnknownType()},
+	} {
+		idxEl, err := s.SliceAt(env, unconcretizedIdx, bound, ir.IntType())
+		if err != nil {
+			t.Fatalf("SliceAt(%v) unexpected error: %v", bound, err)
+		}
+		if got := idxEl.(*array).path.Expr().Type(); got != ir.IntType() {
+			t.Errorf("SliceAt(%v).path.Expr().Type() = %v, want %v", bound, got, ir.IntType())
+		}
+
+		sliceEl, err := s.Slice(env, unconcretizedSlice, []engine.SliceAxis{{Low: bound}}, ir.IntSliceType())
+		if err != nil {
+			t.Fatalf("Slice(%v) unexpected error: %v", bound, err)
+		}
+		if got := sliceEl.(*slice).path.Expr().Type(); got != ir.IntSliceType() {
+			t.Errorf("Slice(%v).path.Expr().Type() = %v, want %v", bound, got, ir.IntSliceType())
+		}
+	}
+}

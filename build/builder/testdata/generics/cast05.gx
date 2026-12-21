@@ -1,0 +1,39 @@
+package cast05
+
+func f[S []int](x [S[0]]float32) [S[0]]float32 {
+	return [S[0]]float32(x)
+}
+
+func TestCastIndexedGenericAxis() [2]float32 {
+	return f[[]int{2, 3}]([2]float32{1, 2})
+	// Want:
+	// [2]float32{1, 2}
+}
+
+func fRange[S []int](x [S[1:][0]]float32) [S[1:][0]]float32 {
+	return [S[1:][0]]float32(x)
+}
+
+func TestCastSlicedGenericAxis() [3]float32 {
+	return fRange[[]int{2, 3, 4}]([3]float32{1, 2, 3})
+	// Want:
+	// [3]float32{1, 2, 3}
+}
+
+func fRangeShape[S []int](x [S[1:]...]float32) [S[1:]...]float32 {
+	return [S[1:]...]float32(x)
+}
+
+func TestCastSlicedGenericShape() [3][4]float32 {
+	return fRangeShape[[]int{2, 3, 4}]([3][4]float32{
+		{1, 2, 3, 4},
+		{5, 6, 7, 8},
+		{9, 10, 11, 12},
+	})
+	// Want:
+	// [3][4]float32{
+	// 	{1, 2, 3, 4},
+	// 	{5, 6, 7, 8},
+	// 	{9, 10, 11, 12},
+	// }
+}
