@@ -122,3 +122,38 @@ func NewVecPairF32() VecPair[float32, vecPairSize] {
 func (p VecPair[T, Size]) Add(x [Size]T) [Size]T {
 	return p.First + p.Second + x
 }
+
+// Box is a generic structure storing an array of float32 given its shape.
+type Box[Shape []int] struct {
+	Data [Shape...]float32
+}
+
+// NewBox returns a Box structure given its shape.
+func NewBox[Shape []int](data [Shape...]float32) Box[Shape] {
+	return Box[Shape]{Data: data}
+}
+
+// Scaled returns the box data multiplied by scale.
+func (b Box[Shape]) Scaled(scale float32) [Shape...]float32 {
+	return b.Data * [Shape...]float32(scale)
+}
+
+// Add returns the sum of two boxes with the same shape.
+func (b Box[Shape]) Add(other Box[Shape]) Box[Shape] {
+	return Box[Shape]{Data: b.Data + other.Data}
+}
+
+// Double returns a Box whose data is doubled.
+func (b Box[Shape]) Double() Box[Shape] {
+	return Box[Shape]{Data: b.Data + b.Data}
+}
+
+// Zero returns a zeroed Box with the same shape.
+func (b Box[Shape]) Zero() Box[Shape] {
+	return Box[Shape]{}
+}
+
+// Shift returns a Box whose data is shifted by delta.
+func (b Box[Shape]) Shift(delta float32) Box[Shape] {
+	return Box[Shape]{Data: b.Data + [Shape...]float32(delta)}
+}

@@ -104,6 +104,8 @@ type GenericFuncs struct {
 
 	AddStVecs genericAddStVecsGParam0
 
+	NewBox genericNewBoxGParam0
+
 	AddPair genericAddPairGParam0
 }
 
@@ -131,6 +133,7 @@ type Funcs struct {
 	cacheIdentityArray2DF32 func(arg0 types.Array[float32]) (_ types.Array[float32], err error)
 	cacheNewStVec           func(arg0 types.Array[float32]) (_ *StVec, err error)
 	cacheAddStVecs          func(arg0 *StVec, arg1 *StVec) (_ *StVec, err error)
+	cacheNewBox             func(arg0 types.Array[float32]) (_ *Box, err error)
 	cacheAddPair            func() (_ types.Atom[int], err error)
 }
 
@@ -156,6 +159,7 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 	handle.GFuncs.IdentityArray2DF32 = genericIdentityArray2DF32GParam0{handle: handle}
 	handle.GFuncs.NewStVec = genericNewStVecGParam0{handle: handle}
 	handle.GFuncs.AddStVecs = genericAddStVecsGParam0{handle: handle}
+	handle.GFuncs.NewBox = genericNewBoxGParam0{handle: handle}
 	handle.GFuncs.AddPair = genericAddPairGParam0{handle: handle}
 
 	// Build dependencies.
@@ -209,6 +213,10 @@ func Build(dev *core.DeviceSetup) (*PackageHandle, error) {
 		return nil, err
 	}
 	handle.GFuncs.AddStVecs.cache, err = handle.NewFunc("", "AddStVecs")
+	if err != nil {
+		return nil, err
+	}
+	handle.GFuncs.NewBox.cache, err = handle.NewFunc("", "NewBox")
 	if err != nil {
 		return nil, err
 	}
@@ -747,6 +755,167 @@ func (h *handleStVec) SetField(field *ir.Field, val types.Bridge) error {
 
 	default:
 		return errors.Errorf("structure StVec has no field %q", name)
+	}
+
+}
+
+// handleBox stores the backend handles of Box.
+type handleBox struct {
+	pkg   *Funcs
+	struc *ir.NamedType
+	owner *Box
+}
+
+// Type of the value.
+func (h *handleBox) Type() ir.Type {
+	return h.struc
+}
+
+// NamedType returns the intermediate representation of the type.
+func (h *handleBox) NamedType() *ir.NamedType {
+	return h.struc
+}
+
+// Bridger returns the Go object owning this handle.
+func (h *handleBox) Bridger() types.Bridger {
+	return h.owner
+}
+
+// String representation of the handle.
+func (h *handleBox) String() string {
+	bld := strings.Builder{}
+	bld.WriteString("Box{\n")
+
+	fmt.Fprintf(&bld, "%s:%s\n", "Data", any(h.owner.Data).(fmt.Stringer).String())
+
+	bld.WriteString("}")
+	return bld.String()
+}
+
+// Box stores the handle of Box on a device.
+type Box struct {
+	handle handleBox
+	value  *elements.NamedType
+
+	Data types.Array[float32]
+}
+
+var (
+	_ types.Bridger      = (*Box)(nil)
+	_ types.StructBridge = (*handleBox)(nil)
+)
+
+// StructValue returns the GX value of the structure.
+func (h *handleBox) StructValue() *elements.Struct {
+	return h.owner.value.Underlying().(*elements.Struct)
+}
+
+// GXValue returns the GX value of the structure
+// after setting its fields to the non-nil fields of the Go structure.
+func (h *handleBox) GXValue() hostio.Value {
+	structVal := h.StructValue()
+	if h.owner.Data != nil {
+		structVal.SetField("Data", h.owner.Data.Bridge().GXValue())
+	}
+	return h.owner.value
+}
+
+// MarshalBox populates the receiver fields with device handles.
+func (t *Types) MarshalBox(val hostio.Value) (s *Box, err error) {
+	s = t.NewBox()
+	var ok bool
+	s.value, ok = val.(*elements.NamedType)
+	if !ok {
+		err = errors.Errorf("cannot use handle to set Box: %T is not a %s", val, reflect.TypeFor[*elements.NamedType]())
+		return
+	}
+	structVal, ok := s.value.Underlying().(*elements.Struct)
+	if !ok {
+		err = errors.Errorf("incorrect underlying value for named type Box: %T is not a %s", val, reflect.TypeFor[*elements.Struct]().Name())
+		return
+	}
+	fields := make([]hostio.Value, structVal.StructType().NumFields())
+	for i, field := range structVal.StructType().Fields.Fields() {
+		fieldElement := structVal.FieldValue(field.Name.Name)
+		fields[i], ok = fieldElement.(hostio.Value)
+		if !ok {
+			err = errors.Errorf("cannot use field %s of type %T: not a GX value", field.Name.Name, fieldElement)
+			return
+		}
+	}
+
+	field0Value, ok := fields[0].(hostio.Array)
+	if !ok {
+		err = errors.Errorf("cannot cast %T to %s", fields[0], reflect.TypeFor[*hostio.DeviceArray]().Name())
+		return
+	}
+	field0 := types.NewArray[float32](field0Value)
+
+	s.Data = field0
+	return
+}
+
+func (s Box) String() string {
+	return s.handle.String()
+}
+
+// Bridge returns the bridge between the Go value and the GX value.
+func (s *Box) Bridge() types.Bridge { return &s.handle }
+
+// NewBox returns a handle on named type Box.
+func (t *Types) NewBox() *Box {
+	s := &Box{}
+	typ := t.handle.IR().Decls.TypeByName("Box")
+	s.handle = handleBox{
+		pkg:   &t.handle.Funcs,
+		struc: typ,
+		owner: s,
+	}
+
+	structVal, err := elements.NewStruct(ir.Underlying(typ).(*ir.StructType), nil)
+	if err != nil {
+		panic(err)
+	}
+	s.value = elements.NewNamedType(typ, structVal)
+
+	return s
+}
+
+var _ types.Bridge = (*handleBox)(nil)
+
+func (h *handleBox) NewFromField(field *ir.Field) (types.Bridge, error) {
+	name := field.Name.Name
+	switch name {
+	case "Data":
+		return nil, errors.Errorf("cannot create a new instance for field Data: type types.Array[float32] not supported")
+
+	default:
+		return nil, errors.Errorf("structure Box has no field %q", name)
+	}
+}
+
+// SetField sets a field in the structure.
+func (h *handleBox) SetField(field *ir.Field, val types.Bridge) error {
+
+	name := field.Name.Name
+	structVal, ok := h.owner.value.Underlying().(*elements.Struct)
+	if !ok {
+		return fmt.Errorf("incorrect underlying value for named type Box: %T is not a %s", val, reflect.TypeFor[*elements.Struct]().Name())
+	}
+	switch name {
+
+	case "Data":
+		bridger := val.Bridger()
+		fieldValue, ok := bridger.(types.Array[float32])
+		if !ok {
+			return errors.Errorf("cannot set field Data: cannot cast %T to types.Array[float32]", bridger)
+		}
+		h.owner.Data = fieldValue
+		structVal.SetField("Data", val.GXValue())
+		return nil
+
+	default:
+		return errors.Errorf("structure Box has no field %q", name)
 	}
 
 }
@@ -1771,6 +1940,83 @@ func (g *Funcs) AddStVecs(arg0 *StVec, arg1 *StVec) (_ *StVec, err error) {
 		}
 	}
 	return g.cacheAddStVecs(arg0, arg1)
+}
+
+// compileNewBox compiles NewBox for the values of its generic parameters set in cache
+// and returns a function running the compiled code.
+func compileNewBox(handle *PackageHandle, cache core.Func) (func(arg0 types.Array[float32]) (_ *Box, err error), error) {
+	var rn grapheval.CompiledFunc
+	rn, compileErr := cache.Compile()
+	if compileErr != nil {
+		return nil, compileErr
+	}
+	// The error result of the returned function is named err because
+	// the code processing the outputs below assigns its errors to err.
+	return func(arg0 types.Array[float32]) (_ *Box, err error) {
+		callArgs := core.GXValues(
+			arg0, // data [Shape...]float32
+		)
+		var outputs []hostio.Value
+		outputs, err = rn.Run(nil, callArgs, handle.Tracer())
+		if err != nil {
+			return
+		}
+
+		t := handle.Types
+
+		var out0 *Box
+		out0, err = t.MarshalBox(outputs[0])
+		if err != nil {
+			return
+		}
+
+		return out0, nil
+	}, nil
+}
+
+// genericNewBoxGParam0 specialises the generic parameter Shape of NewBox.
+type genericNewBoxGParam0 struct {
+	handle *PackageHandle
+	cache  core.Func
+}
+
+// Spec sets the value of the generic parameter Shape
+// and returns NewBox compiled for the values of its generic parameters.
+func (gf *genericNewBoxGParam0) Spec(gen0 []int) (func(arg0 types.Array[float32]) (_ *Box, err error), error) {
+	cache, buildErr := gf.cache.BuildGen(types.ArrayInt(gen0).Bridge().GXValue())
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return compileNewBox(gf.handle, cache)
+}
+
+// Infer infers the values of the remaining generic parameters from the arguments
+// and returns NewBox compiled for the values of its generic parameters.
+func (gf *genericNewBoxGParam0) Infer(arg0 types.Array[float32]) (func(arg0 types.Array[float32]) (_ *Box, err error), error) {
+	genValues, inferErr := gf.cache.Infer(core.GXValues(arg0))
+	if inferErr != nil {
+		return nil, inferErr
+	}
+	// Set the inferred values of the remaining generic parameters.
+	cache := gf.cache
+	for _, genValue := range genValues {
+		var buildErr error
+		if cache, buildErr = cache.BuildGen(genValue); buildErr != nil {
+			return nil, buildErr
+		}
+	}
+	return compileNewBox(gf.handle, cache)
+}
+
+// NewBox returns a Box structure given its shape.
+func (g *Funcs) NewBox(arg0 types.Array[float32]) (_ *Box, err error) {
+	if g.cacheNewBox == nil {
+		g.cacheNewBox, err = g.handle.GFuncs.NewBox.Infer(arg0)
+		if err != nil {
+			return
+		}
+	}
+	return g.cacheNewBox(arg0)
 }
 
 // compileAddPair compiles AddPair for the values of its generic parameters set in cache

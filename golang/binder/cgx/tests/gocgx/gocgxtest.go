@@ -625,6 +625,55 @@ func TestGenericStructMethods(t *testing.T) {
 	checkMethodParams(C.cgx_function(inferredScaleByFirst), C.CGX_FLOAT32)
 	runMethodWant(C.cgx_function(inferredScaleByFirst), C.cgx_value(stVecValues[0]), "DeviceArray{DeviceID: 0}: [3]float32{3, 6, 9}", C.cgx_value(scaleVec))
 
+	// Specialised Box[[]int{2, 3}] binds slice shape parameter Shape across all methods.
+	newBox, err := FindFunction(genpkg, "NewBox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(newBox))
+	boxShape, err := Send(dev, C.CGX_INT64, []int64{2, 3}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(boxShape))
+	boxInit, err := Send(dev, C.CGX_FLOAT32, []float32{1, 2, 3, 4, 5, 6}, 2, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(boxInit))
+	boxValues, err := RunFunc(newBox, boxShape, boxInit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ReleaseValues(boxValues)
+	boxType := C.cgx_value_get_type(C.cgx_package(genpkg), C.cgx_value(boxValues[0]))
+	defer C.cgx_release_reference(C.cgx_handle(boxType))
+	checkTypeMethods(boxType, map[string][]C.enum_cgx_value_kind{
+		"Scaled": {C.CGX_FLOAT32},
+		"Add":    {C.CGX_INVALID},
+		"Double": {},
+		"Zero":   {},
+		"Shift":  {C.CGX_FLOAT32},
+	})
+	scalarTwo := C.cgx_value_new_float32(C.cgx_device(dev), 2)
+	checkCError(scalarTwo.error, "cgx_value_new_float32(2)")
+	defer C.cgx_release_reference(scalarTwo.value)
+	boxScaled := findMethod(boxType, "Scaled")
+	defer C.cgx_release_reference(C.cgx_handle(boxScaled))
+	runMethodWant(boxScaled, C.cgx_value(boxValues[0]), "DeviceArray{DeviceID: 0}: [2][3]float32{\n\t{2, 4, 6},\n\t{8, 10, 12},\n}", scalarTwo.value)
+	boxDouble := findMethod(boxType, "Double")
+	defer C.cgx_release_reference(C.cgx_handle(boxDouble))
+	runMethodWant(boxDouble, C.cgx_value(boxValues[0]), "generics.Box[[]int{2, 3}]{\n\tData: DeviceArray{DeviceID: 0}: [2][3]float32{\n\t\t{2, 4, 6},\n\t\t{8, 10, 12},\n\t},\n}")
+	boxShift := findMethod(boxType, "Shift")
+	defer C.cgx_release_reference(C.cgx_handle(boxShift))
+	runMethodWant(boxShift, C.cgx_value(boxValues[0]), "generics.Box[[]int{2, 3}]{\n\tData: DeviceArray{DeviceID: 0}: [2][3]float32{\n\t\t{3, 4, 5},\n\t\t{6, 7, 8},\n\t},\n}", scalarTwo.value)
+	boxAdd := findMethod(boxType, "Add")
+	defer C.cgx_release_reference(C.cgx_handle(boxAdd))
+	runMethodWant(boxAdd, C.cgx_value(boxValues[0]), "generics.Box[[]int{2, 3}]{\n\tData: DeviceArray{DeviceID: 0}: [2][3]float32{\n\t\t{2, 4, 6},\n\t\t{8, 10, 12},\n\t},\n}", C.cgx_value(boxValues[0]))
+	boxZero := findMethod(boxType, "Zero")
+	defer C.cgx_release_reference(C.cgx_handle(boxZero))
+	runMethodWant(boxZero, C.cgx_value(boxValues[0]), "generics.Box[[]int{2, 3}]{\n\tData: DeviceArray{DeviceID: 0}: [2][3]float32{\n\t\t{0, 0, 0},\n\t\t{0, 0, 0},\n\t},\n}")
+
 	// Unspecialised package types exclude receiver type parameters and keep method generic ones,
 	// and reject calling, specialising, or inferring methods before the receiver type is specialised.
 	findPackageType := func(name string) C.cgx_type {
@@ -671,6 +720,15 @@ func TestGenericStructMethods(t *testing.T) {
 			inferArg:   xVector,
 			recv:       C.cgx_value(pairValues[0]),
 			runArgs:    []C.cgx_value{C.cgx_value(xVector)},
+		},
+		{
+			typeName:   "Box",
+			methodName: "Scaled",
+			wantDTypes: []C.enum_cgx_value_kind{C.CGX_FLOAT32},
+			specArg:    boxShape,
+			inferArg:   Value(scalarTwo.value),
+			recv:       C.cgx_value(boxValues[0]),
+			runArgs:    []C.cgx_value{scalarTwo.value},
 		},
 	} {
 		pkgType := findPackageType(testCase.typeName)
