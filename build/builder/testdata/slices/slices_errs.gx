@@ -45,3 +45,75 @@ func testSetIncorrectAxisSize() [2][2]int32 {
 	a = set(a, [3]int32{}, 0) // ERROR cannot set array
 	return a
 }
+
+type MyInt int
+
+func testSliceNamedInt(x MyInt) MyInt {
+	return x[0:1] // ERROR cannot slice x (MyInt)
+}
+
+func pair() (int, int) {
+	return 1, 2
+}
+
+func testSliceBoundMultiValueLow(s []int) []int {
+	return s[pair():] // ERROR multiple-value (value of type (int, int)) in single-value context
+}
+
+func testSliceBoundMultiValueHigh(s []int) []int {
+	return s[:pair()] // ERROR multiple-value (value of type (int, int)) in single-value context
+}
+
+func testSliceBoundFloat(s []int) []int {
+	return s[float32(1):] // ERROR slice index float32(1) (of type float32) must be integer
+}
+
+func testSliceBoundFloat64(s []int) []int {
+	return s[:float64(2)] // ERROR slice index float64(2) (of type float64) must be integer
+}
+
+func testSliceBoundUntypedFloat(s []int) []int {
+	return s[1.5:] // ERROR cannot use 1.5 (untyped FLOAT constant) as int64 value
+}
+
+func testSliceBoundString(s []int) []int {
+	return s[:"a"] // ERROR slice index "a" (of type string) must be integer
+}
+
+func testSliceBoundBool(s []int) []int {
+	return s[true:] // ERROR slice index true (of type bool) must be integer
+}
+
+//gx:compeval
+func sliceLen(s []int) int {
+	return len(s)
+}
+
+func testSliceCompevalNegativeLow() [sliceLen([]int{1, 2}[-1:])]int32 { // ERROR lower slice bound out of range [-1:2]
+	return [0]int32{}
+}
+
+func testSliceCompevalOOBLow() [sliceLen([]int{1, 2}[3:])]int32 { // ERROR lower slice bound out of range [3:2]
+	return [0]int32{}
+}
+
+func testSliceCompevalNegativeHigh() [sliceLen([]int{1, 2}[:-1])]int32 { // ERROR higher slice bound out of range [:-1] with 2 elements
+	return [0]int32{}
+}
+
+func testSliceCompevalOOBHigh() [sliceLen([]int{1, 2}[:3])]int32 { // ERROR higher slice bound out of range [:3] with 2 elements
+	return [0]int32{}
+}
+
+func testSliceCompevalLowGreaterThanHigh() [sliceLen([]int{1, 2, 3}[2:1])]int32 { // ERROR invalid slice bounds: 2 > 1
+	return [0]int32{}
+}
+
+func testSliceTypeAsExpr() int {
+	_ = []int // ERROR []int (type) is not an expression
+	return 0
+}
+
+func testSliceCastIncompatible(x MyInt) []int {
+	return []int(x) // ERROR cannot convert MyInt to []int
+}

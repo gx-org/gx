@@ -10,10 +10,12 @@ import (
 	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/build/ir/irhelper"
 	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
+	"github.com/gx-org/gx/src/gx/ast"
 )
 
 type testInt int32
@@ -130,6 +132,223 @@ func TestSliceEmptyAxes(t *testing.T) {
 	if _, err := s.Slice(nil, &ir.SliceExpr{}, nil, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), "no axes") {
 		t.Errorf("Slice(nil axes) error = %v, want no axes", err)
 	}
+}
+
+func TestSliceBounds(t *testing.T) {
+	nonEmpty := mustSlice(t, testInt(1), testInt(2), testInt(3))
+	empty := mustSlice(t)
+	cases := []struct {
+		name    string
+		slice   *elements.Slice
+		low     engine.NumericalElement
+		high    engine.NumericalElement
+		wantStr string
+		wantErr string
+	}{
+		{
+			name:    "low_equal_len_non_empty",
+			slice:   nonEmpty,
+			low:     intConstEl(t, 3),
+			wantStr: "[]int{}",
+		},
+		{
+			name:    "low_and_high_equal_len_non_empty",
+			slice:   nonEmpty,
+			low:     intConstEl(t, 3),
+			high:    intConstEl(t, 3),
+			wantStr: "[]int{}",
+		},
+		{
+			name:    "low_equal_len_empty",
+			slice:   empty,
+			low:     intConstEl(t, 0),
+			wantStr: "[]int{}",
+		},
+		{
+			name:    "low_and_high_zero_empty",
+			slice:   empty,
+			low:     intConstEl(t, 0),
+			high:    intConstEl(t, 0),
+			wantStr: "[]int{}",
+		},
+		{
+			name:    "valid_subslice",
+			slice:   nonEmpty,
+			low:     intConstEl(t, 1),
+			high:    intConstEl(t, 3),
+			wantStr: "[]int{2, 3}",
+		},
+		{
+			name:    "negative_low",
+			slice:   nonEmpty,
+			low:     intConstEl(t, -1),
+			wantErr: "lower slice bound out of range [-1:3]",
+		},
+		{
+			name:    "oob_low",
+			slice:   nonEmpty,
+			low:     intConstEl(t, 4),
+			wantErr: "lower slice bound out of range [4:3]",
+		},
+		{
+			name:    "oob_low_empty",
+			slice:   empty,
+			low:     intConstEl(t, 1),
+			wantErr: "lower slice bound out of range [1:0]",
+		},
+		{
+			name:    "negative_high",
+			slice:   nonEmpty,
+			high:    intConstEl(t, -1),
+			wantErr: "higher slice bound out of range [:-1] with 3 elements",
+		},
+		{
+			name:    "oob_high",
+			slice:   nonEmpty,
+			high:    intConstEl(t, 4),
+			wantErr: "higher slice bound out of range [:4] with 3 elements",
+		},
+		{
+			name:    "low_greater_than_high",
+			slice:   nonEmpty,
+			low:     intConstEl(t, 2),
+			high:    intConstEl(t, 1),
+			wantErr: "invalid slice bounds: 2 > 1",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.slice.Slice(nil, &ir.SliceExpr{}, []engine.SliceAxis{{Low: tc.low, High: tc.high}}, ir.IntSliceType())
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Slice() = (%v, %v), want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Slice() unexpected error: %v", err)
+			}
+			gotSlice, ok := got.(*elements.Slice)
+			if !ok {
+				t.Fatalf("Slice() returned %T, want *elements.Slice", got)
+			}
+			if gotStr := gotSlice.DefineString(nil); gotStr != tc.wantStr {
+				t.Errorf("Slice() = %q, want %q", gotStr, tc.wantStr)
+			}
+		})
+	}
+}
+
+func TestSliceNamedAndVarArgsType(t *testing.T) {
+	file := &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("slicetest")}}
+	sliceType := ir.IntSliceType()
+	mySliceType := &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("MySlice")},
+		FFile:      file,
+		Underlying: ir.TypeExpr(nil, sliceType),
+	}
+	outerSliceType := &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("OuterSlice")},
+		FFile:      file,
+		Underlying: ir.TypeExpr(nil, mySliceType),
+	}
+	varArgsType := &ir.VarArgsType{
+		Typ: sliceType,
+	}
+	src := mustSlice(t, testInt(1), testInt(2), testInt(3))
+
+	t.Run("single_named_type", func(t *testing.T) {
+		got, err := src.Slice(nil, &ir.SliceExpr{}, []engine.SliceAxis{{Low: intConstEl(t, 1)}}, mySliceType)
+		if err != nil {
+			t.Fatalf("Slice() unexpected error: %v", err)
+		}
+		named, ok := got.(*elements.NamedType)
+		if !ok {
+			t.Fatalf("Slice() returned %T, want *elements.NamedType", got)
+		}
+		if named.Type() != mySliceType {
+			t.Errorf("named.Type() = %v, want %v", named.Type(), mySliceType)
+		}
+		under, ok := named.Underlying().(*elements.Slice)
+		if !ok {
+			t.Fatalf("named.Underlying() returned %T, want *elements.Slice", named.Underlying())
+		}
+		if under.Type() != sliceType {
+			t.Errorf("under.Type() = %v, want %v", under.Type(), sliceType)
+		}
+		if gotStr, wantStr := under.DefineString(nil), "[]int{2, 3}"; gotStr != wantStr {
+			t.Errorf("under.DefineString(nil) = %q, want %q", gotStr, wantStr)
+		}
+		if gotStr, wantStr := named.SourceString(file), "MySlice([]int{2, 3})"; gotStr != wantStr {
+			t.Errorf("named.SourceString(file) = %q, want %q", gotStr, wantStr)
+		}
+	})
+
+	t.Run("nested_named_type", func(t *testing.T) {
+		got, err := src.Slice(nil, &ir.SliceExpr{}, []engine.SliceAxis{{Low: intConstEl(t, 1), High: intConstEl(t, 2)}}, outerSliceType)
+		if err != nil {
+			t.Fatalf("Slice() unexpected error: %v", err)
+		}
+		outer, ok := got.(*elements.NamedType)
+		if !ok {
+			t.Fatalf("Slice() returned %T, want *elements.NamedType", got)
+		}
+		if outer.Type() != outerSliceType {
+			t.Errorf("outer.Type() = %v, want %v", outer.Type(), outerSliceType)
+		}
+		inner, ok := outer.Underlying().(*elements.NamedType)
+		if !ok {
+			t.Fatalf("outer.Underlying() returned %T, want *elements.NamedType", outer.Underlying())
+		}
+		if inner.Type() != mySliceType {
+			t.Errorf("inner.Type() = %v, want %v", inner.Type(), mySliceType)
+		}
+		under, ok := inner.Underlying().(*elements.Slice)
+		if !ok {
+			t.Fatalf("inner.Underlying() returned %T, want *elements.Slice", inner.Underlying())
+		}
+		if under.Type() != sliceType {
+			t.Errorf("under.Type() = %v, want %v", under.Type(), sliceType)
+		}
+		if gotStr, wantStr := under.DefineString(nil), "[]int{2}"; gotStr != wantStr {
+			t.Errorf("under.DefineString(nil) = %q, want %q", gotStr, wantStr)
+		}
+	})
+
+	t.Run("varargs_type", func(t *testing.T) {
+		got, err := src.Slice(nil, &ir.SliceExpr{}, []engine.SliceAxis{{Low: intConstEl(t, 1)}}, varArgsType)
+		if err != nil {
+			t.Fatalf("Slice() unexpected error: %v", err)
+		}
+		gotSlice, ok := got.(*elements.Slice)
+		if !ok {
+			t.Fatalf("Slice() returned %T, want *elements.Slice", got)
+		}
+		if gotSlice.Type() != sliceType {
+			t.Errorf("gotSlice.Type() = %v, want %v", gotSlice.Type(), sliceType)
+		}
+		if gotStr, wantStr := gotSlice.DefineString(nil), "[]int{2, 3}"; gotStr != wantStr {
+			t.Errorf("gotSlice.DefineString(nil) = %q, want %q", gotStr, wantStr)
+		}
+	})
+
+	t.Run("partial_named_type_nil_underlying", func(t *testing.T) {
+		partialType := &ir.NamedType{
+			Src:   &ast.TypeSpec{Name: irhelper.IdentAST("PartialSlice")},
+			FFile: file,
+		}
+		got := elements.WrapNamedType(partialType, src)
+		named, ok := got.(*elements.NamedType)
+		if !ok {
+			t.Fatalf("WrapNamedType() returned %T, want *elements.NamedType", got)
+		}
+		if named.Type() != partialType {
+			t.Errorf("named.Type() = %v, want %v", named.Type(), partialType)
+		}
+		if named.Underlying() != src {
+			t.Errorf("named.Underlying() = %v, want %v", named.Underlying(), src)
+		}
+	})
 }
 
 type fakeUnknownShaper struct {

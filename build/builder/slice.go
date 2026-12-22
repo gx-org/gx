@@ -19,7 +19,6 @@ import (
 	"strings"
 
 	"github.com/gx-org/gx/build/ir"
-	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -151,25 +150,39 @@ func buildBound(rscope resolveScope, b exprNode) (ir.Expr, bool) {
 	if b == nil {
 		return nil, true
 	}
-	ext, ok := b.buildExpr(rscope)
+	ext, ok := buildExpr(rscope, b)
 	if !ok {
-		return ext, ok
+		return ext, false
 	}
-	if !irkind.IsNumber(ext.Type().Kind()) {
-		return ext, ok
+	if !checkSingleValue(rscope, b.source(), ext) {
+		return ext, false
 	}
-	return castNilAndNumber(rscope, ext, ir.DefaultIntType)
+	ext, ok = castNilAndNumber(rscope, ext, ir.DefaultIntType)
+	if !ok {
+		return ext, false
+	}
+	if !ir.IsIndexType(ext.Type()) {
+		from := rscope.fileScope().File()
+		return ext, rscope.Err().Appendf(b.source(), "slice index %s (of type %s) must be integer", ext.SourceString(from), ext.Type().ReferString(from))
+	}
+	return ext, true
 }
+
 func (n *sliceExpr) buildExpr(rscope resolveScope) (ir.Expr, bool) {
 	ext := &ir.SliceExpr{Src: n.src, Typ: ir.InvalidType()}
 	var xOk bool
-	ext.X, xOk = n.x.buildExpr(rscope)
-	if xOk && ext.X.Type().Kind() != irkind.Slice {
-		from := rscope.fileScope().File()
-		xOk = rscope.Err().Appendf(ext.Node(), "cannot slice %s (%s)", ext.X.SourceString(from), ext.X.Type().ReferString(from))
-	}
+	ext.X, xOk = buildExpr(rscope, n.x)
 	if xOk {
-		ext.Typ = ext.X.Type()
+		resultType := ext.X.Type()
+		switch xTypeT := ir.Underlying(resultType).(type) {
+		case *ir.SliceType:
+			ext.Typ = resultType
+		case *ir.VarArgsType:
+			ext.Typ = xTypeT.Typ
+		default:
+			from := rscope.fileScope().File()
+			xOk = rscope.Err().Appendf(ext.Node(), "cannot slice %s (%s)", ext.X.SourceString(from), resultType.ReferString(from))
+		}
 	}
 	low, lowOk := buildBound(rscope, n.low)
 	high, highOk := buildBound(rscope, n.high)
