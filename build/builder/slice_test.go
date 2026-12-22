@@ -158,6 +158,36 @@ func testAppendNotEnough() []float32 {
 }
 `,
 		},
+		testbuild.Decl{
+			Src: `
+func sliceVarArgs(xs ...int) []int {
+	s := xs[1:]
+	return s
+}
+
+func useVarArgs() []int {
+	return sliceVarArgs(1, 2, 3)
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type MySlice []int
+type NestedSlice MySlice
+
+func sliceNamed(s MySlice) MySlice {
+	return s[1:2]
+}
+
+func sliceNested(s NestedSlice) NestedSlice {
+	return s[:1]
+}
+
+func sliceCastToBase(s MySlice, n NestedSlice) ([]int, []int, MySlice) {
+	return []int(s), ([]int)(n), MySlice(s)
+}
+`,
+		},
 	)
 }
 
@@ -318,6 +348,13 @@ func TestSliceErrors(t *testing.T) {
 			Src: `
 func f() int64 {
 	return int64(2)[2:3] // ERROR cannot slice int64(2) (int64)
+}
+`},
+		testbuild.Decl{
+			Src: `
+func f(s []int) int {
+	_ = [2][]int(s) // ERROR array of slices is not supported
+	return 0
 }
 `},
 	)

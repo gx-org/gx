@@ -862,7 +862,7 @@ func (s *SliceType) AssignableTo(tpcmp TypeEval, target Type) (bool, error) {
 // ConvertibleTo reports whether a value of the type can be converted to another
 // (using static type casting).
 func (s *SliceType) ConvertibleTo(tpcmp TypeEval, target Type) (bool, error) {
-	return false, nil
+	return s.Equal(tpcmp, Underlying(target))
 }
 
 // Instantiate a function type.

@@ -27,7 +27,7 @@ func processExpr(pscope procScope, expr ast.Expr) (exprNode, bool) {
 		return processBasicLit(pscope, exprT)
 	case *ast.ArrayType:
 		typScope := defaultTypeProcScope(pscope)
-		return processArrayType(typScope, exprT)
+		return processArraySliceType(typScope, exprT)
 	case *ast.CompositeLit:
 		return processCompositeLit(pscope, exprT)
 	case *ast.CallExpr:

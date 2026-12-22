@@ -109,7 +109,30 @@ func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis
 	if err != nil {
 		return nil, err
 	}
-	return NewSlice(typ, n.values[lowIndex:highIndex])
+	if lowIndex > highIndex {
+		return nil, errors.Errorf("invalid slice bounds: %d > %d", lowIndex, highIndex)
+	}
+	underTyp := ir.Underlying(typ)
+	if vt, ok := underTyp.(*ir.VarArgsType); ok {
+		underTyp = vt.Typ
+	}
+	res, err := NewSlice(underTyp, n.values[lowIndex:highIndex])
+	if err != nil {
+		return nil, err
+	}
+	return WrapNamedType(typ, res), nil
+}
+
+// WrapNamedType recursively wraps el in NamedType elements matching any outer NamedType layers of typ.
+func WrapNamedType(typ ir.Type, el ir.Element) ir.Element {
+	nType, ok := typ.(*ir.NamedType)
+	if !ok {
+		return el
+	}
+	if nType.Underlying != nil {
+		el = WrapNamedType(nType.Underlying.Val(), el)
+	}
+	return NewNamedType(nType, el)
 }
 
 func (n *Slice) highBound(high engine.NumericalElement) (int, error) {
@@ -134,7 +157,7 @@ func (n *Slice) lowBound(low engine.NumericalElement) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	if i < 0 || i >= len(n.values) {
+	if i < 0 || i > len(n.values) {
 		return -1, errors.Errorf("lower slice bound out of range [%d:%d]", i, len(n.values))
 	}
 	return i, nil

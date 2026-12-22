@@ -527,7 +527,17 @@ func evalCastToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.Numer
 
 func evalCastExprTo(fitp *Interpreter, expr ir.TypeCastExpr, target ir.Type, x ir.Element) (ir.Element, error) {
 	if targetT, ok := target.(*ir.NamedType); ok {
+		if _, isSlice := ir.Underlying(targetT).(*ir.SliceType); isSlice {
+			under, err := coreiface.Underlying(x)
+			if err != nil {
+				return nil, err
+			}
+			return elements.WrapNamedType(targetT, under), nil
+		}
 		return elements.NewNamedType(targetT, x), nil
+	}
+	if _, ok := target.(*ir.SliceType); ok {
+		return coreiface.Underlying(x)
 	}
 	arrayType, ok := target.(ir.ArrayType)
 	if !ok {
@@ -682,12 +692,13 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 	if err != nil {
 		return nil, err
 	}
-	if vt, ok := typ.(*ir.VarArgsType); ok {
-		typ = vt.Typ
+	elUnder, err := coreiface.Underlying(el)
+	if err != nil {
+		return nil, err
 	}
-	slice, isSlice := el.(engine.Slicer)
+	slice, isSlice := elUnder.(engine.Slicer)
 	if !isSlice {
-		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "index expression not supported for %s expression (element: %T)", expr.X.SourceString(nil), el)
+		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "slice expression not supported for %s expression (element: %T)", expr.X.SourceString(nil), el)
 	}
 	return slice.Slice(fitp.env, expr, axes, typ)
 }

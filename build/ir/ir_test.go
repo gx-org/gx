@@ -1114,3 +1114,39 @@ func TestSliceExprSpecialise(t *testing.T) {
 		}
 	}
 }
+
+func TestSliceConvertibleTo(t *testing.T) {
+	intSlice := ir.IntSliceType()
+	floatSlice := irhelper.SliceType(ir.TypeExpr(nil, ir.Float32Type()), 1)
+	mySlice := makeNamedType(intSlice)
+	nestedSlice := makeNamedType(mySlice)
+	myFloatSlice := makeNamedType(floatSlice)
+
+	cases := []struct {
+		name string
+		src  ir.Type
+		dst  ir.Type
+		want bool
+	}{
+		{name: "slice_to_same_slice", src: intSlice, dst: intSlice, want: true},
+		{name: "slice_to_named_slice", src: intSlice, dst: mySlice, want: true},
+		{name: "slice_to_nested_named_slice", src: intSlice, dst: nestedSlice, want: true},
+		{name: "named_slice_to_slice", src: mySlice, dst: intSlice, want: true},
+		{name: "nested_named_slice_to_slice", src: nestedSlice, dst: intSlice, want: true},
+		{name: "slice_to_different_slice", src: intSlice, dst: floatSlice, want: false},
+		{name: "slice_to_different_named_slice", src: intSlice, dst: myFloatSlice, want: false},
+		{name: "named_slice_to_different_slice", src: mySlice, dst: floatSlice, want: false},
+		{name: "slice_to_scalar", src: intSlice, dst: ir.IntType(), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.src.ConvertibleTo(nil, tc.dst)
+			if err != nil {
+				t.Fatalf("ConvertibleTo() unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("%s.ConvertibleTo(%s) = %v, want %v", tc.src.ReferString(nil), tc.dst.ReferString(nil), got, tc.want)
+			}
+		})
+	}
+}
