@@ -59,10 +59,11 @@ type (
 		EvalShape() (shapes.Shape, error)
 	}
 
-	// SliceAxis represents evaluated slice bounds along a single axis.
+	// SliceAxis represents evaluated slice bounds and optional stride along a single axis.
 	SliceAxis struct {
-		Low  NumericalElement
-		High NumericalElement
+		Low    NumericalElement
+		High   NumericalElement
+		Stride NumericalElement
 	}
 
 	// Slicer is a state element that can be sliced.

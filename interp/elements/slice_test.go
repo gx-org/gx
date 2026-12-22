@@ -1,6 +1,7 @@
 package elements_test
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -233,6 +234,65 @@ func TestSliceBounds(t *testing.T) {
 				t.Fatalf("Slice() returned %T, want *elements.Slice", got)
 			}
 			if gotStr := gotSlice.DefineString(nil); gotStr != tc.wantStr {
+				t.Errorf("Slice() = %q, want %q", gotStr, tc.wantStr)
+			}
+		})
+	}
+}
+
+func TestSliceStride(t *testing.T) {
+	s := mustSlice(t, testInt(1), testInt(2), testInt(3), testInt(4), testInt(5))
+	empty := mustSlice(t)
+	file := &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("slicetest")}}
+	mySliceType := &ir.NamedType{
+		Src:        &ast.TypeSpec{Name: irhelper.IdentAST("MySlice")},
+		FFile:      file,
+		Underlying: ir.TypeExpr(nil, ir.IntSliceType()),
+	}
+	cases := []struct {
+		name              string
+		slice             *elements.Slice
+		low, high, stride engine.NumericalElement
+		typ               ir.Type
+		wantStr           string
+		wantErr           string
+	}{
+		{name: "s[1:4:2]", slice: s, low: intConstEl(t, 1), high: intConstEl(t, 4), stride: intConstEl(t, 2), wantStr: "[]int{2, 4}"},
+		{name: "s[::2]", slice: s, stride: intConstEl(t, 2), wantStr: "[]int{1, 3, 5}"},
+		{name: "s[1::2]", slice: s, low: intConstEl(t, 1), stride: intConstEl(t, 2), wantStr: "[]int{2, 4}"},
+		{name: "s[:3:2]", slice: s, high: intConstEl(t, 3), stride: intConstEl(t, 2), wantStr: "[]int{1, 3}"},
+		{name: "s[1:3:]", slice: s, low: intConstEl(t, 1), high: intConstEl(t, 3), wantStr: "[]int{2, 3}"},
+		{name: "s[::]", slice: s, wantStr: "[]int{1, 2, 3, 4, 5}"},
+		{name: "s[1:4:1]", slice: s, low: intConstEl(t, 1), high: intConstEl(t, 4), stride: intConstEl(t, 1), wantStr: "[]int{2, 3, 4}"},
+		{name: "s[3:3:2]", slice: s, low: intConstEl(t, 3), high: intConstEl(t, 3), stride: intConstEl(t, 2), wantStr: "[]int{}"},
+		{name: "s[len(s)::2]", slice: s, low: intConstEl(t, 5), stride: intConstEl(t, 2), wantStr: "[]int{}"},
+		{name: "empty[::2]", slice: empty, stride: intConstEl(t, 2), wantStr: "[]int{}"},
+		{name: "large_stride", slice: s, low: intConstEl(t, 1), high: intConstEl(t, 4), stride: intConstEl(t, 100), wantStr: "[]int{2}"},
+		{name: "max_int_stride", slice: s, low: intConstEl(t, 1), high: intConstEl(t, 4), stride: intConstEl(t, math.MaxInt), wantStr: "[]int{2}"},
+		{name: "named_type_stride", slice: s, low: intConstEl(t, 1), high: intConstEl(t, 5), stride: intConstEl(t, 2), typ: mySliceType, wantStr: "MySlice([]int{2, 4})"},
+		{name: "zero_stride", slice: s, stride: intConstEl(t, 0), wantErr: "slice stride 0 must be positive"},
+		{name: "negative_stride", slice: s, stride: intConstEl(t, -2), wantErr: "slice stride -2 must be positive"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			typ := tc.typ
+			if typ == nil {
+				typ = ir.IntSliceType()
+			}
+			got, err := tc.slice.Slice(nil, &ir.SliceExpr{}, []engine.SliceAxis{{Low: tc.low, High: tc.high, Stride: tc.stride}}, typ)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Slice() = (%v, %v), want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Slice() unexpected error: %v", err)
+			}
+			if got.Type() != typ {
+				t.Errorf("Slice().Type() = %v, want %v", got.Type(), typ)
+			}
+			if gotStr := ir.DefineString(file, got); gotStr != tc.wantStr {
 				t.Errorf("Slice() = %q, want %q", gotStr, tc.wantStr)
 			}
 		})
