@@ -199,6 +199,7 @@ func (v *validator) validate(node ir.IR) {
 		for _, ax := range nodeT.Axes {
 			v.validate(ax.Low)
 			v.validate(ax.High)
+			v.validate(ax.Stride)
 		}
 		v.validate(nodeT.Typ)
 	case *ir.SliceLitExpr:

@@ -111,11 +111,14 @@ func (s *SliceLitExpr) Visit(f Finder) {
 	}
 }
 
-// SliceAxis represents slice bounds along a single axis.
+// SliceAxis represents slice bounds and optional stride along a single axis.
+// GX intentionally uses [ast.SliceExpr.Max] (Go's maximum slice capacity
+// field) to hold the stride expression in the AST.
 type SliceAxis struct {
-	Src  *ast.SliceExpr
-	Low  Expr
-	High Expr
+	Src    *ast.SliceExpr
+	Low    Expr
+	High   Expr
+	Stride Expr
 }
 
 // SliceExpr is a slice expression to select elements in a sliceable elements.
@@ -151,18 +154,25 @@ func referOptionalExpr(file *File, x Expr) ast.Expr {
 	return x.Refer(file)
 }
 
+func sliceAxisAST(x, low, high, stride ast.Expr, src *ast.SliceExpr) *ast.SliceExpr {
+	return &ast.SliceExpr{
+		X:      x,
+		Low:    low,
+		High:   high,
+		Max:    stride,
+		Slice3: stride != nil || (src != nil && src.Slice3),
+	}
+}
+
 // Unroll the expression.
 func (s *SliceExpr) Unroll(ev Fetcher, urlr Unroller) (ast.Expr, bool) {
 	res, ok := s.X.Unroll(ev, urlr)
 	for _, ax := range s.Axes {
 		low, lowOk := unrollOptionalExpr(ev, urlr, ax.Low)
 		high, highOk := unrollOptionalExpr(ev, urlr, ax.High)
-		res = &ast.SliceExpr{
-			X:    res,
-			Low:  low,
-			High: high,
-		}
-		ok = ok && lowOk && highOk
+		stride, strideOk := unrollOptionalExpr(ev, urlr, ax.Stride)
+		res = sliceAxisAST(res, low, high, stride, ax.Src)
+		ok = ok && lowOk && highOk && strideOk
 	}
 	return res, ok
 }
@@ -177,12 +187,14 @@ func (s *SliceExpr) Specialise(spec Specialiser) (Expr, bool) {
 	for i, ax := range s.Axes {
 		low, lowOk := specialiseExpr(spec, ax.Low)
 		high, highOk := specialiseExpr(spec, ax.High)
+		stride, strideOk := specialiseExpr(spec, ax.Stride)
 		axes[i] = SliceAxis{
-			Src:  ax.Src,
-			Low:  low,
-			High: high,
+			Src:    ax.Src,
+			Low:    low,
+			High:   high,
+			Stride: stride,
 		}
-		ok = ok && lowOk && highOk
+		ok = ok && lowOk && highOk && strideOk
 	}
 	typ, typOk := s.Typ.Specialise(spec)
 	return &SliceExpr{
@@ -200,11 +212,13 @@ func (s *SliceExpr) Expr() ast.Expr { return s.Src }
 func (s *SliceExpr) Refer(file *File) ast.Expr {
 	res := s.X.Refer(file)
 	for _, ax := range s.Axes {
-		res = &ast.SliceExpr{
-			X:    res,
-			Low:  referOptionalExpr(file, ax.Low),
-			High: referOptionalExpr(file, ax.High),
-		}
+		res = sliceAxisAST(
+			res,
+			referOptionalExpr(file, ax.Low),
+			referOptionalExpr(file, ax.High),
+			referOptionalExpr(file, ax.Stride),
+			ax.Src,
+		)
 	}
 	return res
 }
@@ -221,18 +235,17 @@ func (s *SliceExpr) Store() Storage {
 	}
 }
 
-// Visit traverses the slice expression, its base, and its bounds.
+// Visit traverses the slice expression, its base, its bounds, and its strides.
 func (s *SliceExpr) Visit(f Finder) {
 	if !considerPtr(f, s, s.Src) {
 		return
 	}
 	s.X.Visit(f)
 	for _, ax := range s.Axes {
-		if ax.Low != nil {
-			ax.Low.Visit(f)
-		}
-		if ax.High != nil {
-			ax.High.Visit(f)
+		for _, expr := range [3]Expr{ax.Low, ax.High, ax.Stride} {
+			if expr != nil {
+				expr.Visit(f)
+			}
 		}
 	}
 }
