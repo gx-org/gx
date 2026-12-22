@@ -45,6 +45,10 @@ func TestFunctionInfer(t *testing.T) {
 	gocgx.TestFunctionInfer(t)
 }
 
+func TestGenericStructMethods(t *testing.T) {
+	gocgx.TestGenericStructMethods(t)
+}
+
 func TestValueHostBufferToHostError(t *testing.T) {
 	gocgx.TestValueHostBufferToHostError(t)
 }

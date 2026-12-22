@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"unsafe"
@@ -431,6 +432,268 @@ func TestFunctionInfer(t *testing.T) {
 	// Compare the result.
 	if got := String(vals[0]); got != want {
 		t.Errorf("got %s but want %s", got, want)
+	}
+}
+
+// TestGenericStructMethods verifies method lookup, listing, and receiver parameter filtering on
+// generic structures via the CGX API.
+// The test is not in a _test.go file because Go does not support CGo in test files.
+func TestGenericStructMethods(t *testing.T) {
+	defer cgxtesting.CheckHandleCount(t, handle.Count())
+	rtm, dev, finalize, err := Setup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finalize()
+	genpkg, err := BuildPackage(rtm, dev, genericsPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(genpkg))
+
+	checkCError := func(cErr C.cgx_error, operation string) {
+		t.Helper()
+		if cErr != Null {
+			defer C.cgx_release_reference(C.cgx_handle(cErr))
+			t.Fatalf("%s failed: %v", operation, GoError(Error(cErr)))
+		}
+	}
+	checkMethodParams := func(fn C.cgx_function, wantDTypes ...C.enum_cgx_value_kind) {
+		t.Helper()
+		if got, want := int(C.cgx_function_num_params(fn)), len(wantDTypes); got != want {
+			t.Errorf("cgx_function_num_params() = %d, want %d", got, want)
+		}
+		for i, want := range wantDTypes {
+			if got := C.cgx_function_param_dtype(fn, C.GoInt(i)); got != want {
+				t.Errorf("cgx_function_param_dtype(%d) = %d, want %d", i, got, want)
+			}
+		}
+	}
+	findMethod := func(typ C.cgx_type, name string) C.cgx_function {
+		t.Helper()
+		cName := C.CString(name)
+		defer C.free(unsafe.Pointer(cName))
+		res := C.cgx_type_method_find(typ, cName)
+		checkCError(res.error, "cgx_type_method_find")
+		return res.function
+	}
+	functionName := func(fn C.cgx_function) string {
+		cName := C.cgx_function_name(fn)
+		defer C.free(unsafe.Pointer(cName))
+		return C.GoString(cName)
+	}
+	callMethod := func(fn C.cgx_function, recv C.cgx_value, args ...C.cgx_value) C.struct_cgx_function_run_result {
+		var cArgs *C.cgx_value
+		if len(args) > 0 {
+			pinner := runtime.Pinner{}
+			pinner.Pin(unsafe.SliceData(args))
+			defer pinner.Unpin()
+			cArgs = unsafe.SliceData(args)
+		}
+		return C.cgx_function_run(fn, recv, C.int(len(args)), cArgs)
+	}
+	runMethodWant := func(fn C.cgx_function, recv C.cgx_value, want string, args ...C.cgx_value) {
+		t.Helper()
+		res := callMethod(fn, recv, args...)
+		checkCError(res.error, "cgx_function_run")
+		defer C.cgx_free_function_run_result(&res)
+		defer C.cgx_release_references(res.values, res.value_size)
+		values := unsafe.Slice(res.values, res.value_size)
+		if got := String(Value(values[0])); got != want {
+			t.Errorf("cgx_function_run() = %s, want %s", got, want)
+		}
+	}
+	runMethodErr := func(fn C.cgx_function, recv C.cgx_value, wantSubstr string, args ...C.cgx_value) {
+		t.Helper()
+		res := callMethod(fn, recv, args...)
+		if res.value_size > 0 {
+			defer C.cgx_free_function_run_result(&res)
+			defer C.cgx_release_references(res.values, res.value_size)
+		}
+		if res.error == Null {
+			t.Fatalf("cgx_function_run() succeeded, want error containing %q", wantSubstr)
+		}
+		defer C.cgx_release_reference(C.cgx_handle(res.error))
+		if got := GoError(Error(res.error)).Error(); !strings.Contains(got, wantSubstr) {
+			t.Errorf("cgx_function_run() error = %q, want substring %q", got, wantSubstr)
+		}
+	}
+	checkTypeMethods := func(typ C.cgx_type, want map[string][]C.enum_cgx_value_kind) {
+		t.Helper()
+		listResult := C.cgx_type_list_methods(typ)
+		checkCError(listResult.error, "cgx_type_list_methods")
+		defer C.cgx_free_list_functions_result(&listResult)
+		methods := unsafe.Slice(listResult.funcs, listResult.num_functions)
+		for _, fn := range methods {
+			defer C.cgx_release_reference(C.cgx_handle(fn))
+		}
+		if len(methods) != len(want) {
+			t.Fatalf("cgx_type_list_methods() returned %d methods, want %d", len(methods), len(want))
+		}
+		byName := make(map[string]C.cgx_function, len(methods))
+		for _, fn := range methods {
+			byName[functionName(fn)] = fn
+		}
+		for name, wantDTypes := range want {
+			fn, ok := byName[name]
+			if !ok {
+				t.Fatalf("cgx_type_list_methods() missing method %q", name)
+			}
+			checkMethodParams(fn, wantDTypes...)
+		}
+	}
+
+	// Specialised VecPair[float32, 2] resolves parameter dtype from receiver arguments.
+	newPair, err := FindFunction(genpkg, "NewVecPairF32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(newPair))
+	pairValues, err := RunFunc(newPair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ReleaseValues(pairValues)
+	pairType := C.cgx_value_get_type(C.cgx_package(genpkg), C.cgx_value(pairValues[0]))
+	defer C.cgx_release_reference(C.cgx_handle(pairType))
+	checkTypeMethods(pairType, map[string][]C.enum_cgx_value_kind{
+		"Add": {C.CGX_FLOAT32},
+	})
+
+	pairAdd := findMethod(pairType, "Add")
+	defer C.cgx_release_reference(C.cgx_handle(pairAdd))
+	checkMethodParams(pairAdd, C.CGX_FLOAT32)
+	xVector, err := Send(dev, C.CGX_FLOAT32, []float32{10, 20}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(xVector))
+	runMethodWant(pairAdd, C.cgx_value(pairValues[0]), "DeviceArray{DeviceID: 0}: [2]float32{14, 26}", C.cgx_value(xVector))
+
+	// Specialised StVec[3] binds receiver Size=3 while keeping method-level generic parameter N.
+	newStVec, err := FindFunction(genpkg, "NewStVec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(newStVec))
+	size3 := C.cgx_value_new_int64(C.cgx_device(dev), 3)
+	checkCError(size3.error, "cgx_value_new_int64(3)")
+	defer C.cgx_release_reference(size3.value)
+	initStVec, err := Send(dev, C.CGX_FLOAT32, []float32{1, 2, 3}, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(initStVec))
+	stVecValues, err := RunFunc(newStVec, Value(size3.value), initStVec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ReleaseValues(stVecValues)
+	stVecType := C.cgx_value_get_type(C.cgx_package(genpkg), C.cgx_value(stVecValues[0]))
+	defer C.cgx_release_reference(C.cgx_handle(stVecType))
+	checkTypeMethods(stVecType, map[string][]C.enum_cgx_value_kind{
+		"Scaled":       {C.CGX_FLOAT32},
+		"ScaleByFirst": {C.CGX_INT, C.CGX_FLOAT32},
+	})
+
+	stVecScaleByFirst := findMethod(stVecType, "ScaleByFirst")
+	defer C.cgx_release_reference(C.cgx_handle(stVecScaleByFirst))
+	checkMethodParams(stVecScaleByFirst, C.CGX_INT, C.CGX_FLOAT32)
+
+	twoVal := C.cgx_value_new_int64(C.cgx_device(dev), 2)
+	checkCError(twoVal.error, "cgx_value_new_int64(2)")
+	defer C.cgx_release_reference(twoVal.value)
+	scaleVec, err := Send(dev, C.CGX_FLOAT32, []float32{3, 9}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(scaleVec))
+
+	specScaleByFirst, err := SpecFunc(Function(stVecScaleByFirst), Value(twoVal.value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(specScaleByFirst))
+	checkMethodParams(C.cgx_function(specScaleByFirst), C.CGX_FLOAT32)
+	runMethodWant(C.cgx_function(specScaleByFirst), C.cgx_value(stVecValues[0]), "DeviceArray{DeviceID: 0}: [3]float32{3, 6, 9}", C.cgx_value(scaleVec))
+
+	inferredScaleByFirst, err := InferFunc(Function(stVecScaleByFirst), scaleVec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer C.cgx_release_reference(C.cgx_handle(inferredScaleByFirst))
+	checkMethodParams(C.cgx_function(inferredScaleByFirst), C.CGX_FLOAT32)
+	runMethodWant(C.cgx_function(inferredScaleByFirst), C.cgx_value(stVecValues[0]), "DeviceArray{DeviceID: 0}: [3]float32{3, 6, 9}", C.cgx_value(scaleVec))
+
+	// Unspecialised package types exclude receiver type parameters and keep method generic ones,
+	// and reject calling, specialising, or inferring methods before the receiver type is specialised.
+	findPackageType := func(name string) C.cgx_type {
+		t.Helper()
+		cTypeName := C.CString(name)
+		defer C.free(unsafe.Pointer(cTypeName))
+		typeResult := C.cgx_type_find(C.cgx_package(genpkg), cTypeName)
+		checkCError(typeResult.error, "cgx_type_find")
+		return typeResult.iface
+	}
+	const wantUnspecErr = "unspecialised type"
+	for _, testCase := range []struct {
+		typeName   string
+		methodName string
+		wantDTypes []C.enum_cgx_value_kind
+		specArg    Value
+		inferArg   Value
+		recv       C.cgx_value
+		runArgs    []C.cgx_value
+	}{
+		{
+			typeName:   "StVec",
+			methodName: "Scaled",
+			wantDTypes: []C.enum_cgx_value_kind{C.CGX_FLOAT32},
+			specArg:    Value(twoVal.value),
+			inferArg:   scaleVec,
+			recv:       C.cgx_value(stVecValues[0]),
+			runArgs:    []C.cgx_value{C.cgx_value(scaleVec)},
+		},
+		{
+			typeName:   "StVec",
+			methodName: "ScaleByFirst",
+			wantDTypes: []C.enum_cgx_value_kind{C.CGX_INT, C.CGX_FLOAT32},
+			specArg:    Value(twoVal.value),
+			inferArg:   scaleVec,
+			recv:       C.cgx_value(stVecValues[0]),
+			runArgs:    []C.cgx_value{twoVal.value, C.cgx_value(scaleVec)},
+		},
+		{
+			typeName:   "VecPair",
+			methodName: "Add",
+			wantDTypes: []C.enum_cgx_value_kind{C.CGX_INTERFACE},
+			specArg:    Value(twoVal.value),
+			inferArg:   xVector,
+			recv:       C.cgx_value(pairValues[0]),
+			runArgs:    []C.cgx_value{C.cgx_value(xVector)},
+		},
+	} {
+		pkgType := findPackageType(testCase.typeName)
+		defer C.cgx_release_reference(C.cgx_handle(pkgType))
+		method := findMethod(pkgType, testCase.methodName)
+		defer C.cgx_release_reference(C.cgx_handle(method))
+		checkMethodParams(method, testCase.wantDTypes...)
+
+		if specFn, err := SpecFunc(Function(method), testCase.specArg); err == nil || !strings.Contains(err.Error(), wantUnspecErr) {
+			if specFn != Null {
+				C.cgx_release_reference(C.cgx_handle(specFn))
+			}
+			t.Errorf("SpecFunc(%s.%s) error = %v, want error containing %q", testCase.typeName, testCase.methodName, err, wantUnspecErr)
+		}
+
+		if inferFn, err := InferFunc(Function(method), testCase.inferArg); err == nil || !strings.Contains(err.Error(), wantUnspecErr) {
+			if inferFn != Null {
+				C.cgx_release_reference(C.cgx_handle(inferFn))
+			}
+			t.Errorf("InferFunc(%s.%s) error = %v, want error containing %q", testCase.typeName, testCase.methodName, err, wantUnspecErr)
+		}
+
+		runMethodErr(method, testCase.recv, wantUnspecErr, testCase.runArgs...)
 	}
 }
 

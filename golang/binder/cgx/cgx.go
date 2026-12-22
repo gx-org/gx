@@ -633,6 +633,9 @@ func cgx_function_spec(cgxFunction C.cgx_function, genArgCount C.int, cgxGenArgs
 	if cErr != 0 {
 		return C.struct_cgx_function_spec_result{error: cErr}
 	}
+	if cErr := checkMethodReceiverSpecialised("specialise", function); cErr != 0 {
+		return C.struct_cgx_function_spec_result{error: cErr}
+	}
 	genArgs, cErr := unwrapValues("cgx_function_spec: genArgs", genArgCount, cgxGenArgs)
 	if cErr != 0 {
 		return C.struct_cgx_function_spec_result{error: cErr}
@@ -657,6 +660,9 @@ func cgx_function_infer(cgxFunction C.cgx_function, argCount C.int, args *C.cgx_
 	if cErr != 0 {
 		return C.struct_cgx_function_infer_result{error: cErr}
 	}
+	if cErr := checkMethodReceiverSpecialised("infer", function); cErr != 0 {
+		return C.struct_cgx_function_infer_result{error: cErr}
+	}
 	argValues, cErr := unwrapValues("cgx_function_infer: args", argCount, args)
 	if cErr != 0 {
 		return C.struct_cgx_function_infer_result{error: cErr}
@@ -677,6 +683,9 @@ func cgx_function_infer(cgxFunction C.cgx_function, argCount C.int, args *C.cgx_
 func cgx_function_run(cgxFunction C.cgx_function, cgxReceiver C.cgx_value, argCount C.int, args *C.cgx_value) C.struct_cgx_function_run_result {
 	function, cErr := unwrap[core.Func]("cgx_function_run: function", cgxFunction)
 	if cErr != 0 {
+		return C.struct_cgx_function_run_result{error: cErr}
+	}
+	if cErr := checkMethodReceiverSpecialised("call", function); cErr != 0 {
 		return C.struct_cgx_function_run_result{error: cErr}
 	}
 	var recvValue hostio.Value
@@ -767,14 +776,47 @@ func cgx_free_function_signature_result(cgxSignature *C.struct_cgx_function_sign
 	cgxSignature.result_size = 0
 }
 
+func receiverTypeParamCount(ftype *ir.FuncType) int {
+	if ftype == nil || ftype.ReceiverField() == nil || ftype.Src == nil {
+		return 0
+	}
+	origin := ftype.Origin().(*ir.FuncType)
+	return max(0, origin.GenParams.Fields.Len()-ftype.Src.TypeParams.NumFields())
+}
+
+func checkMethodReceiverSpecialised(op string, function core.Func) C.cgx_error {
+	ftype := function.FuncType()
+	receiverTypeParams := receiverTypeParamCount(ftype)
+	for _, field := range ftype.GenParams.Fields.Fields() {
+		if field.Pos < receiverTypeParams {
+			return Errorf("cannot %s method %s on unspecialised type %s", op, function.Func().Name(), ftype.ReceiverField().Type().ReferString(nil))
+		}
+	}
+	return 0
+}
+
+func hostParams(ftype *ir.FuncType) []*ir.Field {
+	if ftype == nil {
+		return nil
+	}
+	receiverTypeParams := receiverTypeParamCount(ftype)
+	var params []*ir.Field
+	for _, field := range ftype.GenParams.Fields.Fields() {
+		if field.Pos >= receiverTypeParams {
+			params = append(params, field)
+		}
+	}
+	return append(params, ftype.Params.Fields()...)
+}
+
 // cgx_function_num_params returns the number of values passed to cgx_function_run:
-// the values of the generic parameters not set by cgx_function_spec followed by the values of the
-// parameters.
+// the values of the generic parameters not set by cgx_function_spec (excluding receiver type
+// parameters) followed by the values of the parameters.
 //
 //export cgx_function_num_params
 func cgx_function_num_params(cgxFunction C.cgx_function) int {
 	function := mustUnwrap[core.Func]("cgx_function_num_params", cgxFunction)
-	return function.FuncType().NumAllParams()
+	return len(hostParams(function.FuncType()))
 }
 
 // cgx_function_param_dtype returns the data type of the value passed at position arg to
@@ -783,7 +825,7 @@ func cgx_function_num_params(cgxFunction C.cgx_function) int {
 //export cgx_function_param_dtype
 func cgx_function_param_dtype(cgxFunction C.cgx_function, arg int) C.enum_cgx_value_kind {
 	function := mustUnwrap[core.Func]("cgx_function_param_dtype", cgxFunction)
-	params := function.FuncType().AllParams()
+	params := hostParams(function.FuncType())
 	if arg < 0 || arg >= len(params) {
 		return C.CGX_INVALID
 	}
@@ -1244,8 +1286,9 @@ func cgx_type_method_find(cgxIFace C.cgx_type, methodNamePtr *C.cchar_t) (res C.
 		res.error = Errorf("method %s is not exported", methodName)
 		return
 	}
+	var named *ir.NamedType
 	var method ir.PkgFunc
-	if named, _ := iface.typ.(*ir.NamedType); named != nil {
+	if named, _ = iface.typ.(*ir.NamedType); named != nil {
 		method = ir.MethodByName(named, methodName)
 	}
 	if method == nil {
@@ -1257,7 +1300,12 @@ func cgx_type_method_find(cgxIFace C.cgx_type, methodNamePtr *C.cchar_t) (res C.
 		res.error = Errorf("method %s.%s is builtin", iface.typ.ReferString(nil), methodName)
 		return
 	}
-	res.function = (C.cgx_function)(wrap[core.Func](iface.pkg.NewFuncFromDecl(methodDecl)))
+	fn, err := iface.pkg.NewMethodFromDecl(named, methodDecl)
+	if err != nil {
+		res.error = (C.cgx_error)(wrap[error](err))
+		return
+	}
+	res.function = (C.cgx_function)(wrap[core.Func](fn))
 	return
 }
 
@@ -1313,9 +1361,9 @@ func cgx_type_list_fields(cgxIFace C.cgx_type) C.struct_cgx_type_list_fields_res
 	}
 }
 
-func listMethodsOf(pkg *core.PackageCompileSetup, named *ir.NamedType) []core.Func {
+func listMethodsOf(pkg *core.PackageCompileSetup, named *ir.NamedType) ([]core.Func, error) {
 	var funcs []core.Func
-	for _, fn := range named.Meths {
+	for _, fn := range named.Methods() {
 		if !ir.IsExported(fn.Name()) {
 			continue
 		}
@@ -1323,9 +1371,13 @@ func listMethodsOf(pkg *core.PackageCompileSetup, named *ir.NamedType) []core.Fu
 		if !isDecl {
 			continue
 		}
-		funcs = append(funcs, pkg.NewFuncFromDecl(methodDecl))
+		method, err := pkg.NewMethodFromDecl(named, methodDecl)
+		if err != nil {
+			return nil, err
+		}
+		funcs = append(funcs, method)
 	}
-	return funcs
+	return funcs, nil
 }
 
 //export cgx_type_list_methods
@@ -1336,7 +1388,11 @@ func cgx_type_list_methods(cgxIFace C.cgx_type) C.struct_cgx_list_functions_resu
 	}
 	var funcs []core.Func
 	if named, _ := iface.typ.(*ir.NamedType); named != nil {
-		funcs = listMethodsOf(iface.pkg, named)
+		var err error
+		// NOMUTANTS(LCR): Defensive propagation; compiled GX IR types validate receiver generic parameters at build time.
+		if funcs, err = listMethodsOf(iface.pkg, named); err != nil {
+			return C.struct_cgx_list_functions_result{error: (C.cgx_error)(wrap[error](err))}
+		}
 	}
 	return C.struct_cgx_list_functions_result{
 		funcs:         (*C.cgx_function)(handle.PinSliceData(handle.WrapSlice(funcs))),
