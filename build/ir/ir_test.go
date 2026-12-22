@@ -23,6 +23,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/gx-org/gx/api/options"
+	gxfmt "github.com/gx-org/gx/base/fmt"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
@@ -981,6 +982,22 @@ func TestExprSourceString(t *testing.T) {
 			},
 			want: "s[i:][:2]",
 		},
+		{
+			expr: &ir.SliceExpr{X: ident("s"), Axes: []ir.SliceAxis{{Low: irhelper.IntNumberAs(1, ir.IntType()), High: irhelper.IntNumberAs(3, ir.IntType()), Stride: irhelper.IntNumberAs(2, ir.IntType())}}},
+			want: "s[1:3:2]",
+		},
+		{
+			expr: &ir.SliceExpr{X: ident("s"), Axes: []ir.SliceAxis{{Stride: irhelper.IntNumberAs(2, ir.IntType())}}},
+			want: "s[::2]",
+		},
+		{
+			expr: &ir.SliceExpr{X: ident("s"), Axes: []ir.SliceAxis{{Src: &ast.SliceExpr{Slice3: true}, Low: irhelper.IntNumberAs(1, ir.IntType()), High: irhelper.IntNumberAs(3, ir.IntType())}}},
+			want: "s[1:3:]",
+		},
+		{
+			expr: &ir.SliceExpr{X: ident("s"), Axes: []ir.SliceAxis{{Src: &ast.SliceExpr{Slice3: true}}}},
+			want: "s[::]",
+		},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			if got := tc.expr.SourceString(tc.from); got != tc.want {
@@ -1087,31 +1104,98 @@ type testSpecialiser struct {
 	ir.Specialiser
 	errs   fmterr.Errors
 	tParam *ir.GenericTypeParam
+	nParam *ir.GenericNonTypeParam
+	nVal   ir.Expr
 }
 
 func (s *testSpecialiser) Err() *fmterr.Appender { return s.errs.NewAppender(token.NewFileSet()) }
 func (s *testSpecialiser) TypeFor(ir.GenericParam) *ir.TypeGenericValue {
 	return ir.NewTypeExprGenericValue(s.tParam, ir.TypeExpr(nil, ir.Int32Type()))
 }
+func (s *testSpecialiser) NonTypeFor(param ir.GenericParam) *ir.NonTypeGenericValue {
+	if param == s.nParam && s.nVal != nil {
+		return ir.NewNonTypeGenericValue(s.nParam, s.nVal)
+	}
+	return nil
+}
 
 func TestSliceExprSpecialise(t *testing.T) {
 	tParam := ir.NewGenericTypeParam(irhelper.Field("T", ir.AnyType(), nil))
-	spec, m, x := &testSpecialiser{tParam: tParam}, irhelper.IdentAST("m"), &ir.Ident{Src: irhelper.IdentAST("s")}
+	nParam := irhelper.AxisLenName("stride")
+	strideVal := irhelper.IntNumberAs(2, ir.IntType())
+	spec, m, x := &testSpecialiser{tParam: tParam, nParam: nParam, nVal: strideVal}, irhelper.IdentAST("m"), &ir.Ident{Src: irhelper.IdentAST("s")}
 	macro := &ir.FuncCallExpr{Src: &ast.CallExpr{Fun: m}, Callee: &ir.MacroCallExpr{X: &ir.FuncCallExpr{Src: &ast.CallExpr{Fun: m}, Callee: irhelper.FuncDeclCallee("m", irhelper.FuncType(nil, nil, irhelper.Fields(), irhelper.Fields(ir.IntType())))}}}
 	validTyp := irhelper.SliceType(ir.TypeExpr(nil, tParam), 1)
 	got, ok := (&ir.SliceExpr{X: x, Axes: []ir.SliceAxis{{Low: irhelper.IntNumberAs(1, ir.IntType())}}, Typ: validTyp}).Specialise(spec)
-	if !ok || got.Type().ReferString(nil) != "[]int32" || got.(*ir.SliceExpr).Axes[0].High != nil {
-		t.Fatalf("Specialise() = (%v, %v), want ([]int32, nil High, true)", got, ok)
+	if !ok || got.Type().ReferString(nil) != "[]int32" || got.(*ir.SliceExpr).Axes[0].High != nil || got.(*ir.SliceExpr).Axes[0].Stride != nil {
+		t.Fatalf("Specialise() = (%v, %v), want ([]int32, nil High, nil Stride, true)", got, ok)
+	}
+	gotStride, ok := (&ir.SliceExpr{X: x, Axes: []ir.SliceAxis{{Low: irhelper.IntNumberAs(1, ir.IntType()), Stride: irhelper.Ident(nParam)}}, Typ: validTyp}).Specialise(spec)
+	if !ok {
+		t.Fatalf("Specialise(with stride) = (%v, false), want true", gotStride)
+	}
+	if gotStride.(*ir.SliceExpr).Axes[0].Stride != strideVal || gotStride.SourceString(nil) != "s[1::2]" {
+		t.Fatalf("Specialise(with stride) = %q, want %q", gotStride.SourceString(nil), "s[1::2]")
 	}
 	for _, expr := range []*ir.SliceExpr{
 		{X: macro, Axes: []ir.SliceAxis{{}}, Typ: validTyp},
 		{X: x, Axes: []ir.SliceAxis{{Low: macro}}, Typ: validTyp},
 		{X: x, Axes: []ir.SliceAxis{{High: macro}}, Typ: validTyp},
+		{X: x, Axes: []ir.SliceAxis{{Stride: macro}}, Typ: validTyp},
 		{X: x, Axes: []ir.SliceAxis{{}}, Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.NewArrayType(&ast.ArrayType{}, ir.IntType(), &ir.Rank{Ax: []ir.AxisLengths{&ir.AxisExpr{X: macro}}})), 1)},
 	} {
 		if _, ok := expr.Specialise(spec); ok {
 			t.Errorf("Specialise(%v) = true, want false", expr)
 		}
+	}
+}
+
+type testUnroller struct{ subst, fail *ir.Ident }
+
+func (u *testUnroller) SubstituteIdent(_ ir.Fetcher, id *ir.Ident) (ast.Expr, bool) {
+	if id == u.fail {
+		return id.Src, false
+	}
+	if id == u.subst {
+		return &ast.BasicLit{Kind: token.INT, Value: "2"}, true
+	}
+	return id.Src, true
+}
+
+func (*testUnroller) SubstituteIndex(ir.Fetcher, *ir.IndexExpr) (ast.Expr, bool) { return nil, false }
+
+type testFinder struct{ nodes []ir.IR }
+
+func (f *testFinder) Consider(node ir.IR, _, _ token.Pos) bool {
+	f.nodes = append(f.nodes, node)
+	return true
+}
+
+func TestSliceExprUnrollAndVisit(t *testing.T) {
+	id := func(name string) *ir.Ident { return &ir.Ident{Src: irhelper.IdentAST(name)} }
+	s, a, b, k, bad := id("s"), id("a"), id("b"), id("k"), id("bad")
+	urlr := &testUnroller{subst: k, fail: bad}
+	for _, tc := range []struct {
+		expr *ir.SliceExpr
+		want string
+	}{
+		{&ir.SliceExpr{X: s, Axes: []ir.SliceAxis{{Low: a, High: b, Stride: k}}}, "s[a:b:2]"},
+		{&ir.SliceExpr{X: s, Axes: []ir.SliceAxis{{Src: &ast.SliceExpr{Slice3: true}, Low: a, High: b}}}, "s[a:b:]"},
+		{&ir.SliceExpr{X: s, Axes: []ir.SliceAxis{{Src: &ast.SliceExpr{Slice3: true}}}}, "s[::]"},
+	} {
+		astExpr, ok := tc.expr.Unroll(nil, urlr)
+		if !ok || gxfmt.Format(astExpr) != tc.want {
+			t.Errorf("Unroll() = (%q, %v), want (%q, true)", gxfmt.Format(astExpr), ok, tc.want)
+		}
+	}
+	if _, ok := (&ir.SliceExpr{X: s, Axes: []ir.SliceAxis{{Stride: bad}}}).Unroll(nil, urlr); ok {
+		t.Errorf("Unroll(bad stride) = true, want false")
+	}
+	sliceExpr := &ir.SliceExpr{Src: &ast.SliceExpr{X: s.Src}, X: s, Axes: []ir.SliceAxis{{Low: a, Stride: k}}}
+	var f testFinder
+	sliceExpr.Visit(&f)
+	if len(f.nodes) != 4 || f.nodes[0] != sliceExpr || f.nodes[1] != s || f.nodes[2] != a || f.nodes[3] != k {
+		t.Errorf("Visit() = %v, want [sliceExpr, s, a, k]", f.nodes)
 	}
 }
 
