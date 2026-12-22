@@ -26,13 +26,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/spf13/cobra"
 	"github.com/gx-org/gx/build/module"
 	"github.com/gx-org/gx/golang/packager/goembed"
 	"github.com/gx-org/gx/src/gx/parser"
 	"github.com/gx-org/gx/stdlib"
 )
 
-var gxPackage = flag.String("gx_package", "", "GX package to embed")
+const gxPackageFlag = "gx_package"
+
+var gxPackage = flag.String(gxPackageFlag, "", "GX package to embed")
 
 // PkgInfo constructs information from a GX package path
 // present in the Go module.
@@ -46,6 +49,11 @@ type PkgInfo struct {
 	deps       []string
 }
 
+// RegisterFlags registers packager flags on cmd.
+func RegisterFlags(cmd *cobra.Command) {
+	cmd.Flags().String(gxPackageFlag, "", "GX package to embed")
+}
+
 // BuildPackageInfo builds information about a package.
 func BuildPackageInfo() (goembed.PackageInfo, error) {
 	mod, err := module.Current()
@@ -53,6 +61,23 @@ func BuildPackageInfo() (goembed.PackageInfo, error) {
 		return nil, err
 	}
 	return Load(mod, *gxPackage)
+}
+
+// BuildPackageInfoFromCmd builds information about a package from flags registered on cmd.
+func BuildPackageInfoFromCmd(cmd *cobra.Command) (goembed.PackageInfo, error) {
+	pkg, err := cmd.Flags().GetString(gxPackageFlag)
+	if err != nil {
+		return nil, err
+	}
+	mod, err := module.New("")
+	if err != nil {
+		return nil, err
+	}
+	info, err := Load(mod, pkg)
+	if err != nil {
+		return nil, err
+	}
+	return info, nil
 }
 
 // Load package information from a GX path in the module.
