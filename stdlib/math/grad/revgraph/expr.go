@@ -513,7 +513,8 @@ func (n *castExpr) forwardValue() (*special.Expr, bool) {
 }
 
 func (n *castExpr) buildBackward(bckstmts *astOutAll, bck *special.Expr) bool {
-	xbck := bck.Cast(n.irnode.X.Type())
+	reduced := bckstmts.reduceScalarCotangent(bck, n.irnode.X.Type(), n.irnode.Type())
+	xbck := reduced.Cast(n.irnode.X.Type())
 	xbck = bckstmts.assignSpecialExpr(n.id, xbck)
 	return buildBackward(bckstmts, xbck, n.x)
 }
@@ -531,6 +532,9 @@ func isNonScalarArrayType(typ ir.Type) bool {
 func (bckstmts *astOutAll) reduceScalarCotangent(cotangent *special.Expr, operandType, resultType ir.Type) *special.Expr {
 	if cotangent.IsZero() || !isScalarType(operandType) || !isNonScalarArrayType(resultType) {
 		return cotangent
+	}
+	if _, isNamed := resultType.(*ir.NamedType); isNamed {
+		cotangent = cotangent.RemoveParen().Cast(ir.ToArrayType(resultType))
 	}
 	return bckstmts.graph.sumAllExpr(cotangent)
 }

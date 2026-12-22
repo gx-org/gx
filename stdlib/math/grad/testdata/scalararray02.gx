@@ -1,0 +1,62 @@
+package scalararray02
+
+import "math/grad"
+
+func castScalarToArray(s float32) [2][3]float64 {
+	return [2][3]float64(s)
+}
+
+// gx:=grad.Func(castScalarToArray, "s")
+func castScalarToArrayGrad()
+
+func TestCastScalarToArray() ([2][3]float64, float32, float32) {
+	vjp := grad.Reverse(castScalarToArray)
+	trace(vjp)
+	y, bckS := vjp(3)
+	_, gradS := castScalarToArrayGrad(3)
+	return y, bckS([2][3]float64{{1, 2, 3}, {4, 5, 6}}), gradS
+	// Want:
+	// 0: [2][3]float64{
+	// 	{3, 3, 3},
+	// 	{3, 3, 3},
+	// }
+	// 1: float32(21)
+	// 2: float32(6)
+	// Trace:
+	// scalararray02.gx:0
+	// 	func(s float32) ([2][3]float64, func(res [2][3]float64) float32) {
+	// 		fwd0 := [2][3]float64(s)
+	// 		selfVJPFunc := func(res [2][3]float64) float32 {
+	// 			bck0 := float32(num.SumAll(res))
+	// 			return bck0
+	// 		}
+	// 		return fwd0, selfVJPFunc
+	// 	}
+}
+
+func castUnpacked[S []int](s float32) [S...]float64 {
+	return [S...]float64(s)
+}
+
+func TestCastUnpacked() ([2][3]float64, float32) {
+	vjp := grad.Reverse(castUnpacked)
+	trace(vjp)
+	y, bckS := vjp[[]int{2, 3}](3)
+	return y, bckS([2][3]float64{{1, 2, 3}, {4, 5, 6}})
+	// Want:
+	// 0: [2][3]float64{
+	// 	{3, 3, 3},
+	// 	{3, 3, 3},
+	// }
+	// 1: float32(21)
+	// Trace:
+	// scalararray02.gx:0
+	// 	func[S []int](s float32) ([S...]float64, func(res [S...]float64) float32) {
+	// 		fwd0 := [S...]float64(s)
+	// 		selfVJPFunc := func(res [S...]float64) float32 {
+	// 			bck0 := float32(num.SumAll(res))
+	// 			return bck0
+	// 		}
+	// 		return fwd0, selfVJPFunc
+	// 	}
+}
