@@ -687,6 +687,10 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 		if err != nil {
 			return nil, err
 		}
+		axes[i].Stride, err = evalOptionalNumExpr(fitp, ax.Stride)
+		if err != nil {
+			return nil, err
+		}
 	}
 	typ, err := concretizeType(fitp, expr, expr.Type())
 	if err != nil {

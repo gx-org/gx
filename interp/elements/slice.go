@@ -112,11 +112,19 @@ func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis
 	if lowIndex > highIndex {
 		return nil, errors.Errorf("invalid slice bounds: %d > %d", lowIndex, highIndex)
 	}
+	stride, err := sliceStride(ax.Stride)
+	if err != nil {
+		return nil, err
+	}
 	underTyp := ir.Underlying(typ)
 	if vt, ok := underTyp.(*ir.VarArgsType); ok {
 		underTyp = vt.Typ
 	}
-	res, err := NewSlice(underTyp, n.values[lowIndex:highIndex])
+	values := n.values[lowIndex:highIndex]
+	if stride != 1 {
+		values = stridedValues(n.values, lowIndex, highIndex, stride)
+	}
+	res, err := NewSlice(underTyp, values)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +169,35 @@ func (n *Slice) lowBound(low engine.NumericalElement) (int, error) {
 		return -1, errors.Errorf("lower slice bound out of range [%d:%d]", i, len(n.values))
 	}
 	return i, nil
+}
+
+func sliceStride(stride engine.NumericalElement) (int, error) {
+	if stride == nil {
+		return 1, nil
+	}
+	s, err := IntFromElement(stride)
+	if err != nil {
+		return 0, err
+	}
+	if s <= 0 {
+		return 0, errors.Errorf("slice stride %d must be positive", s)
+	}
+	return s, nil
+}
+
+func stridedValues(src []ir.Element, low, high, stride int) []ir.Element {
+	if low >= high {
+		return nil
+	}
+	values := make([]ir.Element, 0, 1+(high-low-1)/stride)
+	for i := low; i < high; {
+		values = append(values, src[i])
+		if high-i <= stride {
+			break
+		}
+		i += stride
+	}
+	return values
 }
 
 // SliceAt returns the element at a given position in the slice.
