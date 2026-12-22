@@ -3157,4 +3157,26 @@ func vjpF(x [2]float32, s float32) ([2]float32, func(res [2]float32) [2]float32,
 `,
 		},
 	)
+	testbuild.RunWith(t,
+		tests.Importers,
+		testgrad.Reverse{
+			Src: `
+type vec2 [2]float32
+
+func F(s float32) vec2 {
+	return vec2(s)
+}
+`,
+			Want: `
+func vjpF(s float32) (vec2, func(res vec2) float32) {
+	fwd0 := vec2(s)
+	selfVJPFunc := func(res vec2) float32 {
+		bck0 := float32(num.SumAll([2]float32(res)))
+		return bck0
+	}
+	return fwd0, selfVJPFunc
+}
+`,
+		},
+	)
 }
