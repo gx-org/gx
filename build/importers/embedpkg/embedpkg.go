@@ -16,7 +16,7 @@
 //
 // More specifically, the GX source files of a GX package are embedded into
 // a matching Go package. This process is done by
-// [google3/third_party/gxlang/gx/golang/packager/packager] using the
+// [google3/third_party/gxlang/gx/internal/cmd/packager/packager] using the
 // [embed] package from the Go standard library. These GX-Go packages are
 // then statically linked into the binary.
 //

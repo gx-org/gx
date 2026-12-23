@@ -50,11 +50,9 @@ def gx_library(name, srcs, deps = [], tags = [], visibility = None, testonly = F
       visibility: standard Blaze attribute, passed through.
       testonly: standard Blaze attribute, passed through.
     """
-    go_packager = "//third_party/gxlang/gx/golang/packager"
+    gx_tool = "//third_party/gxlang/gx/gx"
     go_src = name + "_gx.go"
-    gx_files = ""
-    for src in srcs:
-        gx_files = gx_files + "google3/" + "$(execpath " + src + "),"
+    gx_files = ",".join(["google3/$(execpath " + src + ")" for src in srcs])
     gx_deps = []
     go_deps = []
     for dep in deps:
@@ -74,9 +72,9 @@ def gx_library(name, srcs, deps = [], tags = [], visibility = None, testonly = F
         tags = tags,
         srcs = srcs,
         outs = [go_src],
-        tools = [go_packager],
+        tools = [gx_tool],
         cmd = (
-            "$(execpath " + go_packager + ")" +
+            "$(execpath " + gx_tool + ") packager" +
             " --go_package_name=" + name + "_gx" +
             " --gx_import_path=google3/" + native.package_name() + "/" + name +
             " --target_folder=$(@D)" +

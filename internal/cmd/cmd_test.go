@@ -179,3 +179,49 @@ func TestGenbindErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestPackagerErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantPrefix string
+		wantExact  bool
+	}{
+		{
+			name:       "unexpected_arg",
+			args:       []string{"packager", "extra"},
+			wantPrefix: "gx: unknown command \"extra\" for \"gx packager\"\n",
+			wantExact:  true,
+		},
+		{
+			name:       "unknown_flag",
+			args:       []string{"packager", "--unknown"},
+			wantPrefix: "gx: unknown flag: --unknown\n",
+			wantExact:  true,
+		},
+		{
+			name:       "missing_flags",
+			args:       []string{"packager"},
+			wantPrefix: "gx packager: ",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cmdLine := "gx " + strings.Join(test.args, " ")
+			stderr, err := execute(t, test.args...)
+			// An error makes the gx binary exit with a non-zero status.
+			if err == nil {
+				t.Errorf("%s: got no error, want an error", cmdLine)
+			}
+			if test.wantExact {
+				if stderr != test.wantPrefix {
+					t.Errorf("%s: got standard error:\n%q\nwant:\n%q", cmdLine, stderr, test.wantPrefix)
+				}
+				return
+			}
+			if !strings.HasPrefix(stderr, test.wantPrefix) {
+				t.Errorf("%s: got standard error:\n%q\nwant prefix:\n%q", cmdLine, stderr, test.wantPrefix)
+			}
+		})
+	}
+}
