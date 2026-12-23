@@ -626,3 +626,126 @@ func bad() float32 { return h.Val() } // ERROR undefined: h
 		})
 	}
 }
+
+type specWrapMacro struct {
+	elements.MacroCall
+	file     *ir.File
+	fn       *ir.FuncDecl
+	specArgs []ir.Expr
+}
+
+var (
+	_ ir.FuncASTBuilder     = (*specWrapMacro)(nil)
+	_ ir.FuncASTSpecializer = (*specWrapMacro)(nil)
+)
+
+func (m *specWrapMacro) SpecArgs() []ir.Expr {
+	return m.specArgs
+}
+
+func (m *specWrapMacro) BuildDecl(ir.PkgFunc) (*ir.File, ir.Expr, *ast.FuncDecl, bool) {
+	ftype := m.fn.FType
+	paramsAST := &ast.FieldList{
+		List: make([]*ast.Field, len(ftype.Params.List)),
+	}
+	for i, grp := range ftype.Params.List {
+		name := "_"
+		if len(grp.Fields) > 0 && grp.Fields[0].Name != nil {
+			name = grp.Fields[0].Name.Name
+		}
+		paramsAST.List[i] = &ast.Field{
+			Names: []*ast.Ident{{Name: name}},
+			Type:  &ast.ArrayType{Len: &ast.Ident{Name: "OutLen"}, Elt: &ast.Ident{Name: "T"}},
+		}
+	}
+	tpList := append([]*ast.Field{}, ftype.Src.TypeParams.List...)
+	tpList = append(tpList, &ast.Field{
+		Names: []*ast.Ident{{Name: "OutLen"}},
+		Type:  &ast.Ident{Name: "int"},
+	})
+	return m.file, nil, &ast.FuncDecl{
+		Type: &ast.FuncType{
+			TypeParams: &ast.FieldList{List: tpList},
+			Params:     paramsAST,
+			Results: &ast.FieldList{
+				List: []*ast.Field{{
+					Type: &ast.ArrayType{Len: &ast.Ident{Name: "OutLen"}, Elt: &ast.Ident{Name: "T"}},
+				}},
+			},
+		},
+	}, true
+}
+
+func (m *specWrapMacro) BuildBody(ir.Fetcher, ir.Func) (*ast.BlockStmt, bool) {
+	return &ast.BlockStmt{
+		List: []ast.Stmt{
+			&ast.ReturnStmt{Results: []ast.Expr{&ast.Ident{Name: "x"}}},
+		},
+	}, true
+}
+
+func TestMacroSpecArgs(t *testing.T) {
+	bld := testbuild.NewLocalBuilder(testpkgs.TestMacros)
+	bld.Continue(t,
+		testbuild.DeclarePackage{
+			Src: `package specpkg
+//gx:irmacro
+func Wrap(fn any) any`,
+			Post: func(pkg *ir.Package) {
+				mac := pkg.FindFunc("Wrap").(*ir.Macro)
+				mac.BuildSynthetic = ir.MacroImpl(func(file *ir.File, call *ir.FuncCallExpr, m *ir.Macro, _ []ir.Element) (ir.MacroElement, error) {
+					fv, ok := call.Args[0].(*ir.FuncValExpr)
+					if !ok {
+						return nil, fmt.Errorf("expected *ir.FuncValExpr, got %T", call.Args[0])
+					}
+					fnDecl, ok := fv.Func().(*ir.FuncDecl)
+					if !ok {
+						return nil, fmt.Errorf("expected *ir.FuncDecl, got %T", fv.Func())
+					}
+					var specArgs []ir.Expr
+					for _, gv := range fv.FuncType().GenParams.Values {
+						if gv != nil {
+							specArgs = append(specArgs, gv.Value())
+						}
+					}
+					return &specWrapMacro{
+						MacroCall: elements.NewMacroCall(m, file, call),
+						file:      file,
+						fn:        fnDecl,
+						specArgs:  specArgs,
+					}, nil
+				})
+			},
+		},
+	)
+	_, err := bld.Build("", `package caller
+import "specpkg"
+
+type floats interface {
+	float32 | float64
+}
+
+//gx:compeval
+func blockLength(n int) int {
+	if n < 4 {
+		return n
+	}
+	return 4
+}
+
+func inner[T floats, B int](x [B]T) [B]T {
+	return x
+}
+
+func Caller[T floats, N int](x [N]T) [N]T {
+	return specpkg.Wrap(inner[T, blockLength(N)])(x)
+}
+
+func Concrete(x [8]float32) [8]float32 {
+	return Caller(x)
+}
+`)
+	if err != nil {
+		t.Fatalf("Build failed: %+v", err)
+	}
+}

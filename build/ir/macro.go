@@ -77,6 +77,13 @@ type (
 		ExtraImports() []*ast.ImportSpec
 	}
 
+	// FuncASTSpecializer is optionally implemented by a FuncASTBuilder whose
+	// generated function has leading generic parameters that should be specialised
+	// with expressions evaluated in the macro call's scope.
+	FuncASTSpecializer interface {
+		SpecArgs() []Expr
+	}
+
 	// FuncAnnotator annotates a function.
 	FuncAnnotator interface {
 		StringReferer
