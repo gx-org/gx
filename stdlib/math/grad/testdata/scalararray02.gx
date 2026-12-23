@@ -1,6 +1,9 @@
 package scalararray02
 
-import "math/grad"
+import (
+	"dtype"
+	"math/grad"
+)
 
 func castScalarToArray(s float32) [2][3]float64 {
 	return [2][3]float64(s)
@@ -58,5 +61,96 @@ func TestCastUnpacked() ([2][3]float64, float32) {
 	// 			return bck0
 	// 		}
 	// 		return fwd0, selfVJPFunc
+	// 	}
+}
+
+func addLeadingUnpacked[N int, S []int, T dtype.Floats](x [N][S...]T, s T) [N][S...]T {
+	return x + s
+}
+
+func TestAddLeadingUnpacked() ([2][3]float64, [2][3]float64, float64, [2]float64, [2]float64, float64) {
+	vjp := grad.Reverse(addLeadingUnpacked)
+	trace(vjp)
+	x2 := [2][3]float64{{1, 2, 3}, {4, 5, 6}}
+	y2, bckX2, bckS2 := vjp(x2, 10)
+	y1, bckX1, bckS1 := vjp([2]float64{1, 2}, 10)
+	c1 := [2]float64{3, 4}
+	return y2, bckX2(x2), bckS2(x2), y1, bckX1(c1), bckS1(c1)
+	// Want:
+	// 0: [2][3]float64{
+	// 	{11, 12, 13},
+	// 	{14, 15, 16},
+	// }
+	// 1: [2][3]float64{
+	// 	{1, 2, 3},
+	// 	{4, 5, 6},
+	// }
+	// 2: float64(21)
+	// 3: [2]float64{11, 12}
+	// 4: [2]float64{3, 4}
+	// 5: float64(7)
+	// Trace:
+	// scalararray02.gx:0
+	// 	func[N int, S []int, T dtype.Floats](x [N][S...]T, s T) ([N][S...]T, func(res [N][S...]T) [N][S...]T, func(res [N][S...]T) T) {
+	// 		fwd0 := x + s
+	// 		bwdAll := func(res [N][S...]T) ([N][S...]T, T) {
+	// 			bck0y := num.SumAll(res)
+	// 			return res, bck0y
+	// 		}
+	// 		selfVJPFuncWRTx := func(res [N][S...]T) [N][S...]T {
+	// 			g, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTs := func(res [N][S...]T) T {
+	// 			_, g := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTs
+	// 	}
+}
+
+func mulTrailingUnpacked[S []int, N int, T dtype.Floats](x [S...][N]T, s T) [S...][N]T {
+	return x * s
+}
+
+func TestMulTrailingUnpacked() ([2][3]float64, [2][3]float64, float64, [3]float64, [3]float64, float64) {
+	vjp := grad.Reverse(mulTrailingUnpacked)
+	trace(vjp)
+	x2 := [2][3]float64{{1, 2, 3}, {4, 5, 6}}
+	y2, bckX2, bckS2 := vjp(x2, 2)
+	y1, bckX1, bckS1 := vjp([3]float64{1, 2, 3}, 2)
+	c1 := [3]float64{4, 5, 6}
+	return y2, bckX2(x2), bckS2(x2), y1, bckX1(c1), bckS1(c1)
+	// Want:
+	// 0: [2][3]float64{
+	// 	{2, 4, 6},
+	// 	{8, 10, 12},
+	// }
+	// 1: [2][3]float64{
+	// 	{2, 4, 6},
+	// 	{8, 10, 12},
+	// }
+	// 2: float64(91)
+	// 3: [3]float64{2, 4, 6}
+	// 4: [3]float64{8, 10, 12}
+	// 5: float64(32)
+	// Trace:
+	// scalararray02.gx:0
+	// 	func[S []int, N int, T dtype.Floats](x [S...][N]T, s T) ([S...][N]T, func(res [S...][N]T) [S...][N]T, func(res [S...][N]T) T) {
+	// 		fwd0 := x * s
+	// 		bwdAll := func(res [S...][N]T) ([S...][N]T, T) {
+	// 			bck0y := num.SumAll(x * res)
+	// 			bck0x := res * s
+	// 			return bck0x, bck0y
+	// 		}
+	// 		selfVJPFuncWRTx := func(res [S...][N]T) [S...][N]T {
+	// 			g, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTs := func(res [S...][N]T) T {
+	// 			_, g := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTs
 	// 	}
 }
