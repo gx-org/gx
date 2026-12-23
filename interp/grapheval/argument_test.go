@@ -6,14 +6,17 @@ import (
 	"testing"
 
 	"github.com/gomlx/compute"
+	"github.com/gomlx/compute/dtypes"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gx-org/gx/api"
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/builder"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irhelper"
+	"github.com/gx-org/gx/internal/interp/numbers"
 	"github.com/gx-org/gx/internal/testing/gxtest"
 	"github.com/gx-org/gx/interp/elements"
+	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/grapheval"
 )
 
@@ -194,4 +197,121 @@ func (p Pair[T, Size]) Add(x [Size]T) [Size]T {
 			t.Errorf("Trace() error = %v, want *elements.GenericType InputTypeError", err)
 		}
 	}
+}
+
+func TestTraceFuncIntoGraph(t *testing.T) {
+	bld := builder.New()
+	pkg := gxtest.BuildPackage(t, bld, `package testpkg
+type floats interface { float32 | float64 }
+
+func scale[T floats, B int](a T, x [B]T) [B]T {
+	return a * x
+}
+
+func addBias[B int](x [B]float32, bias int) [B]float32 {
+	return x + float32(bias)
+}`)
+	dev := gxtest.NewDevice(t, bld)
+	fe, err := grapheval.New(dev, "caller", nil)
+	if err != nil {
+		t.Fatalf("grapheval.New() unexpected error: %v", err)
+	}
+	fitp, err := fe.Interpreter().ForFile(pkg.IR().File(""))
+	if err != nil {
+		t.Fatalf("Interpreter().ForFile() unexpected error: %v", err)
+	}
+	env := fitp.Env()
+
+	size4Cst, err := numbers.NewConstant(ir.IntType(), int64(4))
+	if err != nil {
+		t.Fatalf("numbers.NewConstant(4) unexpected error: %v", err)
+	}
+	size4El, err := env.Engine().ElementFromHostValue(env.ExprEval(), size4Cst)
+	if err != nil {
+		t.Fatalf("ElementFromHostValue(4) unexpected error: %v", err)
+	}
+
+	xHost, err := hostio.NewHostArrayFromFlat(irhelper.ArrayType(ir.Float32Type(), 4), []float32{2, 4, 6, 8}, 4)
+	if err != nil {
+		t.Fatalf("NewHostArrayFromFlat(x) unexpected error: %v", err)
+	}
+	aHost, err := hostio.NewHostArrayFromFlat(ir.Float32Type(), []float32{3})
+	if err != nil {
+		t.Fatalf("NewHostArrayFromFlat(a) unexpected error: %v", err)
+	}
+
+	t.Run("generic_main_graph", func(t *testing.T) {
+		scaleFn := pkg.IR().FindFunc("scale").(*ir.FuncDecl)
+		subBld := dev.Backend().Builder("scale_kernel")
+		subGraph := subBld.Main()
+		genArgs := []ir.Element{elements.NewGenType(ir.Float32Type()), size4El}
+		args := []ir.Element{aHost, xHost}
+		gotGraph, outElts, err := grapheval.TraceFuncIntoGraph(env, nil, subGraph, elements.NewFunc(scaleFn, nil), genArgs, args, nil)
+		if err != nil {
+			t.Fatalf("TraceFuncIntoGraph(scale) unexpected error: %v", err)
+		}
+		if gotGraph != subGraph || len(outElts) != 1 {
+			t.Fatalf("TraceFuncIntoGraph(scale) returned graph=%v len(outElts)=%d", gotGraph, len(outElts))
+		}
+		exe, err := subBld.Compile()
+		if err != nil {
+			t.Fatalf("subBld.Compile() unexpected error: %v", err)
+		}
+		defer exe.Finalize()
+		aDev, err := aHost.ToDevice(dev.Backend(), 0)
+		if err != nil {
+			t.Fatalf("aHost.ToDevice() unexpected error: %v", err)
+		}
+		defer aDev.Finalize()
+		xDev, err := xHost.ToDevice(dev.Backend(), 0)
+		if err != nil {
+			t.Fatalf("xHost.ToDevice() unexpected error: %v", err)
+		}
+		defer xDev.Finalize()
+		outs, err := exe.Execute([]compute.Buffer{aDev.Buffer(), xDev.Buffer()}, []bool{false, false}, 0)
+		if err != nil {
+			t.Fatalf("exe.Execute() unexpected error: %v", err)
+		}
+		defer outs[0].Finalize()
+		got := make([]float32, 4)
+		if err := outs[0].ToFlatData(got); err != nil {
+			t.Fatalf("ToFlatData() unexpected error: %v", err)
+		}
+		if want := []float32{6, 12, 18, 24}; !slices.Equal(got, want) {
+			t.Errorf("scale(3, [2, 4, 6, 8]) = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("isParam_false_and_nil_subgraph_closure", func(t *testing.T) {
+		addBiasFn := pkg.IR().FindFunc("addBias").(*ir.FuncDecl)
+		biasCst, err := numbers.NewConstant(ir.IntType(), int64(5))
+		if err != nil {
+			t.Fatalf("numbers.NewConstant(5) unexpected error: %v", err)
+		}
+		biasEl, err := env.Engine().ElementFromHostValue(env.ExprEval(), biasCst)
+		if err != nil {
+			t.Fatalf("ElementFromHostValue(5) unexpected error: %v", err)
+		}
+		closureGraph, outElts, err := grapheval.TraceFuncIntoGraph(
+			env, nil, nil, elements.NewFunc(addBiasFn, nil),
+			[]ir.Element{size4El}, []ir.Element{xHost, biasEl}, []bool{true, false},
+		)
+		if err != nil {
+			t.Fatalf("TraceFuncIntoGraph(addBias) unexpected error: %v", err)
+		}
+		if closureGraph == nil || len(outElts) != 1 {
+			t.Fatalf("TraceFuncIntoGraph(addBias) returned graph=%v len(outElts)=%d", closureGraph, len(outElts))
+		}
+		shaper, ok := outElts[0].(engine.EvalShaper)
+		if !ok {
+			t.Fatalf("outElts[0] = %T, want engine.EvalShaper", outElts[0])
+		}
+		sh, err := shaper.EvalShape()
+		if err != nil {
+			t.Fatalf("EvalShape() unexpected error: %v", err)
+		}
+		if want := shapes.Make(dtypes.Float32, 4); !sh.Equal(want) {
+			t.Errorf("output shape = %s, want %s", sh, want)
+		}
+	})
 }

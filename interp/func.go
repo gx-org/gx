@@ -44,8 +44,16 @@ func assignTypeParameters(ctx *context.Context, callee ir.Callee, funcFrame *con
 		return
 	}
 	genVals := funRef.FuncType().GenParams.Values
-	for i, genVal := range genVals {
-		funcFrame.Define(genVal.Generic().NameDef(), genArgs[i])
+	var origFields []*ir.Field
+	if orig := funRef.Func().FuncType(); orig != nil {
+		origFields = orig.GenParams.Fields.Fields()
+	}
+	for i, genArg := range genArgs {
+		if i < len(genVals) && genVals[i] != nil {
+			funcFrame.Define(genVals[i].Generic().NameDef(), genArg)
+		} else if i < len(origFields) && origFields[i].Name != nil {
+			funcFrame.Define(origFields[i].Name, genArg)
+		}
 	}
 }
 
