@@ -28,6 +28,10 @@ func ops(m int32, ok bool, s []int32, p Pair) (int32, bool, []int32, []int32, []
 	return expr + p.A + s[0], neg, s[1:], s[:2], s[1:2], s[:], int32(len(s))
 }
 
+func slice3(s []int32) ([]int32, []int32, []int32, []int32, []int32) {
+	return s[1:3:2], s[::2], s[1:3:], s[::], s[:2:]
+}
+
 func castsAndCalls(x [4]float32, xs []int32) ([2][2]float32, []int32, int32) {
 	reshaped := x.([2][2]float32)
 	fn := func(v int32) int32 {

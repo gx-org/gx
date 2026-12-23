@@ -23,6 +23,23 @@ import (
 )
 
 func TestSlice(t *testing.T) {
+	sliceLit123 := func() *ir.SliceLitExpr {
+		return &ir.SliceLitExpr{
+			Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1),
+			Elts: []ir.Expr{
+				irhelper.IntNumberAs(1, ir.Int32Type()),
+				irhelper.IntNumberAs(2, ir.Int32Type()),
+				irhelper.IntNumberAs(3, ir.Int32Type()),
+			},
+		}
+	}
+	wantSlice123 := func(axis ir.SliceAxis) *ir.SliceExpr {
+		return &ir.SliceExpr{
+			X:    sliceLit123(),
+			Axes: []ir.SliceAxis{axis},
+			Typ:  irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1),
+		}
+	}
 	testbuild.Run(t,
 		testbuild.Expr{
 			Src: `[]int32{1, 2, 3}`,
@@ -88,6 +105,35 @@ func TestSlice(t *testing.T) {
 				}},
 				Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1),
 			},
+			WantType: "[]int32",
+		},
+		testbuild.Expr{
+			Src: `[]int32{1, 2, 3}[1:3:2]`,
+			Want: wantSlice123(ir.SliceAxis{
+				Low:    irhelper.IntNumberAs(1, ir.Int64Type()),
+				High:   irhelper.IntNumberAs(3, ir.Int64Type()),
+				Stride: irhelper.IntNumberAs(2, ir.Int64Type()),
+			}),
+			WantType: "[]int32",
+		},
+		testbuild.Expr{
+			Src: `[]int32{1, 2, 3}[::2]`,
+			Want: wantSlice123(ir.SliceAxis{
+				Stride: irhelper.IntNumberAs(2, ir.Int64Type()),
+			}),
+			WantType: "[]int32",
+		},
+		testbuild.Expr{
+			Src: `[]int32{1, 2, 3}[1:3:]`,
+			Want: wantSlice123(ir.SliceAxis{
+				Low:  irhelper.IntNumberAs(1, ir.Int64Type()),
+				High: irhelper.IntNumberAs(3, ir.Int64Type()),
+			}),
+			WantType: "[]int32",
+		},
+		testbuild.Expr{
+			Src:      `[]int32{1, 2, 3}[::]`,
+			Want:     wantSlice123(ir.SliceAxis{}),
 			WantType: "[]int32",
 		},
 		testbuild.Decl{
@@ -213,11 +259,26 @@ func sliceAxisHigh[S []int, J int](x [S...]float32) [S[:J]...]float32
 //gx:compeval
 func sliceAxisBoth[S []int, I, J int](x [S...]float32) [S[I:J]...]float32
 
+//gx:compeval
+func sliceAxisStride[S []int, I, J, K int](x [S...]float32) [S[I:J:K]...]float32
+
+//gx:compeval
+func sliceAxisStrideOnly[S []int, K int](x [S...]float32) [S[::K]...]float32
+
+//gx:compeval
+func sliceAxisStrideOmitted[S []int, I, J int](x [S...]float32) [S[I:J:]...]float32
+
 func f(x [2][3][4]float32) ([3][4]float32, [2][3]float32, [2][3]float32, [3][4]float32) {
 	return sliceAxisLow[[]int{2, 3, 4}, 1](x),
 		sliceAxisHigh[[]int{2, 3, 4}, 2](x),
 		sliceAxisBoth[[]int{2, 3, 4}, 0, 2](x),
 		sliceAxisBoth[[]int{2, 3, 4}, 1, 3](x)
+}
+
+func g(x [2][3][4][5]float32) ([3][5]float32, [2][4]float32, [3][4]float32) {
+	return sliceAxisStride[[]int{2, 3, 4, 5}, 1, 4, 2](x),
+		sliceAxisStrideOnly[[]int{2, 3, 4, 5}, 2](x),
+		sliceAxisStrideOmitted[[]int{2, 3, 4, 5}, 1, 3](x)
 }
 `,
 		},
@@ -302,6 +363,43 @@ func f[S []int](x [S[0]]float32, y [S[1:][0]]float32) (int32, [S[0]]float32, [S[
 
 func test() (int32, [2]float32, [3]float32) {
 	return f[[]int{2, 3, 4}]([2]float32{1, 2}, [3]float32{1, 2, 3})
+}
+`},
+		testbuild.Decl{Src: `
+//gx:unroll
+func sliceStrideAxes(s []int) []int {
+	strided := s[1:4:2]
+	even := s[::2]
+	omittedStride := s[1:3:]
+	all := s[::]
+	return []int{strided[0], strided[1], even[1], omittedStride[1], all[0]}
+}
+
+//gx:unroll
+func unrollIndices() []int {
+	return []int{0, 1}
+}
+
+func f[S []int](x [S[::2][0]]float32, y [S[1:3:][1]]float32, z [S[::][1]]float32) (int32, [S[::2][0]]float32, [S[1:3:][1]]float32, [S[::][1]]float32) {
+	sum := int32(0)
+	for _, ax := range sliceStrideAxes(S) {
+		sum += int32(ax)
+	}
+	for _, idx := range unrollIndices() {
+		for _, v := range S[idx:4:2] {
+			sum += int32(v)
+		}
+	}
+	return sum, [S[::2][0]]float32(x), [S[1:3:][1]]float32(y), [S[::][1]]float32(z)
+}
+
+func test() (int32, [2]float32, [4]float32, [3]float32) {
+	return f[[]int{2, 3, 4, 5}]([2]float32{1, 2}, [4]float32{1, 2, 3, 4}, [3]float32{1, 2, 3})
+}
+`},
+		testbuild.Decl{Src: `
+func f[S []int](x [S[::2][0]]float32) [S[::3][0]]float32 {
+	return [S[::3][0]]float32(x) // ERROR cannot convert [S[::2][0]]float32 to [S[::3][0]]float32
 }
 `},
 		testbuild.Decl{Src: `

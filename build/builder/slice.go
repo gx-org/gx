@@ -119,15 +119,12 @@ func (n *sliceLitExpr) String() string {
 }
 
 type sliceExpr struct {
-	src       *ast.SliceExpr
-	x         exprNode
-	low, high exprNode
+	src               *ast.SliceExpr
+	x                 exprNode
+	low, high, stride exprNode
 }
 
 func processSliceExpr(pscope procScope, src *ast.SliceExpr) (exprNode, bool) {
-	if src.Slice3 {
-		return nil, pscope.Err().Appendf(src, "3-index slice expression not supported")
-	}
 	n := &sliceExpr{src: src}
 	var xOk bool
 	n.x, xOk = processExpr(pscope, src.X)
@@ -139,7 +136,11 @@ func processSliceExpr(pscope procScope, src *ast.SliceExpr) (exprNode, bool) {
 	if src.High != nil {
 		n.high, highOk = processExpr(pscope, src.High)
 	}
-	return n, xOk && lowOk && highOk
+	strideOk := true
+	if src.Max != nil {
+		n.stride, strideOk = processExpr(pscope, src.Max)
+	}
+	return n, xOk && lowOk && highOk && strideOk
 }
 
 func (n *sliceExpr) source() ast.Node {
@@ -186,12 +187,14 @@ func (n *sliceExpr) buildExpr(rscope resolveScope) (ir.Expr, bool) {
 	}
 	low, lowOk := buildBound(rscope, n.low)
 	high, highOk := buildBound(rscope, n.high)
+	stride, strideOk := buildBound(rscope, n.stride)
 	ext.Axes = []ir.SliceAxis{{
-		Src:  n.src,
-		Low:  low,
-		High: high,
+		Src:    n.src,
+		Low:    low,
+		High:   high,
+		Stride: stride,
 	}}
-	return ext, xOk && lowOk && highOk
+	return ext, xOk && lowOk && highOk && strideOk
 }
 
 func (n *sliceExpr) String() string {
@@ -202,6 +205,13 @@ func (n *sliceExpr) String() string {
 	high := ""
 	if n.high != nil {
 		high = n.high.String()
+	}
+	if n.stride != nil || (n.src != nil && n.src.Slice3) {
+		stride := ""
+		if n.stride != nil {
+			stride = n.stride.String()
+		}
+		return fmt.Sprintf("%s[%s:%s:%s]", n.x.String(), low, high, stride)
 	}
 	return fmt.Sprintf("%s[%s:%s]", n.x.String(), low, high)
 }
