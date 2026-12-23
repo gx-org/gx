@@ -394,13 +394,13 @@ func (s *FuncType) specializeString(from *File) string {
 func (s *FuncType) sourceSignature(from *File, name string, skipRecv, skipSpec bool) string {
 	var b strings.Builder
 	b.WriteString("func")
-	if s.Receiver != nil && !skipRecv {
+	if s != nil && s.Receiver != nil && !skipRecv {
 		fmt.Fprintf(&b, " (%s)", s.Receiver.SourceString(from))
 	}
 	if name != "" {
 		fmt.Fprintf(&b, " %s", name)
 	}
-	if s.Params == nil || s.Results == nil {
+	if s == nil || s.Params == nil || s.Results == nil {
 		return b.String()
 	}
 	if !skipSpec {

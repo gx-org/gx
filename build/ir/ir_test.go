@@ -1234,3 +1234,25 @@ func TestSliceConvertibleTo(t *testing.T) {
 		})
 	}
 }
+
+func TestFuncDeclReferString(t *testing.T) {
+	otherPkg := &ir.Package{Name: &ast.Ident{Name: "other"}}
+	otherFile := &ir.File{Package: otherPkg}
+	fn := &ir.FuncDecl{
+		FFile: otherFile,
+		Src:   &ast.FuncDecl{Name: irhelper.IdentAST("Foo")},
+	}
+	if got := fn.ReferString(nil); got != "Foo" {
+		t.Errorf("ReferString(nil) = %q, want %q", got, "Foo")
+	}
+	if got := fn.ReferString(otherFile); got != "Foo" {
+		t.Errorf("ReferString(same) = %q, want %q", got, "Foo")
+	}
+	if got := fn.ReferString(testFile); got != "other.Foo" {
+		t.Errorf("ReferString(other) = %q, want %q", got, "other.Foo")
+	}
+	unnamed := &ir.FuncDecl{Src: &ast.FuncDecl{}}
+	if got := unnamed.ReferString(testFile); got != "func" {
+		t.Errorf("ReferString(unnamed nil FType) = %q, want %q", got, "func")
+	}
+}
