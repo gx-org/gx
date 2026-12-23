@@ -654,6 +654,8 @@ func TestGenericStructMethods(t *testing.T) {
 		"Double": {},
 		"Zero":   {},
 		"Shift":  {C.CGX_FLOAT32},
+		"Fill":   {C.CGX_INT, C.CGX_FLOAT32},
+		"Eval":   {C.CGX_INT, C.CGX_INT, C.CGX_INT, C.CGX_FLOAT32, C.CGX_INT32},
 	})
 	scalarTwo := C.cgx_value_new_float32(C.cgx_device(dev), 2)
 	checkCError(scalarTwo.error, "cgx_value_new_float32(2)")
