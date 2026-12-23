@@ -35,6 +35,7 @@ import (
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp"
 	"github.com/gx-org/gx/interp/materialise"
+	"github.com/gx-org/gx/src/gx/ast"
 )
 
 func registryForOps(importer ir.Importer, ao *Ops) *engine.Registry {
@@ -91,6 +92,94 @@ func GraphFromElement(env *engine.Env, call *ir.FuncCallExpr, el ir.Element, arg
 	}
 	subEnv := env.Sub(subReg, subOps)
 	outElts, err := fn.Call(subEnv, call, fType, nil, subArgs)
+	if err != nil {
+		return nil, nil, err
+	}
+	outNodes, _, err := materialise.Flatten(subOps, outElts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := subGraph.Return(outNodes, nil); err != nil {
+		return nil, nil, err
+	}
+	return subGraph, outElts, nil
+}
+
+// TraceFuncIntoGraph traces el (a GX function, possibly generic) into subGraph
+// with the given generic arguments and concrete argument elements. For each
+// argument i where isParam is nil or isParam[i] is true, a new parameter is
+// added to subGraph with the concrete type and shape of args[i]; otherwise
+// args[i] is passed through directly (for host arguments such as axis indices).
+// If subGraph is nil, a new closure of env.Engine().Graph() is created. It
+// returns the traced graph and its output elements.
+func TraceFuncIntoGraph(
+	env *engine.Env,
+	call *ir.FuncCallExpr,
+	subGraph compute.Function,
+	el ir.Element,
+	genArgs, args []ir.Element,
+	isParam []bool,
+) (compute.Function, []ir.Element, error) {
+	fn, ok := el.(engine.Func)
+	if !ok {
+		return nil, nil, errors.Errorf("cannot get a graph from %T", el)
+	}
+	if subGraph == nil {
+		var err error
+		subGraph, err = env.Engine().Graph().Closure()
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	proc := processor.New()
+	subOps := &Ops{
+		graph:   subGraph,
+		process: proc,
+	}
+	subReg := registryForOps(env.Registry().Importer, subOps)
+	fnIR := fn.FuncIR()
+	fType, err := cast.To[*ir.FuncType](fn.Type())
+	if err != nil {
+		return nil, nil, err
+	}
+	vis := newInputVisitor(subOps, fType, fnIR.File())
+	paramFields := fType.Params.Fields()
+	if len(args) != len(paramFields) {
+		return nil, nil, errors.Errorf("function %s expects %d arguments, got %d", fnIR.ReferString(env.File()), len(paramFields), len(args))
+	}
+	subArgs := make([]ir.Element, len(paramFields))
+	for i, param := range paramFields {
+		if isParam != nil && i < len(isParam) && !isParam[i] {
+			subArgs[i] = args[i]
+			continue
+		}
+		argType := args[i].Type()
+		if argType == nil {
+			argType = param.Type()
+		}
+		subArgs[i], err = vis.newRootArg(param, argType, parameterFetcher{paramIndex: i}, args[i])
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	src := &ast.CallExpr{}
+	var calleeNode ir.Expr = &ir.Ident{Src: &ast.Ident{Name: "fn"}}
+	if call != nil {
+		if call.Src != nil {
+			src = call.Src
+		}
+		if call.Callee != nil {
+			calleeNode = call.Callee
+		}
+	} else if pkgFn, ok := fnIR.(ir.PkgFunc); ok && pkgFn.Name() != "" {
+		calleeNode = &ir.Ident{Src: &ast.Ident{Name: pkgFn.Name()}}
+	}
+	kernelCall := &ir.FuncCallExpr{
+		Src:    src,
+		Callee: ir.NewFuncValExpr(calleeNode, fnIR),
+	}
+	subEnv := env.Sub(subReg, subOps)
+	outElts, err := fn.Call(subEnv, kernelCall, fType, genArgs, subArgs)
 	if err != nil {
 		return nil, nil, err
 	}

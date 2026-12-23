@@ -233,7 +233,16 @@ func (n *callExpr) buildMacroCall(rscope resolveScope, compEval *compileEvaluato
 		Recv: recvExpr,
 		F:    synDecl,
 	}
-	return specializeFuncFromReceiver(rscope, macCall, recvExpr, synDecl)
+	res, ok := specializeFuncFromReceiver(rscope, macCall, recvExpr, synDecl)
+	if !ok {
+		return res, false
+	}
+	if spec, hasSpec := fnBuilder.(ir.FuncASTSpecializer); hasSpec {
+		if specArgs := spec.SpecArgs(); len(specArgs) > 0 {
+			return specializeFunc(rscope, res, specArgs)
+		}
+	}
+	return res, true
 }
 
 func (n *callExpr) buildCallExpr(rscope resolveScope, callee ir.Expr) (ir.Expr, bool) {
