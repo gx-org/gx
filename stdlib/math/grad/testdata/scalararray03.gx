@@ -1,0 +1,52 @@
+package scalararray03
+
+import (
+	"dtype"
+	"math/grad"
+	numAlias "num"
+)
+
+func addShadowedNum[S []int, T dtype.Floats](x [S...]T, num T) [S...]T {
+	return x + num
+}
+
+func TestShadowedNum() ([2][3]float64, [2][3]float64, float64, float64, float64, float64) {
+	vjp := grad.Reverse(addShadowedNum)
+	trace(vjp)
+	x2 := [2][3]float64{{1, 2, 3}, {4, 5, 6}}
+	y2, bckX2, bckNum2 := vjp(x2, 10)
+	c2 := [2][3]float64{{1, 2, 3}, {4, 5, 6}}
+	y0, bckX0, bckNum0 := vjp(float64(3), 10)
+	return y2, bckX2(c2), bckNum2(c2), y0, bckX0(5), bckNum0(5)
+	// Want:
+	// 0: [2][3]float64{
+	// 	{11, 12, 13},
+	// 	{14, 15, 16},
+	// }
+	// 1: [2][3]float64{
+	// 	{1, 2, 3},
+	// 	{4, 5, 6},
+	// }
+	// 2: float64(21)
+	// 3: float64(13)
+	// 4: float64(5)
+	// 5: float64(5)
+	// Trace:
+	// scalararray03.gx:0
+	// 	func[S []int, T dtype.Floats](x [S...]T, num T) ([S...]T, func(res [S...]T) [S...]T, func(res [S...]T) T) {
+	// 		fwd0 := x + num
+	// 		bwdAll := func(res [S...]T) ([S...]T, T) {
+	// 			bck0y := numAlias.SumAll(res)
+	// 			return res, bck0y
+	// 		}
+	// 		selfVJPFuncWRTx := func(res [S...]T) [S...]T {
+	// 			g, _ := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		selfVJPFuncWRTnum := func(res [S...]T) T {
+	// 			_, g := bwdAll(res)
+	// 			return g
+	// 		}
+	// 		return fwd0, selfVJPFuncWRTx, selfVJPFuncWRTnum
+	// 	}
+}
