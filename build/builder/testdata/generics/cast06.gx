@@ -1,0 +1,135 @@
+package cast06
+
+type floats interface {
+	bfloat16 | float32 | float64
+}
+
+type ints interface {
+	int | int32
+}
+
+type nums interface {
+	int32 | float32
+}
+
+func addOne[T floats](x T) T {
+	one := T(1)
+	return x + one
+}
+
+func addOneArray[T floats](x [2]T) [2]T {
+	y := x + T(1)
+	return y
+}
+
+func castFromFloat32[T floats](x float32) T {
+	y := T(x)
+	return y
+}
+
+func castGenericToGeneric[Src, Dst floats](x Src) Dst {
+	y := Dst(x)
+	return y
+}
+
+func castOneElemArray[T floats](x [1]T) T {
+	y := T(x)
+	return y
+}
+
+func castTypeParamToFloat32[T floats](x T) float32 {
+	y := float32(x)
+	return y
+}
+
+func castOneElemArrayToFloat32[T floats](x [1]T) float32 {
+	y := float32(x)
+	return y
+}
+
+func broadcastScalarParam[T floats](x T) [2]T {
+	y := [2]T(x)
+	return y
+}
+
+func castConstToGenericArray[T floats]() [2]T {
+	y := [2]T(1)
+	return y
+}
+
+func typeAssertGenericScalar[T floats](x [1]float32) T {
+	y := x.(T)
+	return y
+}
+
+func halfFromCast[T nums]() T {
+	one := T(1)
+	two := T(2)
+	half := one / two
+	return half
+}
+
+//gx:compeval
+func compevalAddOne[T ints](x T) T {
+	one := T(1)
+	return x + one
+}
+
+func callCompevalGeneric[T ints](x T) T {
+	y := compevalAddOne[T](x)
+	return y
+}
+
+func TestDefineScalarCast() (float32, float64) {
+	return addOne(float32(2)), addOne(float64(3))
+	// Want:
+	// 0: float32(3)
+	// 1: float64(4)
+}
+
+func TestDefineScalarCastBfloat16() bfloat16 {
+	return addOne(bfloat16(1.5))
+	// Want:
+	// bfloat16(2.5)
+}
+
+func TestDefineScalarCastInExpr() [2]float32 {
+	return addOneArray([2]float32{1, 2})
+	// Want:
+	// [2]float32{2, 3}
+}
+
+func TestDefineGenericCasts() (float64, float32, float64, float32, float32, [2]float64, [2]float32, float64) {
+	return castFromFloat32[float64](2.5),
+		castGenericToGeneric[float64, float32](float64(3.5)),
+		castOneElemArray([1]float64{4.5}),
+		castTypeParamToFloat32(float64(5.5)),
+		castOneElemArrayToFloat32([1]float64{6.5}),
+		broadcastScalarParam(float64(7.5)),
+		castConstToGenericArray[float32](),
+		typeAssertGenericScalar[float64]([1]float32{8.5})
+	// Want:
+	// 0: float64(2.5)
+	// 1: float32(3.5)
+	// 2: float64(4.5)
+	// 3: float32(5.5)
+	// 4: float32(6.5)
+	// 5: [2]float64{7.5, 7.5}
+	// 6: [2]float32{1, 1}
+	// 7: float64(8.5)
+}
+
+func TestDefineScalarCastNums() (int32, float32) {
+	return halfFromCast[int32](), halfFromCast[float32]()
+	// Want:
+	// 0: int32(0)
+	// 1: float32(0.5)
+}
+
+func TestCompevalDefineScalarCast() ([compevalAddOne[int](2)]float32, int32, int32) {
+	return [3]float32{1, 2, 3}, compevalAddOne(int32(3)), callCompevalGeneric(int32(5))
+	// Want:
+	// 0: [3]float32{1, 2, 3}
+	// 1: int32(4)
+	// 2: int32(6)
+}

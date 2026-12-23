@@ -420,12 +420,31 @@ func evalReturnStmt(fitp *Interpreter, ret *ir.ReturnStmt) ([]ir.Element, bool, 
 	return returns, true, nil
 }
 
-func evalCastToScalarExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.NumericalElement, targetType ir.ArrayType) (ir.Element, error) {
+// concretizeCastOrig resolves the source type and shape of a cast expression,
+// returning undef.Err() when the source depends on an unbound generic type parameter.
+func concretizeCastOrig(fitp *Interpreter, expr ir.TypeCastExpr) (ir.Type, ir.ArrayRank, ir.Type, error) {
 	origType, err := concretizeType(fitp, expr.Orig(), expr.Orig().Type())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if _, ok := origType.(*ir.GenericTypeParam); ok {
+		return nil, nil, nil, undef.Err()
+	}
+	origRank, origDType := ir.Shape(origType)
+	if _, ok := origDType.(*ir.GenericTypeParam); ok {
+		return nil, nil, nil, undef.Err()
+	}
+	return origType, origRank, origDType, nil
+}
+
+func evalCastToScalarExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.NumericalElement, targetType ir.ArrayType) (ir.Element, error) {
+	if _, ok := targetType.DataType().(*ir.GenericTypeParam); ok {
+		return nil, undef.Err()
+	}
+	_, origRank, _, err := concretizeCastOrig(fitp, expr)
 	if err != nil {
 		return nil, err
 	}
-	origRank, _ := ir.Shape(origType)
 	if origRank != nil && origRank.IsAtomic() {
 		return x.Cast(fitp.env, expr, targetType)
 	}
@@ -496,11 +515,10 @@ func evalCastAtomToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.N
 }
 
 func evalCastToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.NumericalElement, targetType ir.ArrayType) (ir.Element, error) {
-	origType, err := concretizeType(fitp, expr.Orig(), expr.Orig().Type())
+	origType, origRank, xDType, err := concretizeCastOrig(fitp, expr)
 	if err != nil {
 		return nil, err
 	}
-	origRank, xDType := ir.Shape(origType)
 	if origRank == nil {
 		return nil, fmterr.Errorf(fitp.File().FileSet(), expr.Node(), "cannot cast %T to %s", origType, reflect.TypeFor[ir.ArrayType]().Name())
 	}
@@ -542,6 +560,9 @@ func evalCastExprTo(fitp *Interpreter, expr ir.TypeCastExpr, target ir.Type, x i
 	}
 	if _, ok := target.(*ir.SliceType); ok {
 		return coreiface.Underlying(x)
+	}
+	if _, ok := target.(*ir.GenericTypeParam); ok {
+		return nil, undef.Err()
 	}
 	arrayType, ok := target.(ir.ArrayType)
 	if !ok {
