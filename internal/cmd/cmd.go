@@ -22,6 +22,7 @@ import (
 	"github.com/gx-org/gx/internal/cmd/gxfmt"
 	"github.com/gx-org/gx/internal/cmd/gxrun"
 	"github.com/gx-org/gx/internal/cmd/impgo"
+	"github.com/gx-org/gx/internal/cmd/packager"
 )
 
 // newRootCmd returns a new root command with all its subcommands.
@@ -40,6 +41,7 @@ func newRootCmd() *cobra.Command {
 	rootCmd.AddCommand(gxfmt.Cmd())
 	rootCmd.AddCommand(gxrun.Cmd())
 	rootCmd.AddCommand(impgo.Cmd())
+	rootCmd.AddCommand(packager.Cmd())
 	return rootCmd
 }
 
