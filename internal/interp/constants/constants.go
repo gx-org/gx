@@ -125,6 +125,20 @@ func Convert[T gotype.Supported](cvt ConverterT[T], el ir.Element) (T, error) {
 	return cvt.ConvertT(cstEl.Constant())
 }
 
+// EvalCond evaluates a boolean condition element on the host.
+// Returns a descriptive error if el is not a boolean constant.
+func EvalCond(el ir.Element) (bool, error) {
+	coreEl, err := coreiface.ToCore(el)
+	if err != nil {
+		return false, err
+	}
+	cstEl, ok := coreEl.(engine.ConstantElement)
+	if !ok {
+		return false, errors.Errorf("cannot evaluate condition on the host: expected constant bool, got %T", coreEl)
+	}
+	return CBool.ConvertT(cstEl.Constant())
+}
+
 type (
 	// Converter converts constants to Go type.
 	Converter interface {

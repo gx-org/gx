@@ -230,7 +230,7 @@ func (ao *Ops) DefineGlobalConst(_ ir.Storage, el ir.Element) (ir.Element, error
 
 // EvalCond evaluates a condition, typically for an if statement.
 func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
-	return constants.Convert(constants.CBool, el)
+	return constants.EvalCond(el)
 }
 
 // ElementsFromTuple rebuilds elements with the same structure as templates
