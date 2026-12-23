@@ -8,6 +8,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/compeval/cpevops"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
+	"github.com/gx-org/gx/src/gx/ast"
 )
 
 type stubElement struct {
@@ -38,8 +39,10 @@ func TestNewSlice(t *testing.T) {
 
 	tests := []struct {
 		name    string
+		expr    *ir.SliceExpr
 		low     engine.NumericalElement
 		high    engine.NumericalElement
+		stride  engine.NumericalElement
 		wantSrc string
 	}{
 		{
@@ -48,6 +51,7 @@ func TestNewSlice(t *testing.T) {
 		},
 		{
 			name:    "low_bound_only",
+			expr:    &ir.SliceExpr{},
 			low:     newStubElement("1"),
 			wantSrc: "x[1:]",
 		},
@@ -58,18 +62,50 @@ func TestNewSlice(t *testing.T) {
 		},
 		{
 			name:    "both_bounds",
+			expr:    &ir.SliceExpr{Src: &ast.SliceExpr{}},
 			low:     newStubElement("1"),
 			high:    newStubElement("3"),
 			wantSrc: "x[1:3]",
+		},
+		{
+			name:    "stride_only",
+			expr:    &ir.SliceExpr{},
+			stride:  newStubElement("2"),
+			wantSrc: "x[::2]",
+		},
+		{
+			name:    "bounds_and_stride",
+			expr:    &ir.SliceExpr{Src: &ast.SliceExpr{Slice3: true}},
+			low:     newStubElement("1"),
+			high:    newStubElement("4"),
+			stride:  newStubElement("2"),
+			wantSrc: "x[1:4:2]",
+		},
+		{
+			name:    "omitted_stride_with_bounds",
+			expr:    &ir.SliceExpr{Src: &ast.SliceExpr{Slice3: true}},
+			low:     newStubElement("1"),
+			high:    newStubElement("3"),
+			wantSrc: "x[1:3:]",
+		},
+		{
+			name:    "omitted_bounds_and_stride_slice3",
+			expr:    &ir.SliceExpr{Src: &ast.SliceExpr{Slice3: true}},
+			wantSrc: "x[::]",
+		},
+		{
+			name:    "axis_ast_slice3",
+			expr:    &ir.SliceExpr{Axes: []ir.SliceAxis{{Src: &ast.SliceExpr{Slice3: true}}}},
+			wantSrc: "x[::]",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			x := newStubElement("x")
-			axes := []engine.SliceAxis{{Low: tc.low, High: tc.high}}
+			axes := []engine.SliceAxis{{Low: tc.low, High: tc.high, Stride: tc.stride}}
 
-			got, err := cpevops.NewSlice(nil, &ir.SliceExpr{}, x, axes, typ)
+			got, err := cpevops.NewSlice(nil, tc.expr, x, axes, typ)
 			if err != nil {
 				t.Fatalf("cpevops.NewSlice(..., axes=%v, ...) unexpected error: %v", axes, err)
 			}
@@ -87,6 +123,9 @@ func TestNewSlice(t *testing.T) {
 			}
 			if h, ok := tc.high.(*stubElement); ok && h.lastFrom != from {
 				t.Errorf("high.SourceString received file %v, want %v", h.lastFrom, from)
+			}
+			if s, ok := tc.stride.(*stubElement); ok && s.lastFrom != from {
+				t.Errorf("stride.SourceString(%p) received file %p, want %p", from, s.lastFrom, from)
 			}
 			if gotSrc := got.SourceString(nil); gotSrc != tc.wantSrc {
 				t.Errorf("got.SourceString(nil) = %q, want %q", gotSrc, tc.wantSrc)
@@ -122,6 +161,11 @@ func TestNewSliceErrors(t *testing.T) {
 		{
 			name:    "non_element_high_bound",
 			axes:    []engine.SliceAxis{{High: stubNumericalElement{}}},
+			wantErr: "cannot convert",
+		},
+		{
+			name:    "non_element_stride",
+			axes:    []engine.SliceAxis{{Stride: stubNumericalElement{}}},
 			wantErr: "cannot convert",
 		},
 	}

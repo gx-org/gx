@@ -26,9 +26,10 @@ import (
 
 type arraySlice struct {
 	core
-	x         engine.Element
-	low, high engine.Element
-	typ       ir.Type
+	x                 engine.Element
+	low, high, stride engine.Element
+	slice3            bool
+	typ               ir.Type
 }
 
 func optionalElementSourceString(from *ir.File, el engine.Element) string {
@@ -36,6 +37,16 @@ func optionalElementSourceString(from *ir.File, el engine.Element) string {
 		return ""
 	}
 	return el.SourceString(from)
+}
+
+func sliceAxisASTSrc(expr *ir.SliceExpr) *ast.SliceExpr {
+	if expr == nil {
+		return nil
+	}
+	if len(expr.Axes) > 0 && expr.Axes[0].Src != nil {
+		return expr.Axes[0].Src
+	}
+	return expr.Src
 }
 
 // NewSlice returns a slice operation.
@@ -52,11 +63,18 @@ func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, axes []engi
 	if err != nil {
 		return nil, err
 	}
+	strideEl, err := cast.ToIfNotNil[engine.Element](ax.Stride)
+	if err != nil {
+		return nil, err
+	}
+	astSrc := sliceAxisASTSrc(expr)
 	el := &arraySlice{
-		x:    x,
-		low:  lowEl,
-		high: highEl,
-		typ:  typ,
+		x:      x,
+		low:    lowEl,
+		high:   highEl,
+		stride: strideEl,
+		slice3: strideEl != nil || (astSrc != nil && astSrc.Slice3),
+		typ:    typ,
 	}
 	el.core = core{el: el}
 	return el, nil
@@ -77,5 +95,11 @@ func (a *arraySlice) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
 }
 
 func (a *arraySlice) SourceString(from *ir.File) string {
-	return fmt.Sprintf("%s[%s:%s]", a.x.SourceString(from), optionalElementSourceString(from, a.low), optionalElementSourceString(from, a.high))
+	x := a.x.SourceString(from)
+	low := optionalElementSourceString(from, a.low)
+	high := optionalElementSourceString(from, a.high)
+	if a.slice3 {
+		return fmt.Sprintf("%s[%s:%s:%s]", x, low, high, optionalElementSourceString(from, a.stride))
+	}
+	return fmt.Sprintf("%s[%s:%s]", x, low, high)
 }
