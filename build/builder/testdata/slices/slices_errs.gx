@@ -84,6 +84,30 @@ func testSliceBoundBool(s []int) []int {
 	return s[true:] // ERROR slice index true (of type bool) must be integer
 }
 
+func testSliceBoundMultiValueStride(s []int) []int {
+	return s[::pair()] // ERROR multiple-value (value of type (int, int)) in single-value context
+}
+
+func testSliceBoundFloatStride(s []int) []int {
+	return s[::float32(2)] // ERROR slice index float32(2) (of type float32) must be integer
+}
+
+func testSliceBoundFloat64Stride(s []int) []int {
+	return s[::float64(2)] // ERROR slice index float64(2) (of type float64) must be integer
+}
+
+func testSliceBoundUntypedFloatStride(s []int) []int {
+	return s[::1.5] // ERROR cannot use 1.5 (untyped FLOAT constant) as int64 value
+}
+
+func testSliceBoundStringStride(s []int) []int {
+	return s[::"a"] // ERROR slice index "a" (of type string) must be integer
+}
+
+func testSliceBoundBoolStride(s []int) []int {
+	return s[::true] // ERROR slice index true (of type bool) must be integer
+}
+
 //gx:compeval
 func sliceLen(s []int) int {
 	return len(s)
@@ -107,6 +131,14 @@ func testSliceCompevalOOBHigh() [sliceLen([]int{1, 2}[:3])]int32 { // ERROR high
 
 func testSliceCompevalLowGreaterThanHigh() [sliceLen([]int{1, 2, 3}[2:1])]int32 { // ERROR invalid slice bounds: 2 > 1
 	return [0]int32{}
+}
+
+func testSliceCompevalZeroStride() [sliceLen([]int{1, 2, 3}[0:3:0])]float32 { // ERROR slice stride 0 must be positive
+	return [0]float32{}
+}
+
+func testSliceCompevalNegativeStride() [sliceLen([]int{1, 2, 3}[::-1])]float32 { // ERROR slice stride -1 must be positive
+	return [0]float32{}
 }
 
 func testSliceTypeAsExpr() int {

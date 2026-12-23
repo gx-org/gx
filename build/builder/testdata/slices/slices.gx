@@ -176,14 +176,49 @@ func TestSliceLowEqualLen() ([]string, []string) {
 	// 1: []string{}
 }
 
+func TestSliceStride01() ([]string, []string, []string, []string, []string, []string) {
+	s := []string{"a", "b", "c", "d", "e"}
+	return s[1:4:2], s[::2], s[1::2], s[:3:2], s[1:3:], s[::]
+	// Want:
+	// 0: []string{"b", "d"}
+	// 1: []string{"a", "c", "e"}
+	// 2: []string{"b", "d"}
+	// 3: []string{"a", "c"}
+	// 4: []string{"b", "c"}
+	// 5: []string{"a", "b", "c", "d", "e"}
+}
+
+func TestSliceStrideEdge() ([]int, []int, []int, []int, []int) {
+	s := []int{1, 2, 3, 4, 5}
+	empty := []int{}
+	return s[1:4:100], s[len(s)::2], empty[::2], s[3:3:2], s[1:4:1]
+	// Want:
+	// 0: []int{2}
+	// 1: []int{}
+	// 2: []int{}
+	// 3: []int{}
+	// 4: []int{2, 3, 4}
+}
+
 func sliceVarArgs(xs ...int) []int {
 	return xs[1:]
+}
+
+func sliceVarArgsStride(xs ...int) []int {
+	return xs[1::2]
 }
 
 func TestSliceVarArgs() ([]int, []int) {
 	return sliceVarArgs(1, 2, 3), sliceVarArgs(1)
 	// Want:
 	// 0: []int{2, 3}
+	// 1: []int{}
+}
+
+func TestSliceVarArgsStride() ([]int, []int) {
+	return sliceVarArgsStride(1, 2, 3, 4, 5), sliceVarArgsStride(1)
+	// Want:
+	// 0: []int{2, 4}
 	// 1: []int{}
 }
 
@@ -194,6 +229,10 @@ func (s MySlice) tail() MySlice {
 	return s[1:]
 }
 
+func (s MySlice) stride(step int) MySlice {
+	return s[::step]
+}
+
 func TestSliceNamedType() (MySlice, MySlice, NestedSlice) {
 	s := MySlice([]int{1, 2, 3})
 	n := NestedSlice([]int{1, 2, 3})
@@ -202,6 +241,18 @@ func TestSliceNamedType() (MySlice, MySlice, NestedSlice) {
 	// 0: MySlice([]int{3})
 	// 1: MySlice([]int{})
 	// 2: NestedSlice(MySlice([]int{2}))
+}
+
+func TestSliceNamedTypeStride() (MySlice, MySlice, MySlice, NestedSlice, NestedSlice) {
+	s := MySlice([]int{1, 2, 3, 4, 5})
+	n := NestedSlice([]int{1, 2, 3, 4, 5})
+	return s.stride(2), s[1:5:2], s[1:3:], n[::2], n[5::2]
+	// Want:
+	// 0: MySlice([]int{1, 3, 5})
+	// 1: MySlice([]int{2, 4})
+	// 2: MySlice([]int{2, 3})
+	// 3: NestedSlice(MySlice([]int{1, 3, 5}))
+	// 4: NestedSlice(MySlice([]int{}))
 }
 
 func TestSliceNamedCast() ([]int, []int, MySlice, NestedSlice) {
@@ -220,6 +271,16 @@ func TestCompevalNamedSurrogate(s MySlice) MySlice {
 	return s[1:]
 	// Want:
 	// []int{s[1:]...}
+}
+
+//gx:compeval
+func TestCompevalNamedSurrogateStride(s MySlice, n NestedSlice) (MySlice, MySlice, MySlice, NestedSlice) {
+	return s[1:4:2], s[::2], s[1:3:], n[::]
+	// Want:
+	// 0: []int{s[1:4:2]...}
+	// 1: []int{s[::2]...}
+	// 2: []int{s[1:3:]...}
+	// 3: []int{n[::]...}
 }
 
 //gx:compeval
@@ -288,5 +349,56 @@ func TestSliceCompevalNamed() [compevalSliceNamedFirst(MySlice([]int{1, 2, 3}))]
 	return [2]int32{8, 9}
 	// Want:
 	// [2]int32{8, 9}
+}
+
+//gx:compeval
+func compevalSliceStrided(s []int) []int {
+	return s[1:5:2]
+}
+
+//gx:compeval
+func compevalSliceVarArgsStride(xs ...int) []int {
+	return xs[1::2]
+}
+
+//gx:compeval
+func TestCompevalSliceStride() ([]int, []int, []int, []int, []int, []int, []int, []int) {
+	s := []int{1, 2, 3, 4, 5}
+	return s[1:4:2], s[::2], s[1::2], s[:3:2], s[1:3:], s[::], s[1:4:100], s[len(s)::2]
+	// Want:
+	// 0: []int{2, 4}
+	// 1: []int{1, 3, 5}
+	// 2: []int{2, 4}
+	// 3: []int{1, 3}
+	// 4: []int{2, 3}
+	// 5: []int{1, 2, 3, 4, 5}
+	// 6: []int{2}
+	// 7: []int{}
+}
+
+//gx:compeval
+func TestCompevalSliceVarArgsAndNamedStride() ([]int, MySlice, NestedSlice) {
+	s := MySlice([]int{1, 2, 3, 4, 5})
+	n := NestedSlice([]int{1, 2, 3, 4, 5})
+	return compevalSliceVarArgsStride(1, 2, 3, 4, 5), s[1:5:2], n[::2]
+	// Want:
+	// 0: []int{2, 4}
+	// 1: []int{2, 4}
+	// 2: []int{1, 3, 5}
+}
+
+func TestSliceCompevalStrided() [compevalSliceLen(compevalSliceStrided([]int{1, 2, 3, 4, 5}))]int32 {
+	return [2]int32{8, 9}
+	// Want:
+	// [2]int32{8, 9}
+}
+
+func TestSliceCompevalVarArgsStride() [compevalSliceVarArgsStride(1, 2, 3, 4, 5)...]int32 {
+	return [2][4]int32{{1, 2, 3, 4}, {5, 6, 7, 8}}
+	// Want:
+	// [2][4]int32{
+	// 	{1, 2, 3, 4},
+	// 	{5, 6, 7, 8},
+	// }
 }
 
