@@ -1627,10 +1627,13 @@ func (s *FuncDecl) New() PkgFunc {
 // ReferString returns the string representation of the node in an error message.
 func (s *FuncDecl) ReferString(from *File) string {
 	name := s.Name()
-	if name != "" {
-		return name
+	if name == "" {
+		return s.FuncType().ReferString(from)
 	}
-	return s.FuncType().ReferString(from)
+	if from != nil && s.FFile.Package != from.Package {
+		return s.FFile.Package.Name.Name + "." + name
+	}
+	return name
 }
 
 // DefineString returns the GX source code of the node.
