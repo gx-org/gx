@@ -29,6 +29,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/constants"
 	"github.com/gx-org/gx/internal/interp/coreiface"
 	"github.com/gx-org/gx/internal/interp/numbers"
+	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 )
@@ -338,7 +339,10 @@ func evalIfStmt(fitp *Interpreter, stmt *ir.IfStmt) ([]ir.Element, bool, error) 
 	}
 	condValue, err := fitp.engine().EvalCond(fitp, condEl)
 	if err != nil {
-		return nil, true, err
+		if undef.Is(err) {
+			return nil, true, err
+		}
+		return nil, true, fmterr.Error(fitp.File().FileSet(), stmt.Cond.Node(), err)
 	}
 	if condValue {
 		return evalBlockStmt(fitp, stmt.Body)

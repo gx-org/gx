@@ -320,7 +320,7 @@ func (ao *Ops) DefineGlobalConst(_ ir.Storage, el ir.Element) (ir.Element, error
 
 // EvalCond evaluates a condition, typically for an if statement.
 func (ao *Ops) EvalCond(ev ir.Evaluator, el ir.Element) (bool, error) {
-	return constants.Convert(constants.CBool, el)
+	return constants.EvalCond(el)
 }
 
 func compatibleInputType(tev ir.TypeEval, have, want ir.Type) (ir.Type, ir.Type, bool, error) {
