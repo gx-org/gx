@@ -157,3 +157,14 @@ func (b Box[Shape]) Zero() Box[Shape] {
 func (b Box[Shape]) Shift(delta float32) Box[Shape] {
 	return Box[Shape]{Data: b.Data + [Shape...]float32(delta)}
 }
+
+// Fill returns an array of shape [N, Shape...] filled with c.
+func (b Box[Shape]) Fill[N int](c float32) [N][Shape...]float32 {
+	fillShape := append([]int{N}, Shape...)
+	return [fillShape...]float32(c)
+}
+
+// Eval combines observations with the first index and the receiver shape rank.
+func (b Box[Shape]) Eval[ObservationsShape []int, N, D int](observations [ObservationsShape...]float32, indices [N][D]int32) [ObservationsShape...]float32 {
+	return observations*float32(len(Shape)) + float32(indices[0][0])
+}
