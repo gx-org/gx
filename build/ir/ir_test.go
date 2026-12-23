@@ -1256,3 +1256,45 @@ func TestFuncDeclReferString(t *testing.T) {
 		t.Errorf("ReferString(unnamed nil FType) = %q, want %q", got, "func")
 	}
 }
+
+func TestGenericTypeParamMethods(t *testing.T) {
+	getMethod := &ir.IMethod{
+		Src: &ast.Field{Names: []*ast.Ident{irhelper.IdentAST("Get")}},
+		FType: irhelper.FuncType(
+			nil, nil, irhelper.Fields(), irhelper.Fields(ir.Float32Type()),
+		),
+	}
+	iface := ir.NewInterface(nil, nil, []*ir.IMethod{getMethod})
+	namedIface := makeNamedType(iface)
+	aliasedIface := makeNamedType(namedIface)
+	unresolvedNamed := &ir.NamedType{
+		Src:   &ast.TypeSpec{Name: irhelper.IdentAST("Unresolved")},
+		FFile: testFile,
+	}
+
+	cases := []struct {
+		name string
+		tp   *ir.GenericTypeParam
+		want []string
+	}{
+		{"inline_interface", ir.NewGenericTypeParam(irhelper.Field("G", iface, nil)), []string{"Get"}},
+		{"named_interface", ir.NewGenericTypeParam(irhelper.Field("G", namedIface, nil)), []string{"Get"}},
+		{"aliased_named_interface", ir.NewGenericTypeParam(irhelper.Field("G", aliasedIface, nil)), []string{"Get"}},
+		{"type_set_without_methods", ir.NewGenericTypeParam(irhelper.Field("T", irhelper.TypeSet(ir.Int32Type(), ir.Int64Type()), nil)), nil},
+		{"non_interface_constraint", ir.NewGenericTypeParam(irhelper.Field("F", ir.Float32Type(), nil)), nil},
+		{"unresolved_named_type", ir.NewGenericTypeParam(irhelper.Field("U", unresolvedNamed, nil)), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			meths := tc.tp.Methods()
+			if len(meths) != len(tc.want) {
+				t.Fatalf("Methods() returned %d methods, want %d", len(meths), len(tc.want))
+			}
+			for i, wantName := range tc.want {
+				if got := meths[i].Name(); got != wantName {
+					t.Errorf("Methods()[%d].Name() = %q, want %q", i, got, wantName)
+				}
+			}
+		})
+	}
+}

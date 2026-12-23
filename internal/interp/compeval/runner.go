@@ -58,3 +58,8 @@ func (runner) Builtin(fn *ir.FuncBuiltin, env *engine.Env, call *ir.FuncCallExpr
 	}
 	return surrogates.Call(call, fType)
 }
+
+// IMethod returns a surrogate result for an interface method call at compile time.
+func (runner) IMethod(_ *ir.IMethod, _ *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, _ engine.Copier, _, _ []ir.Element) ([]ir.Element, error) {
+	return surrogates.Call(call, fType)
+}

@@ -58,5 +58,7 @@ type (
 		Builtin(fn *ir.FuncBuiltin, env *Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
 		// Keyword runs a keyword in GX.
 		Keyword(fn *ir.FuncKeyword, env *Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
+		// IMethod handles calls to an interface method without a concrete implementation (e.g. compile-time surrogates).
+		IMethod(meth *ir.IMethod, env *Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv Copier, genArgs, args []ir.Element) ([]ir.Element, error)
 	}
 )

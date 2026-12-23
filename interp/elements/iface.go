@@ -25,7 +25,8 @@ import (
 type (
 	// Generic is an instance of a generic type.
 	Generic interface {
-		engine.NumericalElement
+		engine.Element
+		engine.Selector
 	}
 
 	// IString is an element representing a string value.

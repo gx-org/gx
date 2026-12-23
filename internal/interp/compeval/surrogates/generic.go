@@ -86,6 +86,11 @@ func (g *genericType) EvalShape() (shapes.Shape, error) {
 	return cpevops.EvalShape(g.GenericTypeParam.Type())
 }
 
+// Select returns a method exposed by the generic type parameter's constraint.
+func (g *genericType) Select(_ *engine.Env, expr *ir.SelectorExpr) (ir.Element, error) {
+	return elements.SelectMethod(g.GenericTypeParam, expr)
+}
+
 func (g *genericType) SourceString(from *ir.File) string {
 	return g.path.Expr().SourceString(from)
 }

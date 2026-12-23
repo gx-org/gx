@@ -1,0 +1,39 @@
+package constraint_method_err02
+
+type Adder interface {
+	Add(float32) float32
+}
+
+type NoMethod struct{}
+
+type WrongSig struct{}
+
+func (w WrongSig) Add() int32 { return 1 }
+
+func add[A Adder](a A) float32 {
+	return a.Add(1)
+}
+
+func wrongNumArgs[A Adder](a A) float32 {
+	return a.Add() // ERROR not enough arguments in call to a.Add
+}
+
+func wrongArgType[A Adder](a A) float32 {
+	return a.Add(int32(1)) // ERROR cannot use type int32 as float32 in argument to a.Add
+}
+
+func wrongReturnType[A Adder](a A) int32 {
+	return a.Add(1) // ERROR cannot use float32 as int32 value in return statement
+}
+
+func anyMethod[T any](x T) float32 {
+	return x.Add(1) // ERROR x.Add undefined (type T has no field or method Add)
+}
+
+func callMissingMethod() float32 {
+	return add[NoMethod](NoMethod{}) // ERROR missing method Add
+}
+
+func callWrongSigMethod() float32 {
+	return add(WrongSig{}) // ERROR wrong type for method Add
+}

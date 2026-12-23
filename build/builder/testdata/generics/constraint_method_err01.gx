@@ -1,0 +1,17 @@
+package constraint_method_err01
+
+type Getter interface {
+	Get() float32
+}
+
+type ints interface {
+	int32 | int64
+}
+
+func unknownMethod[G Getter](g G) float32 {
+	return g.Set() // ERROR g.Set undefined (type G has no field or method Set)
+}
+
+func noMethods[T ints](x T) float32 {
+	return x.Get() // ERROR x.Get undefined (type T has no field or method Get)
+}

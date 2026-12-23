@@ -1,0 +1,29 @@
+package constraint_method01
+
+type Getter interface {
+	Get() float32
+}
+
+type S struct {
+	v float32
+}
+
+func (s S) Get() float32 {
+	return s.v
+}
+
+func get[G Getter](g G) float32 {
+	return g.Get()
+}
+
+func TestExplicit() float32 {
+	return get[S](S{v: 2})
+	// Want:
+	// float32(2)
+}
+
+func TestInferred() float32 {
+	return get(S{v: 3})
+	// Want:
+	// float32(3)
+}

@@ -15,6 +15,7 @@
 package elements
 
 import (
+	"github.com/pkg/errors"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
@@ -42,6 +43,12 @@ func funcBuiltinCaller(f *ir.FuncBuiltin) caller {
 func funcKeywordCaller(f *ir.FuncKeyword) caller {
 	return func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
 		return env.Runners().Keyword(f, env.For(fType.Nature), call, fType, recv, genArgs, args)
+	}
+}
+
+func iMethodCaller(m *ir.IMethod) caller {
+	return func(env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) (outs []ir.Element, err error) {
+		return env.Runners().IMethod(m, env.For(fType.Nature), call, fType, recv, genArgs, args)
 	}
 }
 
@@ -77,10 +84,23 @@ func NewFunc(fn ir.Func, recv *engine.Receiver) engine.Func {
 	case *ir.FuncKeyword:
 		elfn.storage = fnT
 		elfn.call = funcKeywordCaller(fnT)
+	case *ir.IMethod:
+		elfn.storage = fnT
+		elfn.call = iMethodCaller(fnT)
 	case *ir.Macro:
 		return NewMacro(fnT)
 	}
 	return &elfn
+}
+
+// SelectMethod returns an element representing the method selected by expr on typ.
+func SelectMethod(typ ir.TypeMethods, expr *ir.SelectorExpr) (engine.Func, error) {
+	name := expr.Stor.NameDef().Name
+	fn := ir.MethodByName(typ, name)
+	if fn == nil {
+		return nil, errors.Errorf("type %s has no field or method %s", typ.ReferString(nil), name)
+	}
+	return NewFunc(fn, nil), nil
 }
 
 // Type of the function.

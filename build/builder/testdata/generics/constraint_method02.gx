@@ -1,0 +1,50 @@
+package constraint_method02
+
+type Getter interface {
+	Get() float32
+	Add(float32) float32
+}
+
+type AliasGetter Getter
+
+type S struct{ v float32 }
+
+//gx:compeval
+func (s S) Get() float32 { return s.v }
+
+//gx:compeval
+func (s S) Add(d float32) float32 { return s.v + d }
+
+type MyFloat float32
+
+func (m MyFloat) Get() float32 { return float32(m) }
+
+func getInline[G interface{ Get() float32 }](g G) float32 {
+	return g.Get()
+}
+
+func getZeroAndAlias[G AliasGetter](g G) (float32, float32, float32) {
+	f := g.Get
+	var z G
+	return f(), z.Get(), g.Add(2)
+}
+
+//gx:compeval
+func compGet[G Getter](g G) float32 { return g.Get() }
+
+func TestVariants() (float32, float32, float32, float32, float32) {
+	m, z, a := getZeroAndAlias(S{v: 4})
+	return getInline(MyFloat(5)), m, z, a, compGet(S{v: 9})
+	// Want:
+	// 0: float32(5)
+	// 1: float32(4)
+	// 2: float32(0)
+	// 3: float32(6)
+	// 4: float32(9)
+}
+
+func TestCompevalArrayDim() [int(compGet(S{v: 3}))]float32 {
+	return [3]float32{1, 2, 3}
+	// Want:
+	// [3]float32{1, 2, 3}
+}
