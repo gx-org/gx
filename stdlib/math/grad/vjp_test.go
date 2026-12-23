@@ -3156,6 +3156,36 @@ func vjpF(x [2]float32, s float32) ([2]float32, func(res [2]float32) [2]float32,
 }
 `,
 		},
+		testgrad.Reverse{
+			Src: `
+func F(x [2]float32, s float32) [2]float32 {
+	a := [2]float32(s)
+	a = x + [2]float32(1)
+	return a
+}
+`,
+			Want: `
+func vjpF(x [2]float32, s float32) ([2]float32, func(res [2]float32) [2]float32, func(res [2]float32) float32) {
+	fwd0 := [2]float32(s)
+	a := fwd0
+	fwd1 := [2]float32(1)
+	fwd2 := x + fwd1
+	a1 := fwd2
+	bwdAll := func(res [2]float32) ([2]float32, float32) {
+		return res, 0
+	}
+	selfVJPFuncWRTx := func(res [2]float32) [2]float32 {
+		g, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTs := func(res [2]float32) float32 {
+		_, g := bwdAll(res)
+		return g
+	}
+	return a1, selfVJPFuncWRTx, selfVJPFuncWRTs
+}
+`,
+		},
 	)
 	testbuild.RunWith(t,
 		tests.Importers,
@@ -3175,6 +3205,35 @@ func vjpF(s float32) (vec2, func(res vec2) float32) {
 		return bck0
 	}
 	return fwd0, selfVJPFunc
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+func F(x [2]float32, s float32) [2]float32 {
+	num := s * 2
+	return x + num
+}
+`,
+			Want: `
+func vjpF(x [2]float32, s float32) ([2]float32, func(res [2]float32) [2]float32, func(res [2]float32) float32) {
+	fwd0 := s * 2
+	num := fwd0
+	fwd1 := x + num
+	bwdAll := func(res [2]float32) ([2]float32, float32) {
+		bck1y := num1.SumAll(res)
+		bck0x := bck1y * 2
+		return res, bck0x
+	}
+	selfVJPFuncWRTx := func(res [2]float32) [2]float32 {
+		g, _ := bwdAll(res)
+		return g
+	}
+	selfVJPFuncWRTs := func(res [2]float32) float32 {
+		_, g := bwdAll(res)
+		return g
+	}
+	return fwd1, selfVJPFuncWRTx, selfVJPFuncWRTs
 }
 `,
 		},
