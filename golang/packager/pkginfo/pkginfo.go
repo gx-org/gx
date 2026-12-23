@@ -17,7 +17,6 @@
 package pkginfo
 
 import (
-	"flag"
 	"fmt"
 	"go/token"
 	"maps"
@@ -35,8 +34,6 @@ import (
 
 const gxPackageFlag = "gx_package"
 
-var gxPackage = flag.String(gxPackageFlag, "", "GX package to embed")
-
 // PkgInfo constructs information from a GX package path
 // present in the Go module.
 type PkgInfo struct {
@@ -52,15 +49,6 @@ type PkgInfo struct {
 // RegisterFlags registers packager flags on cmd.
 func RegisterFlags(cmd *cobra.Command) {
 	cmd.Flags().String(gxPackageFlag, "", "GX package to embed")
-}
-
-// BuildPackageInfo builds information about a package.
-func BuildPackageInfo() (goembed.PackageInfo, error) {
-	mod, err := module.Current()
-	if err != nil {
-		return nil, err
-	}
-	return Load(mod, *gxPackage)
 }
 
 // BuildPackageInfoFromCmd builds information about a package from flags registered on cmd.
