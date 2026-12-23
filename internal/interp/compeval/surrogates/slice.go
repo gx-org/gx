@@ -133,12 +133,16 @@ func (f *slice) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAx
 	if err != nil {
 		return nil, err
 	}
-	if !low.ok || !high.ok {
+	stride, err := evalOptionalBound(eva, expr.Axes[0].Stride, ax.Stride)
+	if err != nil {
+		return nil, err
+	}
+	if !low.ok || !high.ok || !stride.ok {
 		exprCopy := *expr
 		exprCopy.Typ = typ
 		return New(storepath.NewUniqueIR(&exprCopy), typ)
 	}
-	return New(storepath.NewSliceRange(f.path, expr.Src, low.expr, high.expr, low.key, high.key, typ), typ)
+	return New(storepath.NewSliceRange(f.path, expr.Src, low.expr, high.expr, stride.expr, low.key, high.key, stride.key, typ), typ)
 }
 
 func (f *slice) Length(ev ir.Evaluator) (int, error) {

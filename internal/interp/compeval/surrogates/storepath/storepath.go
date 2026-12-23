@@ -175,31 +175,35 @@ func (*sliceIndex) Store() ir.Storage                   { return nil }
 func (p *sliceIndex) SourceString(from *ir.File) string { return p.Expr().SourceString(from) }
 
 type sliceRange struct {
-	parent   Path
-	src      *ast.SliceExpr
-	lowExpr  ir.Expr
-	highExpr ir.Expr
-	low      Key
-	high     Key
-	typ      ir.Type
+	parent     Path
+	src        *ast.SliceExpr
+	lowExpr    ir.Expr
+	highExpr   ir.Expr
+	strideExpr ir.Expr
+	low        Key
+	high       Key
+	stride     Key
+	typ        ir.Type
 }
 
-// NewSliceRange returns a path slicing a slice given a parent path, AST source, bound expressions, bound keys, and result type.
-func NewSliceRange(parent Path, src *ast.SliceExpr, lowExpr, highExpr ir.Expr, low, high Key, typ ir.Type) Path {
+// NewSliceRange returns a path slicing a slice given a parent path, AST source, bound and stride expressions, bound and stride keys, and result type.
+func NewSliceRange(parent Path, src *ast.SliceExpr, lowExpr, highExpr, strideExpr ir.Expr, low, high, stride Key, typ ir.Type) Path {
 	return &sliceRange{
-		parent:   parent,
-		src:      src,
-		lowExpr:  lowExpr,
-		highExpr: highExpr,
-		low:      low,
-		high:     high,
-		typ:      typ,
+		parent:     parent,
+		src:        src,
+		lowExpr:    lowExpr,
+		highExpr:   highExpr,
+		strideExpr: strideExpr,
+		low:        low,
+		high:       high,
+		stride:     stride,
+		typ:        typ,
 	}
 }
 
 func (p *sliceRange) Same(other Path) bool {
 	otherT, ok := other.(*sliceRange)
-	return ok && sameKey(p.low, otherT.low) && sameKey(p.high, otherT.high) && p.parent.Same(otherT.parent)
+	return ok && sameKey(p.low, otherT.low) && sameKey(p.high, otherT.high) && sameKey(p.stride, otherT.stride) && p.parent.Same(otherT.parent)
 }
 
 func (p *sliceRange) Expr() ir.Expr {
@@ -211,10 +215,12 @@ func (p *sliceRange) Expr() ir.Expr {
 	src.X = astExpr(parentExpr)
 	src.Low = astExpr(p.lowExpr)
 	src.High = astExpr(p.highExpr)
+	src.Max = astExpr(p.strideExpr)
+	src.Slice3 = p.strideExpr != nil || (p.src != nil && p.src.Slice3)
 	return &ir.SliceExpr{
 		Src:  &src,
 		X:    parentExpr,
-		Axes: []ir.SliceAxis{{Src: &src, Low: p.lowExpr, High: p.highExpr}},
+		Axes: []ir.SliceAxis{{Src: &src, Low: p.lowExpr, High: p.highExpr, Stride: p.strideExpr}},
 		Typ:  p.typ,
 	}
 }
