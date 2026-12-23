@@ -1,6 +1,7 @@
 package interp_test
 
 import (
+	"go/token"
 	"math/big"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/gx-org/gx/golang/backend"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/undef"
+	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/grapheval"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -175,5 +177,79 @@ func caller(cond bool) int {
 	_, err = fitp.EvalFunc(pickFn, callExpr, []ir.Element{symbolicUndefBool{}})
 	if !undef.Is(err) {
 		t.Errorf("EvalFunc(pick, symbolicUndefBool) error = %v, want undef.Err()", err)
+	}
+}
+
+func TestEvalCastUnboundGenericTypeParam(t *testing.T) {
+	pkg, itp, _ := buildTestInterp(t, `package testpkg
+
+type floats interface {
+	float32 | float64
+}
+
+func Identity[T floats](x T) T {
+	return x
+}
+`)
+	fitp, err := itp.ForFile(pkg.File(""))
+	if err != nil {
+		t.Fatalf("ForFile() unexpected error: %v", err)
+	}
+	fn := pkg.FindFunc("Identity").(*ir.FuncDecl)
+	xParam := fn.FType.Params.Fields()[0]
+	tParam := xParam.Type().(*ir.GenericTypeParam)
+	subFitp, err := fitp.SubInterp(nil, map[string]ir.Element{
+		tParam.NameDef().Name: elements.NewGenType(tParam),
+	})
+	if err != nil {
+		t.Fatalf("SubInterp() unexpected error: %v", err)
+	}
+	oneLit := &ir.NumberCastExpr{
+		X:   &ir.NumberInt{Src: &ast.BasicLit{Kind: token.INT, Value: "1"}, Val: big.NewInt(1)},
+		Typ: tParam,
+	}
+	arrayType := ir.NewArrayType(&ast.ArrayType{}, tParam, ir.NewRank([]int{2}))
+	atomicArrayType := ir.NewArrayType(nil, tParam, &ir.Rank{})
+	xArrType := ir.NewArrayType(&ast.ArrayType{}, ir.Float32Type(), ir.NewRank([]int{1}))
+	oneFloatArr := &ir.ArrayLitExpr{
+		Src: &ast.CompositeLit{},
+		Typ: xArrType,
+		Elts: []ir.Expr{
+			&ir.NumberCastExpr{X: &ir.NumberInt{Src: &ast.BasicLit{Kind: token.INT, Value: "1"}, Val: big.NewInt(1)}, Typ: ir.Float32Type()},
+		},
+	}
+
+	cases := []struct {
+		name string
+		expr ir.Expr
+	}{
+		{
+			name: "cast_number_to_type_param",
+			expr: &ir.CastExpr{Src: &ast.CallExpr{}, Typ: tParam, X: oneLit},
+		},
+		{
+			name: "cast_array_to_type_param",
+			expr: &ir.CastExpr{Src: &ast.CallExpr{}, Typ: tParam, X: oneFloatArr},
+		},
+		{
+			name: "type_assert_to_type_param",
+			expr: &ir.TypeAssertExpr{Src: &ast.TypeAssertExpr{}, Typ: tParam, X: oneFloatArr},
+		},
+		{
+			name: "cast_number_to_generic_array",
+			expr: &ir.CastExpr{Src: &ast.CallExpr{}, Typ: arrayType, X: oneLit},
+		},
+		{
+			name: "cast_number_to_atomic_generic_array",
+			expr: &ir.CastExpr{Src: &ast.CallExpr{}, Typ: atomicArrayType, X: oneLit},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := subFitp.EvalExpr(tc.expr)
+			if !undef.Is(err) {
+				t.Fatalf("EvalExpr() = (%v, %v), want undef error", got, err)
+			}
+		})
 	}
 }
