@@ -319,7 +319,7 @@ func checkHasMethod(tpcmp TypeEval, ifaceName toString, source *NamedType, imeth
 	meth := MethodByName(source, methName)
 	if meth == nil {
 		from := tpcmp.File()
-		return false, CompileErrorF("%s does not implement %s (missing method %s)", ifaceName(from), source.ReferString(from), methName)
+		return false, CompileErrorF("%s does not implement %s (missing method %s)", source.ReferString(from), ifaceName(from), methName)
 	}
 	eq, err := meth.FuncType().equalParamsResults(tpcmp, imeth.FType)
 	if err != nil {
@@ -327,7 +327,7 @@ func checkHasMethod(tpcmp TypeEval, ifaceName toString, source *NamedType, imeth
 	}
 	if !eq {
 		from := tpcmp.File()
-		return false, CompileErrorF("%s does not implement %s (wrong type for method %s)\n\thave %s\n\twant %s", ifaceName(from), source.ReferString(from), methName, meth.FuncType().sourceSignature(from, imeth.NameDef().Name, true, false), imeth.SourceSignature(from))
+		return false, CompileErrorF("%s does not implement %s (wrong type for method %s)\n\thave %s\n\twant %s", source.ReferString(from), ifaceName(from), methName, meth.FuncType().sourceSignature(from, imeth.NameDef().Name, true, false), imeth.SourceSignature(from))
 	}
 	return true, nil
 }

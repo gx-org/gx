@@ -91,7 +91,7 @@ func (S) B() string {
 }
 
 func f() I {
-	return S{} // ERROR cannot use S as I value in return statement: I does not implement S (missing method A)
+	return S{} // ERROR cannot use S as I value in return statement: S does not implement I (missing method A)
 }
 `,
 		},
@@ -108,7 +108,27 @@ func (S) A() int32 {
 }
 
 func f() I {
-	return S{} // ERROR cannot use S as I value in return statement: I does not implement S (wrong type for method A)
+	return S{} // ERROR cannot use S as I value in return statement: S does not implement I (wrong type for method A)
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+func g(a interface{ Get() float32 }) int32 {
+	return a // ERROR cannot use interface { Get() float32 } as int32 value in return statement
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type S struct {}
+
+func (S) B() string {
+	return "Hi!"
+}
+
+func f() interface{ A() string } {
+	return S{} // ERROR cannot use S as interface { A() string } value in return statement: S does not implement interface { A() string } (missing method A)
 }
 `,
 		},

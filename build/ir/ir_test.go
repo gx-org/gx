@@ -1298,3 +1298,35 @@ func TestGenericTypeParamMethods(t *testing.T) {
 		})
 	}
 }
+
+func TestInterfaceDefineString(t *testing.T) {
+	meth := func(name string, params, results *ir.FieldList) *ir.IMethod {
+		return &ir.IMethod{
+			Src:   &ast.Field{Names: []*ast.Ident{irhelper.IdentAST(name)}},
+			FType: irhelper.FuncType(nil, nil, params, results),
+		}
+	}
+	getMethod := meth("Get", irhelper.Fields(), irhelper.Fields(ir.Float32Type()))
+	setMethod := meth("Set", irhelper.Fields("x", ir.Float32Type()), irhelper.Fields())
+	cases := []struct {
+		name  string
+		iface *ir.Interface
+		want  string
+	}{
+		{"empty", ir.NewInterface(nil, nil, nil), "any"},
+		{"types_only", ir.NewInterface(nil, []ir.Type{ir.Int32Type(), ir.Int64Type()}, nil), "interface { int32|int64 }"},
+		{"single_method", ir.NewInterface(nil, nil, []*ir.IMethod{getMethod}), "interface { Get() float32 }"},
+		{"multiple_methods", ir.NewInterface(nil, nil, []*ir.IMethod{getMethod, setMethod}), "interface { Get() float32; Set(x float32) }"},
+		{"types_and_methods", ir.NewInterface(nil, []ir.Type{ir.Int32Type(), ir.Int64Type()}, []*ir.IMethod{getMethod}), "interface { int32|int64; Get() float32 }"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.iface.DefineString(nil); got != tc.want {
+				t.Errorf("DefineString() = %q, want %q", got, tc.want)
+			}
+			if got := tc.iface.ReferString(nil); got != tc.want {
+				t.Errorf("ReferString() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
