@@ -100,7 +100,7 @@ type ArgError struct {
 
 // gx:compeval
 func f() error {
-	return ArgError{Error: nil} // ERROR cannot use ArgError as error value in return statement: error does not implement ArgError (missing method Error)
+	return ArgError{Error: nil} // ERROR cannot use ArgError as error value in return statement: ArgError does not implement error (missing method Error)
 }`,
 		},
 		testbuild.Decl{
@@ -112,7 +112,7 @@ func (ArgError) Error() int32 {
 }
 
 func f() error {
-	return ArgError{} // ERROR cannot use ArgError as error value in return statement: error does not implement ArgError (wrong type for method Error)
+	return ArgError{} // ERROR cannot use ArgError as error value in return statement: ArgError does not implement error (wrong type for method Error)
 }`,
 		},
 	)

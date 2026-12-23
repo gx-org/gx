@@ -365,24 +365,23 @@ func (s *Interface) Value(x Expr) Expr {
 	return TypeExpr(x.Expr(), s)
 }
 
-func (s *Interface) interfaceString(types []string) string {
-	if len(types) == 0 {
-		return "any"
-	}
-	var b strings.Builder
-	b.WriteString("interface { ")
-	b.WriteString(strings.Join(types, "|"))
-	b.WriteString(" }")
-	return b.String()
-}
-
 // DefineString returns the GX source code to define the type.
 func (s *Interface) DefineString(from *File) string {
-	types := make([]string, len(s.types))
-	for i, typ := range s.types {
-		types[i] = typ.ReferString(from)
+	if len(s.types) == 0 && len(s.methods) == 0 {
+		return "any"
 	}
-	return s.interfaceString(types)
+	elems := make([]string, 0, 1+len(s.methods))
+	if len(s.types) > 0 {
+		types := make([]string, len(s.types))
+		for i, typ := range s.types {
+			types[i] = typ.ReferString(from)
+		}
+		elems = append(elems, strings.Join(types, "|"))
+	}
+	for _, meth := range s.methods {
+		elems = append(elems, meth.FType.methodSignature(from, meth.Name()))
+	}
+	return "interface { " + strings.Join(elems, "; ") + " }"
 }
 
 // ReferString returns the GX source to refer to the type.

@@ -361,6 +361,13 @@ func (s *FuncType) SourceSignature(from *File, name *ast.Ident) string {
 	return s.sourceSignature(from, nameS, false, false)
 }
 
+func (s *FuncType) methodSignature(from *File, name string) string {
+	var b strings.Builder
+	b.WriteString(name)
+	s.writeSignatureParamsAndResults(&b, from, false)
+	return b.String()
+}
+
 func (s *FuncType) calleeString(from *File) string {
 	var b strings.Builder
 	vals := s.GenParams.Values
@@ -389,8 +396,6 @@ func (s *FuncType) specializeString(from *File) string {
 	return b.String()
 }
 
-// SourceSignature returns a string representation of a signature given a name.
-// The name can be empty.
 func (s *FuncType) sourceSignature(from *File, name string, skipRecv, skipSpec bool) string {
 	var b strings.Builder
 	b.WriteString("func")
@@ -400,15 +405,20 @@ func (s *FuncType) sourceSignature(from *File, name string, skipRecv, skipSpec b
 	if name != "" {
 		fmt.Fprintf(&b, " %s", name)
 	}
+	s.writeSignatureParamsAndResults(&b, from, skipSpec)
+	return b.String()
+}
+
+func (s *FuncType) writeSignatureParamsAndResults(b *strings.Builder, from *File, skipSpec bool) {
 	if s == nil || s.Params == nil || s.Results == nil {
-		return b.String()
+		return
 	}
 	if !skipSpec {
 		b.WriteString(s.specializeString(from))
 	}
 	b.WriteString("(" + s.Params.SourceString(from) + ")")
 	if s.Results.Len() == 0 {
-		return b.String()
+		return
 	}
 	b.WriteRune(' ')
 	if s.Results.Len() > 1 {
@@ -418,7 +428,6 @@ func (s *FuncType) sourceSignature(from *File, name string, skipRecv, skipSpec b
 	if s.Results.Len() > 1 {
 		b.WriteString(")")
 	}
-	return b.String()
 }
 
 // SourceString returns GX code defining the function type.
