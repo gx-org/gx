@@ -51,6 +51,11 @@ func (runner) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallExpr
 	return Call(call, fType)
 }
 
+// IMethod returns a surrogate result for an interface method call.
+func (runner) IMethod(_ *ir.IMethod, _ *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, _ engine.Copier, _, _ []ir.Element) ([]ir.Element, error) {
+	return Call(call, fType)
+}
+
 // CallFrom returns surrogate values for all results of a function simulating a function call.
 // Root is used as the parent of the surrogate values returned in the result.
 func CallFrom(root storepath.Path, fType *ir.FuncType) ([]ir.Element, error) {

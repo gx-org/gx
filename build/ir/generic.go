@@ -206,6 +206,7 @@ type GenericTypeParam struct {
 
 var (
 	_ Type         = (*GenericTypeParam)(nil)
+	_ TypeMethods  = (*GenericTypeParam)(nil)
 	_ GenericParam = (*GenericTypeParam)(nil)
 	_ Zeroer       = (*GenericTypeParam)(nil)
 )
@@ -226,6 +227,14 @@ func (s *GenericTypeParam) Refer(file *File) ast.Expr {
 
 func (s *GenericTypeParam) typ() Type {
 	return s.field.Type()
+}
+
+// Methods returns the methods exposed by the type parameter's constraint.
+func (s *GenericTypeParam) Methods() []PkgFunc {
+	if tm, ok := s.typ().(TypeMethods); ok {
+		return tm.Methods()
+	}
+	return nil
 }
 
 // Kind of the type.

@@ -15,8 +15,10 @@
 package elements
 
 import (
+	"github.com/pkg/errors"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
@@ -30,6 +32,7 @@ type Zero struct {
 var (
 	_ ir.WithExpr      = (*Zero)(nil)
 	_ ir.StringSourcer = (*Zero)(nil)
+	_ engine.Selector  = (*Zero)(nil)
 )
 
 // NewZero returns an element representing the zero value of typ.
@@ -50,6 +53,15 @@ func (z *Zero) Type() ir.Type {
 // Expr returns an expression evaluating to the zero value.
 func (z *Zero) Expr(ir.Evaluator, ast.Expr) ([]ir.Expr, error) {
 	return []ir.Expr{z.typ.Zero()}, nil
+}
+
+// Select returns a method exposed by the zero value's type constraint.
+func (z *Zero) Select(_ *engine.Env, expr *ir.SelectorExpr) (ir.Element, error) {
+	tm, ok := z.typ.(ir.TypeMethods)
+	if !ok {
+		return nil, errors.Errorf("cannot select on zero value of type %s", z.typ.ReferString(nil))
+	}
+	return SelectMethod(tm, expr)
 }
 
 // SourceString returns the GX source code of the zero value.

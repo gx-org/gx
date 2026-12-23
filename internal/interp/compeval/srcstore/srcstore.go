@@ -152,8 +152,30 @@ type generic struct {
 	store ir.Storage
 }
 
+var _ ir.WithBareValue = (*generic)(nil)
+
 func (f *generic) Store() ir.Storage {
 	return f.store
+}
+
+func selectAndLink(sel engine.Selector, env *engine.Env, expr *ir.SelectorExpr) (ir.Element, error) {
+	field, err := sel.Select(env, expr)
+	if err != nil {
+		return field, err
+	}
+	return Link(expr.Stor, field)
+}
+
+func (f *generic) BareValue() ir.Element {
+	return f.Generic
+}
+
+func (f *generic) AlgExpr(eva ir.Evaluator) (cmp.Expr, error) {
+	return cmp.ToAlgExpr(eva, f.Generic)
+}
+
+func (f *generic) Select(env *engine.Env, expr *ir.SelectorExpr) (ir.Element, error) {
+	return selectAndLink(f.Generic, env, expr)
 }
 
 type genType struct {
@@ -208,6 +230,10 @@ func (z *zero) BareValue() ir.Element {
 	return z.Zero
 }
 
+func (z *zero) Select(env *engine.Env, expr *ir.SelectorExpr) (ir.Element, error) {
+	return selectAndLink(z.Zero, env, expr)
+}
+
 // Link an element with a storage.
 // Let's say we have the following code:
 //
@@ -226,6 +252,8 @@ func Link(store ir.Storage, el ir.Element) (ir.Element, error) {
 	}
 	var linkEl Element
 	switch elT := el.(type) {
+	case elements.Generic:
+		linkEl = &generic{Generic: elT, store: store}
 	case engine.Element:
 		linkEl = &numEl{Element: elT, store: store}
 	case engine.ScalarNumber:
@@ -236,8 +264,6 @@ func Link(store ir.Storage, el ir.Element) (ir.Element, error) {
 		linkEl = &named{named: elT, store: store}
 	case engine.Func:
 		linkEl = &function{Func: elT, store: store}
-	case elements.Generic:
-		linkEl = &generic{Generic: elT, store: store}
 	case *elements.GenericType:
 		linkEl = &genType{GenericType: elT, store: store}
 	case elements.IString:

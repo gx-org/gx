@@ -77,6 +77,11 @@ func (r runners) Keyword(fn *ir.FuncKeyword, env *engine.Env, call *ir.FuncCallE
 	return r.call(fn, fn.Impl, env, call, fType, recv, genArgs, args)
 }
 
+// IMethod cannot be invoked directly at runtime without a concrete receiver.
+func (runners) IMethod(meth *ir.IMethod, env *engine.Env, _ *ir.FuncCallExpr, _ *ir.FuncType, _ engine.Copier, _, _ []ir.Element) ([]ir.Element, error) {
+	return nil, fmterr.InternalAt(env.File().FileSet(), meth.Node(), "cannot call interface method %s without a concrete receiver", meth.Name())
+}
+
 func (runners) call(fn ir.Func, impl ir.FuncImpl, env *engine.Env, call *ir.FuncCallExpr, fType *ir.FuncType, recv engine.Copier, genArgs, args []ir.Element) (_ []ir.Element, err error) {
 	defer func() {
 		if err == nil || undef.Is(err) {
