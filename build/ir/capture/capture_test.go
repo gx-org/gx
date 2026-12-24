@@ -68,7 +68,7 @@ func findTestFuncLits(t *testing.T, pkg *ir.Package, fnName string) []*ir.FuncLi
 	return collector.lits
 }
 
-func captureNames(lvs []*ir.LocalVarStorage) []string {
+func captureNames[S ir.Storage](lvs []S) []string {
 	if len(lvs) == 0 {
 		return nil
 	}
@@ -307,6 +307,139 @@ func TestDiscoverRejectsUnsupportedStorage(t *testing.T) {
 				t.Errorf("capture.Discover(%s) error = %q, want substring %q", tc.fnName, err.Error(), tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestDiscoverAll(t *testing.T) {
+	unsupportedPkg := buildTestPackage(t, "unsupported", "testdata/unsupported.gx")
+	capturesPkg := buildTestPackage(t, "captures", "testdata/captures.gx")
+
+	tests := []struct {
+		name      string
+		pkg       *ir.Package
+		fnName    string
+		litIndex  int
+		wantNames []string
+	}{
+		{
+			name:      "caller_param",
+			pkg:       unsupportedPkg,
+			fnName:    "CallerParamFieldStorage",
+			wantNames: []string{"p"},
+		},
+		{
+			name:      "caller_param_opassign",
+			pkg:       unsupportedPkg,
+			fnName:    "CallerParamOpassign",
+			wantNames: []string{"p"},
+		},
+		{
+			name:      "caller_receiver",
+			pkg:       unsupportedPkg,
+			fnName:    "CallerReceiverFieldStorage",
+			wantNames: []string{"r"},
+		},
+		{
+			name:      "enclosing_funclit_param",
+			pkg:       unsupportedPkg,
+			fnName:    "NestedFuncLitCapturesEnclosingFuncLitParam",
+			litIndex:  1,
+			wantNames: []string{"a"},
+		},
+		{
+			name:      "caller_var_decl",
+			pkg:       unsupportedPkg,
+			fnName:    "CallerVarDeclStorage",
+			wantNames: []string{"v"},
+		},
+		{
+			name:      "caller_generic_param",
+			pkg:       unsupportedPkg,
+			fnName:    "CallerGenericParamValueRef",
+			wantNames: []string{"M"},
+		},
+		{
+			name:      "local_vars_still_discovered",
+			pkg:       capturesPkg,
+			fnName:    "ReassignedLocalAndMultiAssignCallResult",
+			wantNames: []string{"k", "u", "v", "w"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lits := findTestFuncLits(t, tc.pkg, tc.fnName)
+			if tc.litIndex >= len(lits) {
+				t.Fatalf("litIndex %d out of range (%d literals)", tc.litIndex, len(lits))
+			}
+			got, err := capture.DiscoverAll(lits[tc.litIndex])
+			if err != nil {
+				t.Fatalf("capture.DiscoverAll(%s) unexpected error: %v", tc.name, err)
+			}
+			gotNames := captureNames(got)
+			if diff := cmp.Diff(tc.wantNames, gotNames); diff != "" {
+				t.Errorf("capture.DiscoverAll(%s) diff (-want +got):\n%s", tc.name, diff)
+			}
+		})
+	}
+}
+
+func TestDiscoverAllSyntheticIR(t *testing.T) {
+	wrapReturn := func(exprs ...ir.Expr) *ir.FuncLit {
+		return &ir.FuncLit{
+			FType: irhelper.FuncType(nil, nil, irhelper.Fields(), irhelper.Fields()),
+			Body: &ir.BlockStmt{
+				Src: &ast.BlockStmt{Lbrace: 1, Rbrace: 2},
+				List: []ir.Stmt{
+					&ir.ReturnStmt{
+						Src:     &ast.ReturnStmt{Return: 1},
+						Results: exprs,
+					},
+				},
+			},
+		}
+	}
+	identFor := func(stor ir.Storage) *ir.Ident {
+		return &ir.Ident{
+			Src:  &ast.Ident{NamePos: 1},
+			Stor: stor,
+		}
+	}
+
+	mField := &ir.Field{
+		Name:  &ast.Ident{Name: "M"},
+		Group: &ir.FieldGroup{Type: ir.TypeExpr(nil, ir.IntType())},
+	}
+	m1 := ir.NewGenericNonTypeParam(mField)
+	m2 := ir.NewGenericNonTypeParam(&ir.Field{
+		Name:  &ast.Ident{Name: "M"},
+		Group: &ir.FieldGroup{Type: ir.TypeExpr(nil, ir.IntType())},
+		Orig:  mField,
+	})
+	mGot, err := capture.DiscoverAll(wrapReturn(identFor(m1), identFor(m2)))
+	if err != nil {
+		t.Fatalf("DiscoverAll(dedup generic non-type param) unexpected error: %v", err)
+	}
+	if diff := cmp.Diff([]string{"M"}, captureNames(mGot)); diff != "" {
+		t.Errorf("DiscoverAll(dedup generic non-type param) diff (-want +got):\n%s", diff)
+	}
+
+	p1 := irhelper.Field("dup", ir.Float32Type(), nil)
+	p2 := irhelper.Field("dup", ir.Float32Type(), nil)
+	if got, err := capture.DiscoverAll(wrapReturn(identFor(p1.Storage()), identFor(p2.Storage()))); err == nil || !strings.Contains(err.Error(), `cannot capture multiple distinct variables named "dup"`) {
+		t.Errorf("DiscoverAll(colliding fields) = (%v, %v), want distinct-variables error", captureNames(got), err)
+	}
+
+	unnamedGot, err := capture.DiscoverAll(wrapReturn(
+		identFor(&ir.FieldStorage{}),
+		identFor(&ir.VarExpr{}),
+		identFor(ir.NewGenericNonTypeParam(&ir.Field{})),
+	))
+	if err != nil {
+		t.Fatalf("DiscoverAll(unnamed synthetic storages) unexpected error: %v", err)
+	}
+	if len(unnamedGot) != 0 {
+		t.Errorf("DiscoverAll(unnamed synthetic storages) = %v, want empty", captureNames(unnamedGot))
 	}
 }
 
