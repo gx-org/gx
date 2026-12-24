@@ -124,25 +124,45 @@ func (f *slice) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAx
 		return nil, fmterr.Internalf("slice expression has no axes")
 	}
 	eva := env.ExprEval()
-	ax := axes[0]
-	low, err := evalOptionalBound(eva, expr.Axes[0].Low, ax.Low)
-	if err != nil {
-		return nil, err
+	pathAxes := make([]storepath.SliceAxis, len(axes))
+	allCanonical := true
+	for i, ax := range axes {
+		irAxis := expr.Axes[i]
+		axSrc := irAxis.Src
+		if axSrc == nil && len(axes) == 1 {
+			axSrc = expr.Src
+		}
+		low, err := evalOptionalBound(eva, irAxis.Low, ax.Low)
+		if err != nil {
+			return nil, err
+		}
+		high, err := evalOptionalBound(eva, irAxis.High, ax.High)
+		if err != nil {
+			return nil, err
+		}
+		stride, err := evalOptionalBound(eva, irAxis.Stride, ax.Stride)
+		if err != nil {
+			return nil, err
+		}
+		if !low.ok || !high.ok || !stride.ok {
+			allCanonical = false
+		}
+		pathAxes[i] = storepath.SliceAxis{
+			Src:        axSrc,
+			LowExpr:    low.expr,
+			HighExpr:   high.expr,
+			StrideExpr: stride.expr,
+			Low:        low.key,
+			High:       high.key,
+			Stride:     stride.key,
+		}
 	}
-	high, err := evalOptionalBound(eva, expr.Axes[0].High, ax.High)
-	if err != nil {
-		return nil, err
-	}
-	stride, err := evalOptionalBound(eva, expr.Axes[0].Stride, ax.Stride)
-	if err != nil {
-		return nil, err
-	}
-	if !low.ok || !high.ok || !stride.ok {
+	if !allCanonical {
 		exprCopy := *expr
 		exprCopy.Typ = typ
 		return New(storepath.NewUniqueIR(&exprCopy), typ)
 	}
-	return New(storepath.NewSliceRange(f.path, expr.Src, low.expr, high.expr, stride.expr, low.key, high.key, stride.key, typ), typ)
+	return New(storepath.NewSliceRange(f.path, pathAxes, typ), typ)
 }
 
 func (f *slice) Length(ev ir.Evaluator) (int, error) {

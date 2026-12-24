@@ -174,53 +174,80 @@ func (p *sliceIndex) Parent() Path                      { return p.parent }
 func (*sliceIndex) Store() ir.Storage                   { return nil }
 func (p *sliceIndex) SourceString(from *ir.File) string { return p.Expr().SourceString(from) }
 
-type sliceRange struct {
-	parent     Path
-	src        *ast.SliceExpr
-	lowExpr    ir.Expr
-	highExpr   ir.Expr
-	strideExpr ir.Expr
-	low        Key
-	high       Key
-	stride     Key
-	typ        ir.Type
+// SliceAxis describes a single slice axis in a sliceRange path.
+type SliceAxis struct {
+	Src        *ast.SliceExpr
+	LowExpr    ir.Expr
+	HighExpr   ir.Expr
+	StrideExpr ir.Expr
+	Low        Key
+	High       Key
+	Stride     Key
 }
 
-// NewSliceRange returns a path slicing a slice given a parent path, AST source, bound and stride expressions, bound and stride keys, and result type.
-func NewSliceRange(parent Path, src *ast.SliceExpr, lowExpr, highExpr, strideExpr ir.Expr, low, high, stride Key, typ ir.Type) Path {
+type sliceRange struct {
+	parent Path
+	axes   []SliceAxis
+	typ    ir.Type
+}
+
+// NewSliceRange returns a path slicing a slice given a parent path, slice axes, and result type.
+func NewSliceRange(parent Path, axes []SliceAxis, typ ir.Type) Path {
 	return &sliceRange{
-		parent:     parent,
-		src:        src,
-		lowExpr:    lowExpr,
-		highExpr:   highExpr,
-		strideExpr: strideExpr,
-		low:        low,
-		high:       high,
-		stride:     stride,
-		typ:        typ,
+		parent: parent,
+		axes:   slices.Clone(axes),
+		typ:    typ,
 	}
 }
 
 func (p *sliceRange) Same(other Path) bool {
 	otherT, ok := other.(*sliceRange)
-	return ok && sameKey(p.low, otherT.low) && sameKey(p.high, otherT.high) && sameKey(p.stride, otherT.stride) && p.parent.Same(otherT.parent)
+	if !ok || len(p.axes) != len(otherT.axes) || !p.parent.Same(otherT.parent) {
+		return false
+	}
+	for i, ax := range p.axes {
+		otherAx := otherT.axes[i]
+		if !sameKey(ax.Low, otherAx.Low) || !sameKey(ax.High, otherAx.High) || !sameKey(ax.Stride, otherAx.Stride) {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *sliceRange) Expr() ir.Expr {
 	parentExpr := p.parent.Expr()
-	var src ast.SliceExpr
-	if p.src != nil {
-		src = *p.src
+	if _, isSlice := parentExpr.(*ir.SliceExpr); isSlice {
+		parentExpr = &ir.ParenExpr{
+			Src: &ast.ParenExpr{X: astExpr(parentExpr)},
+			X:   parentExpr,
+		}
 	}
-	src.X = astExpr(parentExpr)
-	src.Low = astExpr(p.lowExpr)
-	src.High = astExpr(p.highExpr)
-	src.Max = astExpr(p.strideExpr)
-	src.Slice3 = p.strideExpr != nil || (p.src != nil && p.src.Slice3)
+	curAST := astExpr(parentExpr)
+	irAxes := make([]ir.SliceAxis, len(p.axes))
+	var lastSrc *ast.SliceExpr
+	for i, ax := range p.axes {
+		src := &ast.SliceExpr{}
+		if ax.Src != nil {
+			*src = *ax.Src
+		}
+		src.X = curAST
+		src.Low = astExpr(ax.LowExpr)
+		src.High = astExpr(ax.HighExpr)
+		src.Max = astExpr(ax.StrideExpr)
+		src.Slice3 = ax.StrideExpr != nil || src.Slice3
+		irAxes[i] = ir.SliceAxis{
+			Src:    src,
+			Low:    ax.LowExpr,
+			High:   ax.HighExpr,
+			Stride: ax.StrideExpr,
+		}
+		curAST = src
+		lastSrc = src
+	}
 	return &ir.SliceExpr{
-		Src:  &src,
+		Src:  lastSrc,
 		X:    parentExpr,
-		Axes: []ir.SliceAxis{{Src: &src, Low: p.lowExpr, High: p.highExpr, Stride: p.strideExpr}},
+		Axes: irAxes,
 		Typ:  p.typ,
 	}
 }
