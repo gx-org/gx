@@ -16,11 +16,14 @@ package constants
 
 import (
 	"fmt"
+	"go/token"
 
 	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/build/ir/irkind"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
+	"github.com/gx-org/gx/internal/interp/coreiface"
+	"github.com/gx-org/gx/internal/interp/csteager"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -29,6 +32,7 @@ import (
 type Bool interface {
 	Constant
 	engine.BoolConstant
+	csteager.Eval
 }
 
 // boolEl element storing an atomic bool value.
@@ -41,6 +45,8 @@ type boolEl struct {
 func newBool(tp ir.Type, val bool) *boolEl {
 	return &boolEl{tp: tp, val: val}
 }
+
+var _ Bool = (*boolEl)(nil)
 
 var trueEl = newBool(ir.BoolType(), true)
 
@@ -110,6 +116,41 @@ func (b *boolEl) BuildIR() ir.Expr {
 		storage = ir.FalseStorage()
 	}
 	return ir.NewIdent(storage)
+}
+
+// EvalUnary greedily evaluates a unary boolean expression.
+func (b *boolEl) EvalUnary(_ *engine.Env, expr *ir.UnaryExpr, typ ir.Type) (engine.Constant, error) {
+	if expr.Src.Op != token.NOT {
+		return nil, nil
+	}
+	return newBool(typ, !b.val), nil
+}
+
+// EvalBinary greedily evaluates a binary boolean expression.
+func (b *boolEl) EvalBinary(_ *engine.Env, expr *ir.BinaryExpr, y engine.Constant, typ ir.Type) (engine.Constant, error) {
+	coreY, err := coreiface.ToCore(y)
+	if err != nil {
+		return nil, err
+	}
+	yBool, yIsBool := coreY.(engine.BoolConstant)
+	if !yIsBool {
+		return nil, nil
+	}
+	yVal := yBool.Bool()
+	var res bool
+	switch expr.Src.Op {
+	case token.LAND:
+		res = b.val && yVal
+	case token.LOR:
+		res = b.val || yVal
+	case token.XOR, token.NEQ:
+		res = b.val != yVal
+	case token.EQL:
+		res = b.val == yVal
+	default:
+		return nil, nil
+	}
+	return newBool(typ, res), nil
 }
 
 func (b *boolEl) GoValue() (any, error) {
