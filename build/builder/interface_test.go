@@ -132,5 +132,24 @@ func f() interface{ A() string } {
 }
 `,
 		},
+		testbuild.Decl{
+			Src: `
+type I interface { int32 | int32 } // ERROR overlapping terms
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type I interface {
+	int32 | Unknown // ERROR undefined: Unknown
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+type I interface {
+	*int32 // ERROR type expression *ast.StarExpr not supported
+}
+`,
+		},
 	)
 }
