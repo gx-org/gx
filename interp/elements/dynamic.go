@@ -147,7 +147,7 @@ var binaryGraphOps = map[token.Token]binaryGraphOp{
 	token.XOR: {fn: compute.Function.BitwiseXor},
 }
 
-func dynamicOperandValue(el engine.NumericalElement) (compute.Value, error) {
+func dynamicOperandValue(env *engine.Env, el engine.NumericalElement) (compute.Value, error) {
 	core, err := coreiface.ToCore(el)
 	if err != nil {
 		return nil, err
@@ -158,6 +158,11 @@ func dynamicOperandValue(el engine.NumericalElement) (compute.Value, error) {
 			return nil, errors.Errorf("dynamic axis length %s has no runtime value", spec.Name)
 		}
 		return spec.Value, nil
+	}
+	if envNode, ok := core.(interface {
+		valueForEnv(*engine.Env) (compute.Value, error)
+	}); ok {
+		return envNode.valueForEnv(env)
 	}
 	if node, ok := core.(interface{ Value() compute.Value }); ok {
 		if val := node.Value(); val != nil {
@@ -200,11 +205,11 @@ func DynamicBinaryOp(env *engine.Env, expr *ir.BinaryExpr, x, y engine.Numerical
 		return nil, errors.Errorf("engine %T does not support runtime scalar elements", env.Engine())
 	}
 	gr := env.Engine().Graph()
-	xVal, err := dynamicOperandValue(x)
+	xVal, err := dynamicOperandValue(env, x)
 	if err != nil {
 		return nil, err
 	}
-	yVal, err := dynamicOperandValue(y)
+	yVal, err := dynamicOperandValue(env, y)
 	if err != nil {
 		return nil, err
 	}
