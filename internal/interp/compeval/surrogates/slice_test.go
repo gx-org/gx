@@ -74,6 +74,10 @@ func newTestSlice(name string) *slice {
 	return newSliceType(storepath.NewVar(&ir.VarExpr{VName: &ast.Ident{Name: name}}), ir.IntSliceType())
 }
 
+func newTest2DSlice(name string) *slice {
+	return newSliceType(storepath.NewVar(&ir.VarExpr{VName: &ast.Ident{Name: name}}), irhelper.SliceType(ir.TypeExpr(nil, ir.IntType()), 2))
+}
+
 func mustComparable(t *testing.T, id string) cmp.Comparable {
 	t.Helper()
 	expr, err := (&stubBound{id: id}).AlgExpr(nil)
@@ -306,5 +310,207 @@ func TestSliceStridePath(t *testing.T) {
 	}
 	if got, want := sOmitted.SourceString(nil), "S[::]"; got != want {
 		t.Errorf("sOmitted.SourceString(nil) = %q, want %q", got, want)
+	}
+}
+
+func TestSliceMultiAxisForwardsBoundASTSrcAndPaths(t *testing.T) {
+	s := newTest2DSlice("S")
+	env := newTestEnv()
+	typ2D := irhelper.SliceType(ir.TypeExpr(nil, ir.IntType()), 2)
+
+	low0AST := &ast.BasicLit{Value: "0"}
+	high0AST := &ast.BasicLit{Value: "2"}
+	stride0AST := &ast.BasicLit{Value: "1"}
+	low1AST := &ast.BasicLit{Value: "1"}
+	high1AST := &ast.BasicLit{Value: "3"}
+	stride1AST := &ast.BasicLit{Value: "2"}
+
+	low0Stub := &stubBound{id: "0", expr: irhelper.IntNumberAs(0, ir.IntType())}
+	high0Stub := &stubBound{id: "2", expr: irhelper.IntNumberAs(2, ir.IntType())}
+	stride0Stub := &stubBound{id: "1", expr: irhelper.IntNumberAs(1, ir.IntType())}
+	low1Stub := &stubBound{id: "1", expr: irhelper.IntNumberAs(1, ir.IntType())}
+	high1Stub := &stubBound{id: "3", expr: irhelper.IntNumberAs(3, ir.IntType())}
+	stride1Stub := &stubBound{id: "2", expr: irhelper.IntNumberAs(2, ir.IntType())}
+
+	sliceExpr := &ir.SliceExpr{
+		Src: &ast.SliceExpr{Slice3: true},
+		Axes: []ir.SliceAxis{
+			{
+				Src:    &ast.SliceExpr{Slice3: true},
+				Low:    &ir.NumberInt{Src: low0AST},
+				High:   &ir.NumberInt{Src: high0AST},
+				Stride: &ir.NumberInt{Src: stride0AST},
+			},
+			{
+				Src:    &ast.SliceExpr{Slice3: true},
+				Low:    &ir.NumberInt{Src: low1AST},
+				High:   &ir.NumberInt{Src: high1AST},
+				Stride: &ir.NumberInt{Src: stride1AST},
+			},
+		},
+		Typ: typ2D,
+	}
+
+	el, err := s.Slice(env, sliceExpr, []engine.SliceAxis{
+		{Low: low0Stub, High: high0Stub, Stride: stride0Stub},
+		{Low: low1Stub, High: high1Stub, Stride: stride1Stub},
+	}, typ2D)
+	if err != nil {
+		t.Fatalf("Slice() unexpected error: %v", err)
+	}
+	if low0Stub.gotSrc != low0AST || high0Stub.gotSrc != high0AST || stride0Stub.gotSrc != stride0AST {
+		t.Errorf("axis 0 forwarded AST srcs (%p, %p, %p), want (%p, %p, %p)",
+			low0Stub.gotSrc, high0Stub.gotSrc, stride0Stub.gotSrc, low0AST, high0AST, stride0AST)
+	}
+	if low1Stub.gotSrc != low1AST || high1Stub.gotSrc != high1AST || stride1Stub.gotSrc != stride1AST {
+		t.Errorf("axis 1 forwarded AST srcs (%p, %p, %p), want (%p, %p, %p)",
+			low1Stub.gotSrc, high1Stub.gotSrc, stride1Stub.gotSrc, low1AST, high1AST, stride1AST)
+	}
+	if got, want := el.(*slice).SourceString(nil), "S[0:2:1][1:3:2]"; got != want {
+		t.Errorf("SourceString(nil) = %q, want %q", got, want)
+	}
+
+	omittedStrideAxis1Expr := &ir.SliceExpr{
+		Src: &ast.SliceExpr{Slice3: true},
+		Axes: []ir.SliceAxis{
+			{Src: &ast.SliceExpr{Slice3: false}},
+			{Src: &ast.SliceExpr{Slice3: true}},
+		},
+		Typ: typ2D,
+	}
+	elSameA, err := s.Slice(env, omittedStrideAxis1Expr, []engine.SliceAxis{
+		{Low: low0Stub, High: high0Stub},
+		{Low: low1Stub, High: high1Stub},
+	}, typ2D)
+	if err != nil {
+		t.Fatalf("Slice() unexpected error: %v", err)
+	}
+	if got, want := elSameA.(*slice).SourceString(nil), "S[0:2][1:3:]"; got != want {
+		t.Errorf("elSameA.SourceString(nil) = %q, want %q", got, want)
+	}
+
+	elSameB, err := s.Slice(env, &ir.SliceExpr{Src: &ast.SliceExpr{}, Axes: []ir.SliceAxis{{}, {}}, Typ: typ2D}, []engine.SliceAxis{
+		{Low: &stubBound{id: "0"}, High: &stubBound{id: "2"}},
+		{Low: &stubBound{id: "1"}, High: &stubBound{id: "3"}},
+	}, typ2D)
+	if err != nil {
+		t.Fatalf("Slice() unexpected error: %v", err)
+	}
+	if !elSameA.(*slice).path.Same(elSameB.(*slice).path) {
+		t.Errorf("elSameA.path.Same(elSameB.path) = false, want true")
+	}
+
+	elDiffInner, err := s.Slice(env, omittedStrideAxis1Expr, []engine.SliceAxis{
+		{Low: low0Stub, High: high0Stub},
+		{Low: low0Stub, High: high0Stub},
+	}, typ2D)
+	if err != nil {
+		t.Fatalf("Slice() unexpected error: %v", err)
+	}
+	if elSameA.(*slice).path.Same(elDiffInner.(*slice).path) {
+		t.Errorf("elSameA.path.Same(elDiffInner.path) = true, want false")
+	}
+}
+
+func TestSliceMultiAxisFallbackUnique(t *testing.T) {
+	s := newTest2DSlice("S")
+	env := newTestEnv()
+	typ2D := irhelper.SliceType(ir.TypeExpr(nil, ir.IntType()), 2)
+
+	okLow := &stubBound{id: "0", expr: irhelper.IntNumberAs(0, ir.IntType())}
+	okHigh := &stubBound{id: "2", expr: irhelper.IntNumberAs(2, ir.IntType())}
+	unknownBound := &stubBound{id: "u", typ: ir.UnknownType()}
+	nonCanonBound := &nonCanonicalBound{}
+
+	sliceExpr := &ir.SliceExpr{
+		Src:  &ast.SliceExpr{},
+		Axes: []ir.SliceAxis{{Src: &ast.SliceExpr{}}, {Src: &ast.SliceExpr{}}},
+		Typ:  typ2D,
+	}
+	for _, axes := range [][]engine.SliceAxis{
+		{{Low: okLow, High: okHigh}, {Low: unknownBound}},
+		{{Low: okLow, High: okHigh}, {High: unknownBound}},
+		{{Low: okLow, High: okHigh}, {Stride: unknownBound}},
+		{{Low: okLow, High: okHigh}, {Low: nonCanonBound}},
+		{{Low: okLow, High: okHigh}, {High: nonCanonBound}},
+		{{Low: okLow, High: okHigh}, {Stride: nonCanonBound}},
+	} {
+		el1, err := s.Slice(env, sliceExpr, axes, typ2D)
+		if err != nil {
+			t.Fatalf("Slice() unexpected error: %v", err)
+		}
+		el2, err := s.Slice(env, sliceExpr, axes, typ2D)
+		if err != nil {
+			t.Fatalf("Slice() unexpected error: %v", err)
+		}
+		if el1.(*slice).path.Same(el2.(*slice).path) {
+			t.Errorf("Slice multi-axis fallback paths unexpectedly matched for axes %+v", axes)
+		}
+	}
+}
+
+func TestSliceMultiAxisExprErrors(t *testing.T) {
+	s := newTest2DSlice("S")
+	env := newTestEnv()
+	typ2D := irhelper.SliceType(ir.TypeExpr(nil, ir.IntType()), 2)
+
+	okBound := &stubBound{id: "0"}
+	unknownBound := &stubBound{id: "u", typ: ir.UnknownType()}
+	badExpr := &stubBound{id: "badExpr", exprErr: errors.New("expr boom")}
+	badAlg := &stubBound{id: "badAlg", algErr: errors.New("alg boom")}
+	sliceExpr := &ir.SliceExpr{
+		Src:  &ast.SliceExpr{},
+		Axes: []ir.SliceAxis{{Src: &ast.SliceExpr{}}, {Src: &ast.SliceExpr{}}},
+		Typ:  typ2D,
+	}
+
+	tests := []struct {
+		name    string
+		axes    []engine.SliceAxis
+		wantErr string
+	}{
+		{
+			name:    "inner low expr error",
+			axes:    []engine.SliceAxis{{Low: okBound}, {Low: badExpr}},
+			wantErr: "expr boom",
+		},
+		{
+			name:    "inner high expr error",
+			axes:    []engine.SliceAxis{{Low: okBound}, {High: badExpr}},
+			wantErr: "expr boom",
+		},
+		{
+			name:    "inner stride expr error",
+			axes:    []engine.SliceAxis{{Low: okBound}, {Stride: badExpr}},
+			wantErr: "expr boom",
+		},
+		{
+			name:    "inner low alg error",
+			axes:    []engine.SliceAxis{{Low: okBound}, {Low: badAlg}},
+			wantErr: "alg boom",
+		},
+		{
+			name:    "inner high alg error",
+			axes:    []engine.SliceAxis{{Low: okBound}, {High: badAlg}},
+			wantErr: "alg boom",
+		},
+		{
+			name:    "inner stride alg error",
+			axes:    []engine.SliceAxis{{Low: okBound}, {Stride: badAlg}},
+			wantErr: "alg boom",
+		},
+		{
+			name:    "inner error after non-canonical axis 0",
+			axes:    []engine.SliceAxis{{Low: unknownBound}, {Low: badExpr}},
+			wantErr: "expr boom",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := s.Slice(env, sliceExpr, tc.axes, typ2D); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("Slice() error = %v, want %q", err, tc.wantErr)
+			}
+		})
 	}
 }

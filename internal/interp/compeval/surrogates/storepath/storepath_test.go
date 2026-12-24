@@ -116,98 +116,176 @@ func TestSliceRangeSame(t *testing.T) {
 	}{
 		{
 			name: "equal low and high",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
 			want: true,
 		},
 		{
 			name: "omitted high matches omitted high",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, nil, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, nil, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1}}, nil),
 			want: true,
 		},
 		{
 			name: "omitted low matches omitted low",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, b3, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, b3, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{High: b3}}, nil),
 			want: true,
 		},
 		{
 			name: "both omitted",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{}}, nil),
 			want: true,
 		},
 		{
 			name: "equal stride",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, b2, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, b2, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3, Stride: b2}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3, Stride: b2}}, nil),
 			want: true,
 		},
 		{
 			name: "different low",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b2, b3, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b2, High: b3}}, nil),
 			want: false,
 		},
 		{
 			name: "different high",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b2, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b2}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
 			want: false,
 		},
 		{
 			name: "different stride",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, b2, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, b3, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Stride: b2}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Stride: b3}}, nil),
 			want: false,
 		},
 		{
 			name: "omitted low vs explicit low",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, b3, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b0, b3, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b3}}, nil),
 			want: false,
 		},
 		{
 			name: "omitted high vs explicit high",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, nil, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
 			want: false,
 		},
 		{
 			name: "omitted stride vs explicit stride",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, nil, nil),
-			b:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, b3, b2, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1, High: b3, Stride: b2}}, nil),
 			want: false,
 		},
 		{
 			name: "different parents",
-			a:    storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, nil, nil, nil),
-			b:    storepath.NewSliceRange(s2, nil, nil, nil, nil, b1, nil, nil, nil),
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1}}, nil),
+			b:    storepath.NewSliceRange(s2, []storepath.SliceAxis{{Low: b1}}, nil),
 			want: false,
 		},
 		{
 			name: "index on equal ranges S[1:][0]",
-			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, nil, nil, nil), nil, nil, b0, nil),
-			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, nil, nil, nil), nil, nil, b0, nil),
+			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1}}, nil), nil, nil, b0, nil),
+			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1}}, nil), nil, nil, b0, nil),
 			want: true,
 		},
 		{
 			name: "index on different ranges",
-			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, b1, nil, nil, nil), nil, nil, b0, nil),
-			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, b2, nil, nil, nil), nil, nil, b0, nil),
+			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b1}}, nil), nil, nil, b0, nil),
+			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b2}}, nil), nil, nil, b0, nil),
 			want: false,
 		},
 		{
 			name: "index on equal strides S[::2][0]",
-			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, b2, nil), nil, nil, b0, nil),
-			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, b2, nil), nil, nil, b0, nil),
+			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Stride: b2}}, nil), nil, nil, b0, nil),
+			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Stride: b2}}, nil), nil, nil, b0, nil),
 			want: true,
 		},
 		{
 			name: "index on different strides S[::2][0] vs S[::3][0]",
-			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, b2, nil), nil, nil, b0, nil),
-			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, nil, nil, nil, nil, nil, nil, b3, nil), nil, nil, b0, nil),
+			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Stride: b2}}, nil), nil, nil, b0, nil),
+			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Stride: b3}}, nil), nil, nil, b0, nil),
+			want: false,
+		},
+		{
+			name: "equal multi-axis S[0:2][1:3]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil),
+			want: true,
+		},
+		{
+			name: "equal multi-axis with strides S[0:2:1][1:3:2]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2, Stride: b1}, {Low: b1, High: b3, Stride: b2}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2, Stride: b1}, {Low: b1, High: b3, Stride: b2}}, nil),
+			want: true,
+		},
+		{
+			name: "mismatched inner low S[0:2][1:3] vs S[0:2][0:3]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b0, High: b3}}, nil),
+			want: false,
+		},
+		{
+			name: "mismatched inner high S[0:2][1:3] vs S[0:2][1:2]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b2}}, nil),
+			want: false,
+		},
+		{
+			name: "mismatched inner stride S[0:2][1:3:1] vs S[0:2][1:3:2]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3, Stride: b1}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3, Stride: b2}}, nil),
+			want: false,
+		},
+		{
+			name: "mismatched inner omitted vs explicit bound S[0:2][1:] vs S[0:2][1:3]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil),
+			want: false,
+		},
+		{
+			name: "different axis count S[0:2] vs S[0:2][1:3]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}}, nil),
+			b:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil),
+			want: false,
+		},
+		{
+			name: "chained S[0:2][1:3] vs parenthesized (S[0:2])[1:3]",
+			a:    storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}}, nil), []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			want: false,
+		},
+		{
+			name: "matching parenthesized (S[0:2])[1:3]",
+			a:    storepath.NewSliceRange(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}}, nil), []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}}, nil), []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			want: true,
+		},
+		{
+			name: "mismatched parenthesized inner (S[0:2])[1:3] vs (S[0:2])[0:2]",
+			a:    storepath.NewSliceRange(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}}, nil), []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}}, nil), []storepath.SliceAxis{{Low: b0, High: b2}}, nil),
+			want: false,
+		},
+		{
+			name: "mismatched parenthesized outer (S[0:2])[1:3] vs (S[0:1])[1:3]",
+			a:    storepath.NewSliceRange(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}}, nil), []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			b:    storepath.NewSliceRange(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b1}}, nil), []storepath.SliceAxis{{Low: b1, High: b3}}, nil),
+			want: false,
+		},
+		{
+			name: "index on equal multi-axis S[0:2][1:3][0]",
+			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil), nil, nil, b0, nil),
+			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil), nil, nil, b0, nil),
+			want: true,
+		},
+		{
+			name: "index on mismatched inner axis S[0:2][1:3][0] vs S[0:2][0:2][0]",
+			a:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b1, High: b3}}, nil), nil, nil, b0, nil),
+			b:    storepath.NewSliceIndex(storepath.NewSliceRange(s1, []storepath.SliceAxis{{Low: b0, High: b2}, {Low: b0, High: b2}}, nil), nil, nil, b0, nil),
 			want: false,
 		},
 	}
@@ -227,7 +305,7 @@ func TestSliceRangeSame(t *testing.T) {
 func TestCrossKindPathComparisons(t *testing.T) {
 	s := newVarRoot("S")
 	idxPath := storepath.NewSliceIndex(s, nil, nil, fakeKey("0"), nil)
-	rangePath := storepath.NewSliceRange(s, nil, nil, nil, nil, fakeKey("0"), nil, nil, nil)
+	rangePath := storepath.NewSliceRange(s, []storepath.SliceAxis{{Low: fakeKey("0")}}, nil)
 	uniqPath := storepath.NewUniqueIR(nil)
 
 	pairs := []struct {
@@ -301,7 +379,7 @@ func TestSlicePathMetadata(t *testing.T) {
 	}
 
 	sliceSrc := &ast.SliceExpr{}
-	rangeFrom1Path := storepath.NewSliceRange(s, sliceSrc, idx1Expr, nil, nil, fakeKey("1"), nil, nil, ir.IntSliceType())
+	rangeFrom1Path := storepath.NewSliceRange(s, []storepath.SliceAxis{{Src: sliceSrc, LowExpr: idx1Expr, Low: fakeKey("1")}}, ir.IntSliceType())
 	if rangeFrom1Path.Parent() != s {
 		t.Errorf("rangeFrom1Path.Parent() = %v, want %v", rangeFrom1Path.Parent(), s)
 	}
@@ -331,7 +409,7 @@ func TestSlicePathMetadata(t *testing.T) {
 		t.Errorf("rangeFrom1Path.SourceString(nil) = %q, want %q", got, want)
 	}
 
-	rangeAllPath := storepath.NewSliceRange(s, sliceSrc, nil, nil, nil, nil, nil, nil, ir.IntSliceType())
+	rangeAllPath := storepath.NewSliceRange(s, []storepath.SliceAxis{{Src: sliceSrc}}, ir.IntSliceType())
 	gotRangeAll, ok := rangeAllPath.Expr().(*ir.SliceExpr)
 	if !ok {
 		t.Fatalf("rangeAllPath.Expr() = %T, want *ir.SliceExpr", rangeAllPath.Expr())
@@ -343,7 +421,7 @@ func TestSlicePathMetadata(t *testing.T) {
 		t.Errorf("rangeAllPath.SourceString(nil) = %q, want %q", got, want)
 	}
 
-	rangeStridedPath := storepath.NewSliceRange(s, sliceSrc, idx1Expr, nil, idx2Expr, fakeKey("1"), nil, fakeKey("2"), ir.IntSliceType())
+	rangeStridedPath := storepath.NewSliceRange(s, []storepath.SliceAxis{{Src: sliceSrc, LowExpr: idx1Expr, StrideExpr: idx2Expr, Low: fakeKey("1"), Stride: fakeKey("2")}}, ir.IntSliceType())
 	gotRangeStrided, ok := rangeStridedPath.Expr().(*ir.SliceExpr)
 	if !ok {
 		t.Fatalf("rangeStridedPath.Expr() = %T, want *ir.SliceExpr", rangeStridedPath.Expr())
@@ -359,7 +437,7 @@ func TestSlicePathMetadata(t *testing.T) {
 	}
 
 	slice3Src := &ast.SliceExpr{Slice3: true}
-	rangeOmittedStridePath := storepath.NewSliceRange(s, slice3Src, idx1Expr, nil, nil, fakeKey("1"), nil, nil, ir.IntSliceType())
+	rangeOmittedStridePath := storepath.NewSliceRange(s, []storepath.SliceAxis{{Src: slice3Src, LowExpr: idx1Expr, Low: fakeKey("1")}}, ir.IntSliceType())
 	gotRangeOmittedStride, ok := rangeOmittedStridePath.Expr().(*ir.SliceExpr)
 	if !ok {
 		t.Fatalf("rangeOmittedStridePath.Expr() = %T, want *ir.SliceExpr", rangeOmittedStridePath.Expr())
@@ -382,9 +460,9 @@ func TestSlicePathMetadata(t *testing.T) {
 	proxyPath := storepath.NewProxy()
 	proxy := proxyPath.(*storepath.Proxy)
 	proxyIdx := storepath.NewSliceIndex(proxyPath, proxyIdxSrc, idx0Expr, fakeKey("0"), ir.IntType())
-	proxyRange := storepath.NewSliceRange(proxyPath, proxySliceSrc, idx1Expr, nil, nil, fakeKey("1"), nil, nil, ir.IntSliceType())
-	proxyStridedRange := storepath.NewSliceRange(proxyPath, proxyStridedSrc, nil, nil, idx2Expr, nil, nil, fakeKey("2"), ir.IntSliceType())
-	proxyClearedStrideRange := storepath.NewSliceRange(proxyPath, proxyStridedSrc, nil, nil, nil, nil, nil, nil, ir.IntSliceType())
+	proxyRange := storepath.NewSliceRange(proxyPath, []storepath.SliceAxis{{Src: proxySliceSrc, LowExpr: idx1Expr, Low: fakeKey("1")}}, ir.IntSliceType())
+	proxyStridedRange := storepath.NewSliceRange(proxyPath, []storepath.SliceAxis{{Src: proxyStridedSrc, StrideExpr: idx2Expr, Stride: fakeKey("2")}}, ir.IntSliceType())
+	proxyClearedStrideRange := storepath.NewSliceRange(proxyPath, []storepath.SliceAxis{{Src: proxyStridedSrc}}, ir.IntSliceType())
 	proxyExpr := newVarRoot("P").Expr()
 	proxy.Set(proxyExpr, nil)
 	if got := proxyIdx.Expr().(*ir.IndexExpr).X; got != proxyExpr {
@@ -459,5 +537,129 @@ func TestSlicePathMetadata(t *testing.T) {
 	}
 	if got, want := selOverRange.SourceString(nil), "P[1:].f"; got != want {
 		t.Errorf("selOverRange.SourceString(nil) = %q, want %q", got, want)
+	}
+}
+
+func TestMultiAxisSliceRangeExprAndFormatting(t *testing.T) {
+	s := newVarRoot("S")
+	idx0Expr := irhelper.IntNumberAs(0, ir.IntType())
+	idx1Expr := irhelper.IntNumberAs(1, ir.IntType())
+	idx2Expr := irhelper.IntNumberAs(2, ir.IntType())
+	idx3Expr := irhelper.IntNumberAs(3, ir.IntType())
+	slice2DType := irhelper.SliceType(ir.TypeExpr(nil, ir.IntType()), 2)
+
+	staleX := &ast.Ident{Name: "stale"}
+	staleLow := &ast.Ident{Name: "staleLow"}
+	staleHigh := &ast.Ident{Name: "staleHigh"}
+	staleMax := &ast.Ident{Name: "staleMax"}
+	axis0Src := &ast.SliceExpr{X: staleX, Low: staleLow, High: staleHigh, Max: staleMax, Slice3: false}
+	axis1Src := &ast.SliceExpr{X: staleX, Low: staleLow, High: staleHigh, Max: staleMax, Slice3: true}
+
+	chained := storepath.NewSliceRange(s, []storepath.SliceAxis{
+		{Src: axis0Src, LowExpr: idx0Expr, HighExpr: idx2Expr, Low: fakeKey("0"), High: fakeKey("2")},
+		{Src: axis1Src, LowExpr: idx1Expr, HighExpr: idx3Expr, StrideExpr: idx2Expr, Low: fakeKey("1"), High: fakeKey("3"), Stride: fakeKey("2")},
+	}, slice2DType)
+
+	gotChained, ok := chained.Expr().(*ir.SliceExpr)
+	if !ok {
+		t.Fatalf("chained.Expr() = %T, want *ir.SliceExpr", chained.Expr())
+	}
+	if gotChained.Type() != slice2DType {
+		t.Errorf("gotChained.Type() = %v, want %v", gotChained.Type(), slice2DType)
+	}
+	if gotChained.X.SourceString(nil) != "S" {
+		t.Errorf("gotChained.X = %q (%T), want %q", gotChained.X.SourceString(nil), gotChained.X, "S")
+	}
+	if _, isParen := gotChained.X.(*ir.ParenExpr); isParen {
+		t.Errorf("gotChained.X unexpectedly wrapped in *ir.ParenExpr")
+	}
+	if len(gotChained.Axes) != 2 {
+		t.Fatalf("len(gotChained.Axes) = %d, want 2", len(gotChained.Axes))
+	}
+	if gotChained.Axes[0].Src == axis0Src || gotChained.Axes[1].Src == axis1Src {
+		t.Errorf("Expr() reused input AST templates instead of copying")
+	}
+	if gotChained.Axes[0].Src.Slice3 || gotChained.Axes[0].Src.Max != nil {
+		t.Errorf("axis 0 Src Slice3=%v Max=%v, want false nil", gotChained.Axes[0].Src.Slice3, gotChained.Axes[0].Src.Max)
+	}
+	if !gotChained.Axes[1].Src.Slice3 || gotChained.Axes[1].Src.X != gotChained.Axes[0].Src {
+		t.Errorf("axis 1 Src Slice3=%v X=%p (want %p)", gotChained.Axes[1].Src.Slice3, gotChained.Axes[1].Src.X, gotChained.Axes[0].Src)
+	}
+	if gotChained.Src != gotChained.Axes[1].Src {
+		t.Errorf("gotChained.Src = %p, want last axis Src %p", gotChained.Src, gotChained.Axes[1].Src)
+	}
+	if axis0Src.X != staleX || axis0Src.Low != staleLow {
+		t.Errorf("input axis0Src mutated in place")
+	}
+	if got, want := gxfmt.Format(gotChained.Expr()), "S[0:2][1:3:2]"; got != want {
+		t.Errorf("gxfmt.Format(gotChained.Expr()) = %q, want %q", got, want)
+	}
+	if got, want := gxfmt.Format(gotChained.Refer(nil)), "S[0:2][1:3:2]"; got != want {
+		t.Errorf("gxfmt.Format(gotChained.Refer(nil)) = %q, want %q", got, want)
+	}
+	if got, want := chained.SourceString(nil), "S[0:2][1:3:2]"; got != want {
+		t.Errorf("chained.SourceString(nil) = %q, want %q", got, want)
+	}
+
+	perAxisSlice3 := storepath.NewSliceRange(s, []storepath.SliceAxis{
+		{Src: &ast.SliceExpr{Slice3: true}, LowExpr: idx0Expr, HighExpr: idx2Expr, Low: fakeKey("0"), High: fakeKey("2")},
+		{LowExpr: idx1Expr, HighExpr: idx3Expr, Low: fakeKey("1"), High: fakeKey("3")},
+	}, slice2DType)
+	if got, want := perAxisSlice3.SourceString(nil), "S[0:2:][1:3]"; got != want {
+		t.Errorf("perAxisSlice3.SourceString(nil) = %q, want %q", got, want)
+	}
+	if got, want := gxfmt.Format(perAxisSlice3.Expr().Expr()), "S[0:2:][1:3]"; got != want {
+		t.Errorf("gxfmt.Format(perAxisSlice3.Expr().Expr()) = %q, want %q", got, want)
+	}
+
+	innerSlice := storepath.NewSliceRange(s, []storepath.SliceAxis{
+		{LowExpr: idx0Expr, HighExpr: idx2Expr, Low: fakeKey("0"), High: fakeKey("2")},
+	}, slice2DType)
+	outerSlice := storepath.NewSliceRange(innerSlice, []storepath.SliceAxis{
+		{LowExpr: idx1Expr, HighExpr: idx3Expr, Low: fakeKey("1"), High: fakeKey("3")},
+	}, slice2DType)
+
+	gotOuter, ok := outerSlice.Expr().(*ir.SliceExpr)
+	if !ok {
+		t.Fatalf("outerSlice.Expr() = %T, want *ir.SliceExpr", outerSlice.Expr())
+	}
+	parenX, isParen := gotOuter.X.(*ir.ParenExpr)
+	if !isParen {
+		t.Fatalf("gotOuter.X = %T, want *ir.ParenExpr", gotOuter.X)
+	}
+	innerIR, isSlice := parenX.X.(*ir.SliceExpr)
+	if !isSlice {
+		t.Fatalf("parenX.X = %T, want *ir.SliceExpr", parenX.X)
+	}
+	parenAST, isASTParen := gotOuter.Src.X.(*ast.ParenExpr)
+	if !isASTParen || parenAST != parenX.Src || parenAST.X != innerIR.Src {
+		t.Errorf("gotOuter.Src.X = %#v, want *ast.ParenExpr wrapping innerIR.Src", gotOuter.Src.X)
+	}
+	if got, want := gxfmt.Format(gotOuter.Expr()), "(S[0:2])[1:3]"; got != want {
+		t.Errorf("gxfmt.Format(gotOuter.Expr()) = %q, want %q", got, want)
+	}
+	if got, want := gxfmt.Format(gotOuter.Refer(nil)), "(S[0:2])[1:3]"; got != want {
+		t.Errorf("gxfmt.Format(gotOuter.Refer(nil)) = %q, want %q", got, want)
+	}
+	if got, want := outerSlice.SourceString(nil), "(S[0:2])[1:3]"; got != want {
+		t.Errorf("outerSlice.SourceString(nil) = %q, want %q", got, want)
+	}
+
+	outerMulti := storepath.NewSliceRange(innerSlice, []storepath.SliceAxis{
+		{LowExpr: idx1Expr, HighExpr: idx3Expr, Low: fakeKey("1"), High: fakeKey("3")},
+		{LowExpr: idx0Expr, HighExpr: idx1Expr, Low: fakeKey("0"), High: fakeKey("1")},
+	}, slice2DType)
+	if got, want := outerMulti.SourceString(nil), "(S[0:2])[1:3][0:1]"; got != want {
+		t.Errorf("outerMulti.SourceString(nil) = %q, want %q", got, want)
+	}
+	if got, want := gxfmt.Format(outerMulti.Expr().Expr()), "(S[0:2])[1:3][0:1]"; got != want {
+		t.Errorf("gxfmt.Format(outerMulti.Expr().Expr()) = %q, want %q", got, want)
+	}
+
+	nestedOuter := storepath.NewSliceRange(outerSlice, []storepath.SliceAxis{
+		{LowExpr: idx0Expr, HighExpr: idx1Expr, Low: fakeKey("0"), High: fakeKey("1")},
+	}, slice2DType)
+	if got, want := nestedOuter.SourceString(nil), "((S[0:2])[1:3])[0:1]"; got != want {
+		t.Errorf("nestedOuter.SourceString(nil) = %q, want %q", got, want)
 	}
 }
