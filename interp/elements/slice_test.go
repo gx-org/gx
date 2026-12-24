@@ -411,6 +411,47 @@ func TestSliceNamedAndVarArgsType(t *testing.T) {
 	})
 }
 
+type failingUnderElement struct {
+	err error
+}
+
+func (failingUnderElement) Type() ir.Type                { return ir.IntType() }
+func (f failingUnderElement) Under() (ir.Element, error) { return nil, f.err }
+
+func TestSliceElement(t *testing.T) {
+	file := &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("slicetest")}}
+	namedType := &ir.NamedType{Src: &ast.TypeSpec{Name: irhelper.IdentAST("MySlice")}, FFile: file, Underlying: ir.TypeExpr(nil, ir.IntSliceType())}
+	wrapped := elements.NewNamedType(namedType, mustSlice(t, testInt(1), testInt(2), testInt(3)))
+
+	got, err := elements.SliceElement(nil, nil, wrapped, []engine.SliceAxis{{Low: intConstEl(t, 1)}}, namedType)
+	if err != nil {
+		t.Fatalf("SliceElement(named) unexpected error: %v", err)
+	}
+	if gotStr, wantStr := ir.DefineString(file, got), "MySlice([]int{2, 3})"; gotStr != wantStr {
+		t.Errorf("SliceElement(named) = %q, want %q", gotStr, wantStr)
+	}
+
+	cases := []struct {
+		name    string
+		expr    *ir.SliceExpr
+		el      ir.Element
+		wantSub string
+	}{
+		{name: "nil_expr", el: testInt(1), wantSub: "slice expression not supported for <nil> expression (element: elements_test.testInt)"},
+		{name: "empty_expr", expr: &ir.SliceExpr{}, el: testInt(1), wantSub: "slice expression not supported for <nil> expression"},
+		{name: "expr_with_x", expr: &ir.SliceExpr{X: irhelper.IntNumberAs(1, ir.IntType())}, el: testInt(1), wantSub: "slice expression not supported for 1 expression"},
+		{name: "nil_element", el: nil, wantSub: "slice expression not supported for <nil> expression (element: <nil>)"},
+		{name: "under_error", el: failingUnderElement{err: errors.New("unwrap failed")}, wantSub: "unwrap failed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := elements.SliceElement(nil, tc.expr, tc.el, []engine.SliceAxis{{}}, ir.IntSliceType()); err == nil || !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("SliceElement() error = %v, want substring %q", err, tc.wantSub)
+			}
+		})
+	}
+}
+
 type fakeUnknownShaper struct {
 	sh  shapes.Shape
 	err error

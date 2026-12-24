@@ -721,15 +721,7 @@ func evalSliceExpr(fitp *Interpreter, expr *ir.SliceExpr) (ir.Element, error) {
 	if err != nil {
 		return nil, err
 	}
-	elUnder, err := coreiface.Underlying(el)
-	if err != nil {
-		return nil, err
-	}
-	slice, isSlice := elUnder.(engine.Slicer)
-	if !isSlice {
-		return nil, fmterr.InternalAt(fitp.File().FileSet(), expr.Node(), "slice expression not supported for %s expression (element: %T)", expr.X.SourceString(nil), el)
-	}
-	return slice.Slice(fitp.env, expr, axes, typ)
+	return elements.SliceElement(fitp.env, expr, el, axes, typ)
 }
 
 func evalSliceLiteral(fitp *Interpreter, expr *ir.SliceLitExpr) (ir.Element, error) {

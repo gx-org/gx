@@ -253,3 +253,44 @@ func Identity[T floats](x T) T {
 		})
 	}
 }
+
+func TestEvalSliceExprNonSlicer(t *testing.T) {
+	pkg, itp, _ := buildTestInterp(t, "package testpkg\n")
+	file := pkg.File("")
+	fitp, err := itp.ForFile(file)
+	if err != nil {
+		t.Fatalf("ForFile() unexpected error: %v", err)
+	}
+	tokFile := file.FileSet().AddFile("slice.gx", -1, 16)
+	strLit := &ir.StringLiteral{Src: &ast.BasicLit{ValuePos: tokFile.Pos(0), Kind: token.STRING, Value: `"abc"`}}
+	cases := []struct {
+		name    string
+		src     *ast.SliceExpr
+		wantPos bool
+	}{
+		{name: "nil_src", src: nil, wantPos: false},
+		{name: "src_nil_x", src: &ast.SliceExpr{X: nil}, wantPos: false},
+		{name: "with_src", src: &ast.SliceExpr{X: strLit.Src}, wantPos: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			expr := &ir.SliceExpr{Src: tc.src, X: strLit, Axes: []ir.SliceAxis{{}}, Typ: ir.IntSliceType()}
+			got, err := fitp.EvalExpr(expr)
+			if err == nil {
+				t.Fatalf("EvalExpr() = (%v, nil), want error", got)
+			}
+			for _, sub := range []string{
+				"GX internal error",
+				`slice expression not supported for "abc" expression`,
+				"*elements.String",
+			} {
+				if !strings.Contains(err.Error(), sub) {
+					t.Errorf("EvalExpr() error = %q, want substring %q", err.Error(), sub)
+				}
+			}
+			if hasPos := strings.Contains(err.Error(), "slice.gx:1:1:"); hasPos != tc.wantPos {
+				t.Errorf("EvalExpr() error position presence = %v, want %v (err=%q)", hasPos, tc.wantPos, err.Error())
+			}
+		})
+	}
+}
