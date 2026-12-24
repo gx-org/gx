@@ -94,6 +94,69 @@ func (c *ConstantNode[N]) Node() N {
 	return c.node
 }
 
+// Engine returns the engine in which the constant node was built.
+func (c *ConstantNode[N]) Engine() engine.Engine {
+	return c.eng
+}
+
+func (c *ConstantNode[N]) targetEnvAndEngine(env *engine.Env) (*engine.Env, engine.Engine) {
+	if env == nil {
+		return nil, c.eng
+	}
+	if eng := env.Engine(); eng != nil && eng.Graph() != nil {
+		return env, eng
+	}
+	if reg := env.Registry(); reg != nil && reg.HostEngine != nil && reg.HostEngine.Graph() != nil {
+		return env.Sub(reg, reg.HostEngine), reg.HostEngine
+	}
+	return env, c.eng
+}
+
+func exprEval(env *engine.Env) ir.Evaluator {
+	if env == nil {
+		return nil
+	}
+	return env.ExprEval()
+}
+
+func (c *ConstantNode[N]) elementForEnv(env *engine.Env, cst engine.Constant) (engine.NumericalElement, error) {
+	targetEnv, eng := c.targetEnvAndEngine(env)
+	return eng.ElementFromHostValue(exprEval(targetEnv), cst)
+}
+
+func (c *ConstantNode[N]) nodeForEnv(env *engine.Env) (Node, *engine.Env, error) {
+	targetEnv, eng := c.targetEnvAndEngine(env)
+	if eng.Graph() == c.eng.Graph() {
+		return c.node, targetEnv, nil
+	}
+	el, err := eng.ElementFromHostValue(exprEval(targetEnv), c.cst)
+	if err != nil {
+		return nil, nil, err
+	}
+	cn, ok := el.(interface{ Node() N })
+	if !ok {
+		return nil, nil, fmterr.Internalf("constant element %T does not wrap a backend Node", el)
+	}
+	return cn.Node(), targetEnv, nil
+}
+
+func withNode[N Node, R any](c *ConstantNode[N], env *engine.Env, fn func(Node, *engine.Env) (R, error)) (R, error) {
+	node, targetEnv, err := c.nodeForEnv(env)
+	if err != nil {
+		var zero R
+		return zero, err
+	}
+	return fn(node, targetEnv)
+}
+
+func (c *ConstantNode[N]) valueForEnv(env *engine.Env) (compute.Value, error) {
+	node, _, err := c.nodeForEnv(env)
+	if err != nil {
+		return nil, err
+	}
+	return node.Value(), nil
+}
+
 // Constant returns the underlying host-side constant.
 func (c *ConstantNode[N]) Constant() engine.Constant {
 	return c.cst
@@ -120,9 +183,11 @@ func (c *ConstantNode[N]) UnaryOp(env *engine.Env, expr *ir.UnaryExpr, typ ir.Ty
 		return nil, err
 	}
 	if res == nil {
-		return c.node.UnaryOp(env, expr, typ)
+		return withNode(c, env, func(n Node, e *engine.Env) (engine.NumericalElement, error) {
+			return n.UnaryOp(e, expr, typ)
+		})
 	}
-	return c.eng.ElementFromHostValue(env.ExprEval(), res)
+	return c.elementForEnv(env, res)
 }
 
 // BinaryOp applies a binary operator, folding eagerly on the host when possible.
@@ -132,9 +197,11 @@ func (c *ConstantNode[N]) BinaryOp(env *engine.Env, expr *ir.BinaryExpr, y engin
 		return nil, err
 	}
 	if res == nil {
-		return BinaryOpWithDynamicFallback(env, expr, c.node, y, typ)
+		return withNode(c, env, func(n Node, e *engine.Env) (engine.NumericalElement, error) {
+			return BinaryOpWithDynamicFallback(e, expr, n, y, typ)
+		})
 	}
-	return c.eng.ElementFromHostValue(env.ExprEval(), res)
+	return c.elementForEnv(env, res)
 }
 
 // Cast converts the constant to target, folding eagerly on the host when possible.
@@ -144,9 +211,11 @@ func (c *ConstantNode[N]) Cast(env *engine.Env, expr ir.Expr, target ir.Type) (e
 		return nil, err
 	}
 	if res == nil {
-		return c.node.Cast(env, expr, target)
+		return withNode(c, env, func(n Node, e *engine.Env) (engine.NumericalElement, error) {
+			return n.Cast(e, expr, target)
+		})
 	}
-	return c.eng.ElementFromHostValue(env.ExprEval(), res)
+	return c.elementForEnv(env, res)
 }
 
 func (c *ConstantNode[N]) isIdentityReshape(ev ir.Evaluator, axisLengths []engine.NumericalElement, typ ir.Type) bool {
@@ -171,11 +240,12 @@ func (c *ConstantNode[N]) isIdentityReshape(ev ir.Evaluator, axisLengths []engin
 // Reshape preserves constant identity when target shape and type are unchanged,
 // otherwise delegating to the underlying backend node.
 func (c *ConstantNode[N]) Reshape(env *engine.Env, expr ir.Expr, axisLengths []engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
-	ev := env.ExprEval()
-	if c.isIdentityReshape(ev, axisLengths, typ) {
-		return c.eng.ElementFromHostValue(ev, c.cst)
+	if c.isIdentityReshape(env.ExprEval(), axisLengths, typ) {
+		return c.elementForEnv(env, c.cst)
 	}
-	return c.node.Reshape(env, expr, axisLengths, typ)
+	return withNode(c, env, func(n Node, e *engine.Env) (engine.NumericalElement, error) {
+		return n.Reshape(e, expr, axisLengths, typ)
+	})
 }
 
 func (c *ConstantNode[N]) sliceConstant(env *engine.Env, index engine.NumericalElement, typ ir.Type) (engine.NumericalElement, error) {
@@ -183,7 +253,7 @@ func (c *ConstantNode[N]) sliceConstant(env *engine.Env, index engine.NumericalE
 	if err != nil || res == nil {
 		return nil, err
 	}
-	return c.eng.ElementFromHostValue(env.ExprEval(), res)
+	return c.elementForEnv(env, res)
 }
 
 // SliceAt returns the element on the first axis at index, folding constant
@@ -193,12 +263,16 @@ func (c *ConstantNode[N]) SliceAt(env *engine.Env, expr *ir.IndexExpr, index eng
 	if err != nil || el != nil {
 		return el, err
 	}
-	return c.node.SliceAt(env, expr, index, typ)
+	return withNode(c, env, func(n Node, e *engine.Env) (ir.Element, error) {
+		return n.SliceAt(e, expr, index, typ)
+	})
 }
 
 // Slice returns a slice of the array.
 func (c *ConstantNode[N]) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
-	return c.node.Slice(env, expr, axes, typ)
+	return withNode(c, env, func(n Node, e *engine.Env) (ir.Element, error) {
+		return n.Slice(e, expr, axes, typ)
+	})
 }
 
 // SliceArray returns the element on the first axis at index, folding constant
@@ -208,7 +282,9 @@ func (c *ConstantNode[N]) SliceArray(env *engine.Env, expr ir.Expr, index engine
 	if err != nil || el != nil {
 		return el, err
 	}
-	return c.node.SliceArray(env, expr, index, typ)
+	return withNode(c, env, func(n Node, e *engine.Env) (engine.NumericalElement, error) {
+		return n.SliceArray(e, expr, index, typ)
+	})
 }
 
 // EvalShape returns the evaluated shape of the constant.

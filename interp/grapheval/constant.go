@@ -17,6 +17,7 @@ package grapheval
 import (
 	"github.com/gomlx/compute"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/interp/flatten"
 	"github.com/gx-org/gx/internal/togo"
@@ -70,7 +71,15 @@ func (n *constant) GoValue() (any, error) {
 	return togo.CpValue(n.Constant())
 }
 
-// Materialise returns itself.
-func (n *constant) Materialise(materialise.Materialiser) (materialise.Node, error) {
-	return n, nil
+// Materialise materialises the constant on mat.Graph(), creating a new constant
+// node when materialising into a different graph.
+func (n *constant) Materialise(mat materialise.Materialiser) (materialise.Node, error) {
+	if mat.Graph() == n.Engine().Graph() {
+		return n, nil
+	}
+	ops, err := cast.To[*Ops](mat)
+	if err != nil {
+		return nil, err
+	}
+	return newConstant(nil, ops, n.Constant())
 }
