@@ -2481,6 +2481,7 @@ var (
 	_ Expr               = (*UnaryExpr)(nil)
 	_ Expr               = (*ParenExpr)(nil)
 	_ WithStore          = (*ParenExpr)(nil)
+	_ ExprWithSpecialise = (*ParenExpr)(nil)
 	_ ExprWithSpecialise = (*BinaryExpr)(nil)
 	_ CallExpr           = (*FuncCallExpr)(nil)
 	_ ExprWithSpecialise = (*FuncCallExpr)(nil)
@@ -2866,6 +2867,14 @@ func (s *ParenExpr) Store() Storage {
 		return nil
 	}
 	return withStore.Store()
+}
+
+// Specialise the expression.
+func (s *ParenExpr) Specialise(spec Specialiser) (Expr, bool) {
+	r := *s
+	var ok bool
+	r.X, ok = specialiseExpr(spec, s.X)
+	return &r, ok
 }
 
 // SourceString returns the GX source code of the node.
