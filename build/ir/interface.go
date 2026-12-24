@@ -17,6 +17,7 @@ package ir
 import (
 	"fmt"
 	"go/token"
+	"slices"
 
 	"github.com/gx-org/gx/build/ir/annotations"
 	"github.com/gx-org/gx/build/ir/irkind"
@@ -160,6 +161,43 @@ func NewInterface(src *ast.InterfaceType, types []Type, meths []*IMethod) *Inter
 		meth.IFace = iface
 	}
 	return iface
+}
+
+// Types returns a copy of the type terms declared in the interface.
+func (s *Interface) Types() []Type {
+	return slices.Clone(s.types)
+}
+
+// IMethods returns a copy of the methods declared in the interface.
+func (s *Interface) IMethods() []*IMethod {
+	return slices.Clone(s.methods)
+}
+
+// InterfaceOf returns the underlying *Interface for interface types (including
+// *NamedType chains and *errorType), returning (nil, false) for
+// *GenericTypeParam, atomic arrays, unresolved named types, and non-interfaces.
+func InterfaceOf(typ Type) (*Interface, bool) {
+	for {
+		switch t := typ.(type) {
+		case *Interface:
+			if t == nil {
+				return nil, false
+			}
+			return t, true
+		case *errorType:
+			if t == nil {
+				return nil, false
+			}
+			return &t.iface, true
+		case *NamedType:
+			if t == nil || t.Underlying == nil {
+				return nil, false
+			}
+			typ = t.Underlying.Val()
+		default:
+			return nil, false
+		}
+	}
 }
 
 func (*Interface) node()      {}
