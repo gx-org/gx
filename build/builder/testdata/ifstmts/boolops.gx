@@ -1,0 +1,81 @@
+package boolops
+
+import "dtype"
+
+func TestIfNot() int32 {
+	if !false {
+		return 1
+	}
+	return 2
+	// Want:
+	// int32(1)
+}
+
+func TestIfOr() int32 {
+	if false || true {
+		return 1
+	}
+	return 2
+	// Want:
+	// int32(1)
+}
+
+func TestIfAnd() int32 {
+	if true && false {
+		return 1
+	}
+	return 2
+	// Want:
+	// int32(2)
+}
+
+func TestIfBoolEqual() int32 {
+	if false == false {
+		return 1
+	}
+	return 2
+	// Want:
+	// int32(1)
+}
+
+func TestIfOrComparisons() int {
+	if a := 5; a == 4 || a == 5 {
+		return a
+	}
+	return 4
+	// Want:
+	// int(5)
+}
+
+func TestIfNotEqual() int32 {
+	if true != false {
+		return 1
+	}
+	return 2
+	// Want:
+	// int32(1)
+}
+
+func TestIfXor() int32 {
+	if false ^ true {
+		return 1
+	}
+	return 2
+	// Want:
+	// int32(1)
+}
+
+func dispatchType[T dtype.Ints]() int32 {
+	if dtype.IsSame[T, uint32]() || dtype.IsSame[T, int32]() {
+		return 1
+	}
+	return 2
+}
+
+func TestIfGenericTypeDispatch() (int32, int32, int32) {
+	return dispatchType[uint32](), dispatchType[int32](), dispatchType[int64]()
+	// Want:
+	// 0: int32(1)
+	// 1: int32(1)
+	// 2: int32(2)
+}

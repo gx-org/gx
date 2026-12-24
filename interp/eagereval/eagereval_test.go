@@ -908,6 +908,10 @@ func RequireFail() int {
 }
 
 func NotTrue() bool { return !true }
+func LogicFold() (bool, bool, bool, bool, bool, bool) {
+	return !false, true && false, false || true, false == false, true != false, true ^ false
+}
+func NotConstArray() [2]bool { return ![2]bool{true, false} }
 func ConstPlusRuntime(x int32) int32 { return 5 + x }
 func CastConstArray() [2]float32 { return [2]float32([2]int32{1, 2}) }
 `
@@ -968,12 +972,31 @@ func CastConstArray() [2]float32 { return [2]float32([2]int32{1, 2}) }
 		t.Error("RequireFail succeeded, want error")
 	}
 
+	outs, ops = evalTestFunc(t, src, "NotTrue")
+	if _, isConst := outs[0].(engine.ConstantElement); !isConst {
+		t.Errorf("NotTrue = %T, want engine.ConstantElement", outs[0])
+	}
+	if got, err := ops.EvalCond(nil, outs[0]); err != nil || got {
+		t.Errorf("EvalCond(!true) = (%v, %v), want (false, nil)", got, err)
+	}
+
+	outs, ops = evalTestFunc(t, src, "LogicFold")
+	wantBools := []bool{true, false, true, true, true, true}
+	for i, want := range wantBools {
+		if _, isConst := outs[i].(engine.ConstantElement); !isConst {
+			t.Errorf("LogicFold[%d] = %T, want engine.ConstantElement", i, outs[i])
+		}
+		if got, err := ops.EvalCond(nil, outs[i]); err != nil || got != want {
+			t.Errorf("EvalCond(LogicFold[%d]) = (%v, %v), want (%v, nil)", i, got, err, want)
+		}
+	}
+
 	for _, tc := range []struct {
 		fn       string
 		args     []hostio.Value
 		wantType string
 	}{
-		{fn: "NotTrue", wantType: "bool"},
+		{fn: "NotConstArray", wantType: "[2]bool"},
 		{fn: "ConstPlusRuntime", args: []hostio.Value{&fakeNode{typ: ir.Int32Type()}}, wantType: "int32"},
 		{fn: "CastConstArray", wantType: "[2]float32"},
 	} {
