@@ -95,6 +95,30 @@ func (n *Slice) Flatten() ([]ir.Element, error) {
 	return flatten.Flatten(n.values...)
 }
 
+// SliceElement unwraps el to its underlying element, asserts engine.Slicer, and slices it.
+func SliceElement(env *engine.Env, expr *ir.SliceExpr, el ir.Element, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
+	underElement, err := coreiface.Underlying(el)
+	if err != nil {
+		return nil, err
+	}
+	slicer, isSlicer := underElement.(engine.Slicer)
+	if !isSlicer {
+		return nil, sliceUnsupportedError(env, expr, el)
+	}
+	return slicer.Slice(env, expr, axes, typ)
+}
+
+func sliceUnsupportedError(env *engine.Env, expr *ir.SliceExpr, el ir.Element) error {
+	exprSource := "<nil>"
+	if expr != nil && expr.X != nil {
+		exprSource = expr.X.SourceString(nil)
+	}
+	if env != nil && env.Context() != nil && expr != nil && expr.Src != nil && expr.Src.X != nil {
+		return fmterr.InternalAt(env.File().FileSet(), expr.Src, "slice expression not supported for %s expression (element: %T)", exprSource, el)
+	}
+	return fmterr.Internalf("slice expression not supported for %s expression (element: %T)", exprSource, el)
+}
+
 // Slice returns a slice of a slice.
 func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
 	if len(axes) == 0 {
