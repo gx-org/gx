@@ -16,6 +16,7 @@ package cpevops
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
@@ -24,12 +25,16 @@ import (
 	"github.com/gx-org/gx/src/gx/ast"
 )
 
-type arraySlice struct {
-	core
-	x                 engine.Element
+type sliceAxis struct {
 	low, high, stride engine.Element
 	slice3            bool
-	typ               ir.Type
+}
+
+type arraySlice struct {
+	core
+	x    engine.Element
+	axes []sliceAxis
+	typ  ir.Type
 }
 
 func optionalElementSourceString(from *ir.File, el engine.Element) string {
@@ -39,14 +44,19 @@ func optionalElementSourceString(from *ir.File, el engine.Element) string {
 	return el.SourceString(from)
 }
 
-func sliceAxisASTSrc(expr *ir.SliceExpr) *ast.SliceExpr {
+func sliceAxisASTSrc(expr *ir.SliceExpr, axisIndex int) *ast.SliceExpr {
 	if expr == nil {
 		return nil
 	}
-	if len(expr.Axes) > 0 && expr.Axes[0].Src != nil {
-		return expr.Axes[0].Src
+	if axisIndex < len(expr.Axes) && expr.Axes[axisIndex].Src != nil {
+		return expr.Axes[axisIndex].Src
 	}
-	return expr.Src
+	// Fall back to expr.Src only on axis 0 so synthetic single-axis callers work
+	// without propagating axis 0's Slice3 flag onto later axes.
+	if axisIndex == 0 {
+		return expr.Src
+	}
+	return nil
 }
 
 // NewSlice returns a slice operation.
@@ -54,27 +64,32 @@ func NewSlice(env *engine.Env, expr *ir.SliceExpr, x engine.Element, axes []engi
 	if len(axes) == 0 {
 		return nil, fmterr.Internalf("slice expression has no axes")
 	}
-	ax := axes[0]
-	lowEl, err := cast.ToIfNotNil[engine.Element](ax.Low)
-	if err != nil {
-		return nil, err
+	sliceAxes := make([]sliceAxis, len(axes))
+	for i, ax := range axes {
+		lowEl, err := cast.ToIfNotNil[engine.Element](ax.Low)
+		if err != nil {
+			return nil, err
+		}
+		highEl, err := cast.ToIfNotNil[engine.Element](ax.High)
+		if err != nil {
+			return nil, err
+		}
+		strideEl, err := cast.ToIfNotNil[engine.Element](ax.Stride)
+		if err != nil {
+			return nil, err
+		}
+		axisSrc := sliceAxisASTSrc(expr, i)
+		sliceAxes[i] = sliceAxis{
+			low:    lowEl,
+			high:   highEl,
+			stride: strideEl,
+			slice3: strideEl != nil || (axisSrc != nil && axisSrc.Slice3),
+		}
 	}
-	highEl, err := cast.ToIfNotNil[engine.Element](ax.High)
-	if err != nil {
-		return nil, err
-	}
-	strideEl, err := cast.ToIfNotNil[engine.Element](ax.Stride)
-	if err != nil {
-		return nil, err
-	}
-	astSrc := sliceAxisASTSrc(expr)
 	el := &arraySlice{
-		x:      x,
-		low:    lowEl,
-		high:   highEl,
-		stride: strideEl,
-		slice3: strideEl != nil || (astSrc != nil && astSrc.Slice3),
-		typ:    typ,
+		x:    x,
+		axes: sliceAxes,
+		typ:  typ,
 	}
 	el.core = core{el: el}
 	return el, nil
@@ -95,11 +110,16 @@ func (a *arraySlice) Expr(ev ir.Evaluator, src ast.Expr) ([]ir.Expr, error) {
 }
 
 func (a *arraySlice) SourceString(from *ir.File) string {
-	x := a.x.SourceString(from)
-	low := optionalElementSourceString(from, a.low)
-	high := optionalElementSourceString(from, a.high)
-	if a.slice3 {
-		return fmt.Sprintf("%s[%s:%s:%s]", x, low, high, optionalElementSourceString(from, a.stride))
+	var b strings.Builder
+	b.WriteString(a.x.SourceString(from))
+	for _, ax := range a.axes {
+		low := optionalElementSourceString(from, ax.low)
+		high := optionalElementSourceString(from, ax.high)
+		if ax.slice3 {
+			fmt.Fprintf(&b, "[%s:%s:%s]", low, high, optionalElementSourceString(from, ax.stride))
+			continue
+		}
+		fmt.Fprintf(&b, "[%s:%s]", low, high)
 	}
-	return fmt.Sprintf("%s[%s:%s]", x, low, high)
+	return b.String()
 }

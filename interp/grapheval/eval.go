@@ -142,6 +142,11 @@ func TraceFuncIntoGraph(
 	if err != nil {
 		return nil, nil, err
 	}
+	callee := newCallee(fnIR).NewFType(fType)
+	fType, err = interp.ConcreteFuncType(env, callee, genArgs)
+	if err != nil {
+		return nil, nil, err
+	}
 	vis := newInputVisitor(subOps, fType, fnIR.File())
 	paramFields := fType.Params.Fields()
 	if len(args) != len(paramFields) {
@@ -162,24 +167,16 @@ func TraceFuncIntoGraph(
 			return nil, nil, err
 		}
 	}
-	src := &ast.CallExpr{}
-	var calleeNode ir.Expr = &ir.Ident{Src: &ast.Ident{Name: "fn"}}
-	if call != nil {
-		if call.Src != nil {
-			src = call.Src
-		}
-		if call.Callee != nil {
-			calleeNode = call.Callee
-		}
-	} else if pkgFn, ok := fnIR.(ir.PkgFunc); ok && pkgFn.Name() != "" {
-		calleeNode = &ir.Ident{Src: &ast.Ident{Name: pkgFn.Name()}}
+	traceCall := &ir.FuncCallExpr{
+		Src:    &ast.CallExpr{Fun: callee.Expr()},
+		Callee: callee.NewFType(fType),
 	}
-	kernelCall := &ir.FuncCallExpr{
-		Src:    src,
-		Callee: ir.NewFuncValExpr(calleeNode, fnIR),
+	if call != nil && call.Src != nil && call.Src.Fun != nil {
+		// Report errors at the call site.
+		traceCall.Src = call.Src
 	}
 	subEnv := env.Sub(subReg, subOps)
-	outElts, err := fn.Call(subEnv, kernelCall, fType, genArgs, subArgs)
+	outElts, err := fn.Call(subEnv, traceCall, fType, genArgs, subArgs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -191,6 +188,17 @@ func TraceFuncIntoGraph(
 		return nil, nil, err
 	}
 	return subGraph, outElts, nil
+}
+
+func newCallee(fn ir.Func) *ir.FuncValExpr {
+	var x ir.Expr = &ir.Ident{Src: &ast.Ident{Name: "fn"}}
+	switch fnT := fn.(type) {
+	case ir.PkgFunc:
+		x = ir.NewIdent(fnT)
+	case *ir.FuncLit:
+		x = fnT
+	}
+	return ir.NewFuncValExpr(x, fn)
 }
 
 // CompiledFunc is a function compiled for a given receiver and argument shapes

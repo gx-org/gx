@@ -19,6 +19,7 @@ import (
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
+	"github.com/gx-org/gx/internal/base/cast"
 	"github.com/gx-org/gx/interp/context"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -49,12 +50,42 @@ func assignTypeParameters(ctx *context.Context, callee ir.Callee, funcFrame *con
 		origFields = orig.GenParams.Fields.Fields()
 	}
 	for i, genArg := range genArgs {
+		if genArg == nil {
+			continue
+		}
 		if i < len(genVals) && genVals[i] != nil {
 			funcFrame.Define(genVals[i].Generic().NameDef(), genArg)
 		} else if i < len(origFields) && origFields[i].Name != nil {
 			funcFrame.Define(origFields[i].Name, genArg)
 		}
 	}
+}
+
+// ConcreteFuncType returns the type of the function referenced by callee
+// with its generic parameters bound to genArgs. The type is evaluated in the
+// scope of the file declaring the function, like its body, or in the current
+// scope for function literals (which may capture generic parameters) and
+// functions without a file.
+func ConcreteFuncType(env *engine.Env, callee *ir.FuncValExpr, genArgs []ir.Element) (*ir.FuncType, error) {
+	ctx := env.Context()
+	fn := callee.Func()
+	var frame *context.Frame
+	if _, isLit := fn.(*ir.FuncLit); isLit || fn.File() == nil {
+		frame = ctx.PushBlockFrame()
+	} else {
+		var err error
+		if frame, err = ctx.PushFuncFrame(fn); err != nil {
+			return nil, err
+		}
+	}
+	defer ctx.PopFrame()
+	assignTypeParameters(ctx, callee, frame, genArgs)
+	fitp := newInterp(env.Registry(), ctx, env.Engine())
+	cType, err := concretizeType(fitp, callee, callee.FuncType())
+	if err != nil {
+		return nil, err
+	}
+	return cast.To[*ir.FuncType](cType)
 }
 
 func assignArgumentValues(ftype *ir.FuncType, funcFrame *context.Frame, args []ir.Element) error {

@@ -1,6 +1,7 @@
 package grapheval_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,9 @@ import (
 	"github.com/gx-org/gx/interp/elements"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/grapheval"
+	"github.com/gx-org/gx/interp"
+	"github.com/gx-org/gx/interp/materialise"
+	"github.com/gx-org/gx/src/gx/ast"
 )
 
 func buildNegTestSetup(t *testing.T) (*api.Device, *ir.FuncDecl, *hostio.HostArray) {
@@ -210,7 +214,17 @@ func scale[T floats, B int](a T, x [B]T) [B]T {
 
 func addBias[B int](x [B]float32, bias int) [B]float32 {
 	return x + float32(bias)
-}`)
+}
+
+func makeLit[B int]() func([B]float32) [B]float32 {
+	return func(x [B]float32) [B]float32 {
+		return x
+	}
+}
+
+func ident[T floats, B int](x [B]T) [B]T
+
+func fail(x [4]float32) [4]float32`)
 	dev := gxtest.NewDevice(t, bld)
 	fe, err := grapheval.New(dev, "caller", nil)
 	if err != nil {
@@ -314,4 +328,158 @@ func addBias[B int](x [B]float32, bias int) [B]float32 {
 			t.Errorf("output shape = %s, want %s", sh, want)
 		}
 	})
+
+	t.Run("generic_builtin", func(t *testing.T) {
+		identFn := pkg.IR().FindFunc("ident").(*ir.FuncBuiltin)
+		identFn.Impl = builtinImpl{name: "ident", impl: identBuiltin}
+		genArgs := []ir.Element{elements.NewGenType(ir.Float32Type()), size4El}
+		_, outElts, err := grapheval.TraceFuncIntoGraph(env, nil, nil, elements.NewFunc(identFn, nil), genArgs, []ir.Element{xHost}, nil)
+		if err != nil {
+			t.Fatalf("TraceFuncIntoGraph(ident) unexpected error: %v", err)
+		}
+		if len(outElts) != 1 {
+			t.Fatalf("TraceFuncIntoGraph(ident) returned len(outElts)=%d, want 1", len(outElts))
+		}
+		shaper, ok := outElts[0].(engine.EvalShaper)
+		if !ok {
+			t.Fatalf("outElts[0] = %T, want engine.EvalShaper", outElts[0])
+		}
+		sh, err := shaper.EvalShape()
+		if err != nil {
+			t.Fatalf("EvalShape() unexpected error: %v", err)
+		}
+		if want := shapes.Make(dtypes.Float32, 4); !sh.Equal(want) {
+			t.Errorf("output shape = %s, want %s", sh, want)
+		}
+	})
+
+	t.Run("builtin_error_nil_call", func(t *testing.T) {
+		failFn := pkg.IR().FindFunc("fail").(*ir.FuncBuiltin)
+		failFn.Impl = builtinImpl{name: "fail", impl: failBuiltin}
+		_, _, err := grapheval.TraceFuncIntoGraph(env, nil, nil, elements.NewFunc(failFn, nil), nil, []ir.Element{xHost}, nil)
+		if err == nil || !strings.Contains(err.Error(), "builtin failed") {
+			t.Errorf("TraceFuncIntoGraph(fail) error = %v, want an error containing %q", err, "builtin failed")
+		}
+	})
+
+	t.Run("generic_builtin_nil_file_and_closure", func(t *testing.T) {
+		identFn := pkg.IR().FindFunc("ident").(*ir.FuncBuiltin)
+		identNilFile := &ir.FuncBuiltin{
+			Src:   &ast.FuncDecl{Name: &ast.Ident{Name: "identNilFile"}},
+			FType: identFn.FuncType(),
+			Impl:  builtinImpl{name: "identNilFile", impl: identBuiltin},
+		}
+		genArgs := []ir.Element{elements.NewGenType(ir.Float32Type()), size4El}
+		_, outElts, err := grapheval.TraceFuncIntoGraph(env, nil, nil, elements.NewFunc(identNilFile, nil), genArgs, []ir.Element{xHost}, nil)
+		if err != nil {
+			t.Fatalf("TraceFuncIntoGraph(identNilFile) unexpected error: %v", err)
+		}
+		if len(outElts) != 1 {
+			t.Fatalf("TraceFuncIntoGraph(identNilFile) returned len(outElts)=%d, want 1", len(outElts))
+		}
+		sh, err := outElts[0].(engine.EvalShaper).EvalShape()
+		if err != nil {
+			t.Fatalf("EvalShape() unexpected error: %v", err)
+		}
+		if want := shapes.Make(dtypes.Float32, 4); !sh.Equal(want) {
+			t.Errorf("identNilFile output shape = %s, want %s", sh, want)
+		}
+
+		makeLitFn := pkg.IR().FindFunc("makeLit").(*ir.FuncDecl)
+		retExpr := makeLitFn.Body.List[0].(*ir.ReturnStmt).Results[0]
+		if fv, isFV := retExpr.(*ir.FuncValExpr); isFV {
+			retExpr = fv.X()
+		}
+		lit := retExpr.(*ir.FuncLit)
+		frame := env.Context().PushBlockFrame()
+		defer env.Context().PopFrame()
+		frame.Define(makeLitFn.FType.GenParams.Fields.Fields()[0].Name, size4El)
+		litEl := interp.NewFuncLit(lit, lit.FuncType(), env.Context())
+		_, litOuts, err := grapheval.TraceFuncIntoGraph(env, nil, nil, litEl, nil, []ir.Element{xHost}, nil)
+		if err != nil {
+			t.Fatalf("TraceFuncIntoGraph(FuncLit) unexpected error: %v", err)
+		}
+		if len(litOuts) != 1 {
+			t.Fatalf("TraceFuncIntoGraph(FuncLit) returned len(litOuts)=%d, want 1", len(litOuts))
+		}
+		litSh, err := litOuts[0].(engine.EvalShaper).EvalShape()
+		if err != nil {
+			t.Fatalf("FuncLit EvalShape() unexpected error: %v", err)
+		}
+		if want := shapes.Make(dtypes.Float32, 4); !litSh.Equal(want) {
+			t.Errorf("FuncLit output shape = %s, want %s", litSh, want)
+		}
+	})
+
+	t.Run("generic_builtin_invalid_gen_args", func(t *testing.T) {
+		identFn := pkg.IR().FindFunc("ident").(*ir.FuncBuiltin)
+		identFn.Impl = builtinImpl{name: "ident", impl: identBuiltin}
+		for _, tc := range []struct {
+			name    string
+			genArgs []ir.Element
+			wantErr string
+		}{
+			{name: "nil_gen_args", genArgs: nil, wantErr: "undefined: T"},
+			{name: "nil_type_arg", genArgs: []ir.Element{nil, size4El}, wantErr: "undefined: T"},
+			{name: "non_type_arg", genArgs: []ir.Element{size4El, size4El}, wantErr: "is not a type"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, _, err := grapheval.TraceFuncIntoGraph(env, nil, nil, elements.NewFunc(identFn, nil), tc.genArgs, []ir.Element{xHost}, nil)
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("TraceFuncIntoGraph(ident) error = %v, want error containing %q", err, tc.wantErr)
+				}
+			})
+		}
+	})
+
+	t.Run("builtin_error_call_src", func(t *testing.T) {
+		failFn := pkg.IR().FindFunc("fail").(*ir.FuncBuiltin)
+		failFn.Impl = builtinImpl{name: "fail", impl: failBuiltin}
+		pos := failFn.Node().Pos()
+		wantPos := pkg.IR().File("").FileSet().Position(pos).String()
+
+		callWithPos := &ir.FuncCallExpr{Src: &ast.CallExpr{Fun: &ast.Ident{NamePos: pos, Name: "fail"}}}
+		_, _, err := grapheval.TraceFuncIntoGraph(env, callWithPos, nil, elements.NewFunc(failFn, nil), nil, []ir.Element{xHost}, nil)
+		if err == nil || !strings.Contains(err.Error(), "builtin failed") || !strings.Contains(err.Error(), wantPos) {
+			t.Errorf("TraceFuncIntoGraph(callWithPos) error = %v, want error containing %q and %q", err, "builtin failed", wantPos)
+		}
+
+		callNilFun := &ir.FuncCallExpr{Src: &ast.CallExpr{}, Callee: ir.NewFuncValExpr(&ir.Ident{}, failFn)}
+		_, _, err = grapheval.TraceFuncIntoGraph(env, callNilFun, nil, elements.NewFunc(failFn, nil), nil, []ir.Element{xHost}, nil)
+		if err == nil || !strings.Contains(err.Error(), "builtin failed") {
+			t.Errorf("TraceFuncIntoGraph(callNilFun) error = %v, want error containing %q", err, "builtin failed")
+		}
+		if callNilFun.Src.Fun != nil {
+			t.Errorf("callNilFun.Src.Fun mutated to %v, want nil", callNilFun.Src.Fun)
+		}
+	})
+}
+
+type builtinImpl struct {
+	name string
+	impl elements.FuncBuiltin
+}
+
+func (b builtinImpl) Name() string { return b.name }
+
+func (b builtinImpl) BuildFuncType(_ ir.TypeEval, call *ir.FuncCallExpr) (*ir.FuncType, error) {
+	return call.Callee.Func().FuncType(), nil
+}
+
+func (b builtinImpl) Implementation() any { return b.impl }
+
+// identBuiltin returns its argument. Like the builtins of the standard
+// library, it takes its result type from the type of the function that it is
+// called with.
+func identBuiltin(env *engine.Env, _ *ir.FuncCallExpr, fType *ir.FuncType, _ ir.Element, _, args []ir.Element) ([]ir.Element, error) {
+	mat := env.Engine().(materialise.Materialiser)
+	node, err := materialise.Element(mat, args[0])
+	if err != nil {
+		return nil, err
+	}
+	return materialise.ElementFromNode(env.ExprEval(), mat, node, fType.Results.Type())
+}
+
+func failBuiltin(*engine.Env, *ir.FuncCallExpr, *ir.FuncType, ir.Element, []ir.Element, []ir.Element) ([]ir.Element, error) {
+	return nil, errors.New("builtin failed")
 }
