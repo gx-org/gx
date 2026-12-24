@@ -30,10 +30,15 @@ type (
 		fType *funcType
 	}
 
+	ifaceTypeElem struct {
+		src   ast.Expr
+		terms []typeExprNode
+	}
+
 	iface struct {
 		src *ast.InterfaceType
 
-		typs    []typeExprNode
+		typs    []ifaceTypeElem
 		methods []*iMethod
 	}
 )
@@ -65,9 +70,15 @@ func processInterfaceType(pscope procScope, src *ast.InterfaceType) (*iface, boo
 			s.methods = append(s.methods, method)
 			continue
 		}
-		var elemOk bool
-		s.typs, elemOk = flattenTypeList(pscope, s.typs, elem.Type)
-		ok = ok && elemOk
+		terms, elemOk := flattenTypeList(pscope, elem.Type)
+		if !elemOk {
+			ok = false
+			continue
+		}
+		s.typs = append(s.typs, ifaceTypeElem{
+			src:   elem.Type,
+			terms: terms,
+		})
 	}
 	return s, ok
 }
@@ -88,10 +99,10 @@ func processMethodSignature(pscope procScope, field *ast.Field, tp ast.Expr) (*i
 	}, true
 }
 
-func flattenTypeList(pscope procScope, list []typeExprNode, expr ast.Expr) ([]typeExprNode, bool) {
-	result := list
+func flattenTypeList(pscope procScope, expr ast.Expr) ([]typeExprNode, bool) {
+	var result []typeExprNode
 	if bExpr, ok := expr.(*ast.BinaryExpr); ok && bExpr.Op == token.OR {
-		result, ok = flattenTypeList(pscope, list, bExpr.X)
+		result, ok = flattenTypeList(pscope, bExpr.X)
 		if !ok {
 			return nil, false
 		}
@@ -104,20 +115,26 @@ func flattenTypeList(pscope procScope, list []typeExprNode, expr ast.Expr) ([]ty
 
 func (s *iface) buildTypeExpr(rscope resolveScope) (*ir.TypeValExpr, bool) {
 	ok := true
-	types := make([]ir.Type, 0, len(s.typs)) // Do not use s.typs length because we exclude types with errors.
+	var numTerms int
+	for _, elem := range s.typs {
+		numTerms += len(elem.terms)
+	}
+	types := make([]ir.Type, 0, numTerms) // Do not allocate numTerms length because we exclude types with errors.
 	rtypeNames := map[string]ir.Type{}
-	for i, typ := range s.typs {
-		typeExpr, typOk := typ.buildTypeExpr(rscope)
-		if !typOk {
-			ok = false
-			continue
+	for _, elem := range s.typs {
+		for _, typ := range elem.terms {
+			typeExpr, typOk := typ.buildTypeExpr(rscope)
+			if !typOk {
+				ok = false
+				continue
+			}
+			types = append(types, typeExpr.Val())
+			if prev, exists := rtypeNames[typ.String()]; exists {
+				ok = rscope.Err().Appendf(s.source(), "overlapping terms %s and %s", prev, typeExpr)
+			}
+			from := rscope.fileScope().File()
+			rtypeNames[typeExpr.SourceString(from)] = typeExpr.Val()
 		}
-		types = append(types, typeExpr.Val())
-		if prev, exists := rtypeNames[s.typs[i].String()]; exists {
-			ok = rscope.Err().Appendf(s.source(), "overlapping terms %s and %s", prev, typeExpr)
-		}
-		from := rscope.fileScope().File()
-		rtypeNames[typeExpr.SourceString(from)] = typeExpr.Val()
 	}
 	var imeths []*ir.IMethod
 	for _, method := range s.methods {
@@ -140,9 +157,11 @@ func (s *iface) source() ast.Node {
 }
 
 func (s *iface) String() string {
-	all := make([]string, len(s.typs))
-	for i, typ := range s.typs {
-		all[i] = typ.String()
+	var all []string
+	for _, elem := range s.typs {
+		for _, typ := range elem.terms {
+			all = append(all, typ.String())
+		}
 	}
 	return fmt.Sprintf("interface { %s }", strings.Join(all, "|"))
 }
