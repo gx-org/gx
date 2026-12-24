@@ -1391,3 +1391,87 @@ func TestInterfaceDefineString(t *testing.T) {
 		})
 	}
 }
+
+func newTestIMethod(name string) *ir.IMethod {
+	return &ir.IMethod{
+		Src:   &ast.Field{Names: []*ast.Ident{irhelper.IdentAST(name)}},
+		FType: irhelper.FuncType(nil, nil, irhelper.Fields(), irhelper.Fields(ir.Float32Type())),
+	}
+}
+
+func TestInterfaceOf(t *testing.T) {
+	iface := ir.NewInterface(nil, []ir.Type{ir.Int32Type(), ir.Int64Type()}, []*ir.IMethod{newTestIMethod("Get")})
+	namedIface := makeNamedType(iface)
+	structT := irhelper.StructType(irhelper.Field("x", ir.Int32Type(), nil))
+	unresolvedNamed := &ir.NamedType{
+		Src:   &ast.TypeSpec{Name: irhelper.IdentAST("Unresolved")},
+		FFile: testFile,
+	}
+	gtpIface := ir.NewGenericTypeParam(irhelper.Field("T", iface, nil))
+	errIface, errOK := ir.InterfaceOf(ir.ErrorType())
+	if !errOK || errIface == nil || len(errIface.IMethods()) != 1 || errIface.IMethods()[0].Name() != "Error" {
+		t.Fatalf("InterfaceOf(ErrorType()) = (%v, %v), want *Interface with Error method", errIface, errOK)
+	}
+
+	for _, tc := range []struct {
+		name      string
+		typ       ir.Type
+		wantIFace *ir.Interface
+		wantOK    bool
+	}{
+		{"interface", iface, iface, true},
+		{"any", ir.AnyType(), ir.AnyType().(*ir.Interface), true},
+		{"named_interface", namedIface, iface, true},
+		{"nested_named_interface", makeNamedType(namedIface), iface, true},
+		{"error", ir.ErrorType(), errIface, true},
+		{"named_error", makeNamedType(ir.ErrorType()), errIface, true},
+		{"generic_type_param_interface", gtpIface, nil, false},
+		{"generic_type_param_named_interface", ir.NewGenericTypeParam(irhelper.Field("T", namedIface, nil)), nil, false},
+		{"atomic_array_generic_type_param", ir.NewArrayType(nil, gtpIface, &ir.Rank{}), nil, false},
+		{"atomic_array_unresolved_named", ir.NewArrayType(nil, unresolvedNamed, &ir.Rank{}), nil, false},
+		{"atomic_array_interface", ir.NewArrayType(nil, iface, &ir.Rank{}), nil, false},
+		{"int32", ir.Int32Type(), nil, false},
+		{"struct", structT, nil, false},
+		{"named_struct", newNamedType("Struct", structT), nil, false},
+		{"unresolved_named", unresolvedNamed, nil, false},
+		{"nil", nil, nil, false},
+		{"typed_nil_interface", (*ir.Interface)(nil), nil, false},
+		{"typed_nil_named", (*ir.NamedType)(nil), nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, ok := ir.InterfaceOf(tc.typ); ok != tc.wantOK || got != tc.wantIFace {
+				t.Errorf("InterfaceOf(%s) = (%p, %v), want (%p, %v)", tc.name, got, ok, tc.wantIFace, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestInterfaceInspectionHelpers(t *testing.T) {
+	getMethod := newTestIMethod("Get")
+	iface := ir.NewInterface(nil, []ir.Type{ir.Int32Type(), ir.Int64Type()}, []*ir.IMethod{getMethod})
+
+	gotTypes := iface.Types()
+	if len(gotTypes) != 2 || gotTypes[0] != ir.Int32Type() || gotTypes[1] != ir.Int64Type() {
+		t.Fatalf("Types() = %v, want [int32 int64]", gotTypes)
+	}
+	gotTypes[0] = ir.BoolType()
+	if again := iface.Types(); again[0] != ir.Int32Type() {
+		t.Errorf("Types()[0] after mutating returned slice = %v, want int32", again[0])
+	}
+
+	gotMeths := iface.IMethods()
+	if len(gotMeths) != 1 || gotMeths[0] != getMethod {
+		t.Fatalf("IMethods() = %v, want [getMethod]", gotMeths)
+	}
+	gotMeths[0] = nil
+	if again := iface.IMethods(); again[0] != getMethod {
+		t.Errorf("IMethods()[0] after mutating returned slice = %v, want getMethod", again[0])
+	}
+
+	if got := ir.AnyType().(*ir.Interface).Types(); len(got) != 0 {
+		t.Errorf("AnyType().Types() = %v, want empty", got)
+	}
+	if got := ir.AnyType().(*ir.Interface).IMethods(); len(got) != 0 {
+		t.Errorf("AnyType().IMethods() = %v, want empty", got)
+	}
+}
