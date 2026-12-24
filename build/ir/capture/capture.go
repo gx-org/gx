@@ -14,6 +14,25 @@ import (
 // deterministic first-reference order, and rejects unsupported captured storage
 // kinds.
 func Discover(lit *ir.FuncLit) ([]*ir.LocalVarStorage, error) {
+	stors, err := discover(lit, false)
+	if err != nil {
+		return nil, err
+	}
+	var captured []*ir.LocalVarStorage
+	for _, s := range stors {
+		captured = append(captured, s.(*ir.LocalVarStorage))
+	}
+	return captured, nil
+}
+
+// DiscoverAll finds all caller local variables, parameters, receivers, and
+// generic non-type parameters captured by lit (including transitive references
+// inside nested function literals) in deterministic first-reference order.
+func DiscoverAll(lit *ir.FuncLit) ([]ir.Storage, error) {
+	return discover(lit, true)
+}
+
+func discover(lit *ir.FuncLit, allowAll bool) ([]ir.Storage, error) {
 	if lit == nil {
 		return nil, nil
 	}
@@ -27,39 +46,76 @@ func Discover(lit *ir.FuncLit) ([]*ir.LocalVarStorage, error) {
 		lit.Body.Visit(finder)
 	}
 
-	var captured []*ir.LocalVarStorage
-	seen := make(map[string]*ir.LocalVarStorage)
+	var captured []ir.Storage
+	seen := make(map[string]ir.Storage)
 	for _, ref := range finder.refs {
 		stor := unwrapStorage(ref)
+		var candidate ir.Storage
 		switch s := stor.(type) {
 		case *ir.LocalVarStorage:
 			if finder.definedLocals[s] || !ir.ValidIdent(s.NameDef()) {
 				continue
 			}
-			name := s.NameDef().Name
-			if prev, exists := seen[name]; exists {
-				if prev != s {
-					return nil, errors.Errorf("cannot capture multiple distinct local variables named %q in function literal", name)
-				}
-				continue
-			}
-			seen[name] = s
-			captured = append(captured, s)
+			candidate = s
 		case *ir.FieldStorage:
 			if s.Field != nil && finder.definedFields[s.Field.Origin()] {
 				continue
 			}
-			return nil, errors.Errorf("cannot capture caller parameter or field %q (%T) in function literal", storageName(s), s)
+			if !allowAll {
+				return nil, errors.Errorf("cannot capture caller parameter or field %q (%T) in function literal", storageName(s), s)
+			}
+			if s.Field == nil || !ir.ValidIdent(s.NameDef()) {
+				continue
+			}
+			candidate = s
 		case *ir.VarExpr:
 			if finder.definedVars[s] || isPackageVar(s) {
 				continue
 			}
-			return nil, errors.Errorf("cannot capture caller variable %q (%T) in function literal", storageName(s), s)
+			if !allowAll {
+				return nil, errors.Errorf("cannot capture caller variable %q (%T) in function literal", storageName(s), s)
+			}
+			if !ir.ValidIdent(s.NameDef()) {
+				continue
+			}
+			candidate = s
 		case *ir.GenericNonTypeParam:
-			return nil, errors.Errorf("cannot capture generic parameter %q (%T) in function literal", storageName(s), s)
+			if !allowAll {
+				return nil, errors.Errorf("cannot capture generic parameter %q (%T) in function literal", storageName(s), s)
+			}
+			if s.OrigField() == nil || !ir.ValidIdent(s.NameDef()) {
+				continue
+			}
+			candidate = s
+		default:
+			continue
 		}
+
+		name := candidate.NameDef().Name
+		if prev, exists := seen[name]; exists {
+			if !sameStorage(prev, candidate) {
+				if !allowAll {
+					return nil, errors.Errorf("cannot capture multiple distinct local variables named %q in function literal", name)
+				}
+				return nil, errors.Errorf("cannot capture multiple distinct variables named %q in function literal", name)
+			}
+			continue
+		}
+		seen[name] = candidate
+		captured = append(captured, candidate)
 	}
 	return captured, nil
+}
+
+func sameStorage(a, b ir.Storage) bool {
+	if a == b {
+		return true
+	}
+	if ga, ok := a.(*ir.GenericNonTypeParam); ok {
+		gb, ok := b.(*ir.GenericNonTypeParam)
+		return ok && ga.OrigField() != nil && gb.OrigField() != nil && ga.OrigField().Origin() == gb.OrigField().Origin()
+	}
+	return a.Same(b)
 }
 
 type captureFinder struct {
