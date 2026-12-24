@@ -1150,6 +1150,67 @@ func TestSliceExprSpecialise(t *testing.T) {
 	}
 }
 
+func TestParenExprSpecialise(t *testing.T) {
+	tParam := ir.NewGenericTypeParam(irhelper.Field("T", ir.AnyType(), nil))
+	nParam := irhelper.AxisLenName("stride")
+	strideVal := irhelper.IntNumberAs(2, ir.IntType())
+	spec := &testSpecialiser{tParam: tParam, nParam: nParam, nVal: strideVal}
+	sIdent := &ir.Ident{Src: irhelper.IdentAST("s")}
+	validTyp := irhelper.SliceType(ir.TypeExpr(nil, tParam), 1)
+	sliceExpr := &ir.SliceExpr{
+		X:    sIdent,
+		Axes: []ir.SliceAxis{{Low: irhelper.IntNumberAs(1, ir.IntType()), Stride: irhelper.Ident(nParam)}},
+		Typ:  validTyp,
+	}
+
+	t.Run("specialises_inner_expr_and_preserves_src", func(t *testing.T) {
+		src := &ast.ParenExpr{Lparen: 1, Rparen: 10, X: irhelper.IdentAST("stride")}
+		origX := irhelper.Ident(nParam)
+		orig := &ir.ParenExpr{Src: src, X: origX}
+		got, ok := orig.Specialise(spec)
+		gotParen, isParen := got.(*ir.ParenExpr)
+		if !ok || !isParen || gotParen == orig || gotParen.Src != src || gotParen.X != strideVal || orig.X != origX {
+			t.Fatalf("Specialise() = (%v, %v), want copy with Src=%p, X=%v, orig.X unchanged", got, ok, src, strideVal)
+		}
+	})
+
+	t.Run("specialises_inner_slice_expr", func(t *testing.T) {
+		src := &ast.ParenExpr{Lparen: 2, Rparen: 15, X: &ast.SliceExpr{X: sIdent.Src}}
+		got, ok := (&ir.ParenExpr{Src: src, X: sliceExpr}).Specialise(spec)
+		gotParen, isParen := got.(*ir.ParenExpr)
+		if !ok || !isParen || gotParen.Src != src {
+			t.Fatalf("Specialise() = (%v, %v), want *ir.ParenExpr with Src=%p, ok=true", got, ok, src)
+		}
+		if gotParen.Type().ReferString(nil) != "[]int32" || gotParen.SourceString(nil) != "(s[1::2])" {
+			t.Errorf("Specialise() = (%q, %q), want (%q, %q)", gotParen.Type().ReferString(nil), gotParen.SourceString(nil), "[]int32", "(s[1::2])")
+		}
+	})
+
+	t.Run("non_specialisable_inner_expr", func(t *testing.T) {
+		num := &ir.NumberInt{Val: big.NewInt(1)}
+		src := &ast.ParenExpr{Lparen: 3, Rparen: 5}
+		orig := &ir.ParenExpr{Src: src, X: num}
+		got, ok := orig.Specialise(spec)
+		gotParen, isParen := got.(*ir.ParenExpr)
+		if !ok || !isParen || gotParen == orig || gotParen.Src != src || gotParen.X != num {
+			t.Errorf("Specialise() = (%v, %v), want new copy with Src=%p, X=%v", got, ok, src, num)
+		}
+	})
+
+	t.Run("inner_specialise_failure", func(t *testing.T) {
+		m := irhelper.IdentAST("m")
+		macro := &ir.FuncCallExpr{Src: &ast.CallExpr{Fun: m}, Callee: &ir.MacroCallExpr{X: &ir.FuncCallExpr{Src: &ast.CallExpr{Fun: m}, Callee: irhelper.FuncDeclCallee("m", irhelper.FuncType(nil, nil, irhelper.Fields(), irhelper.Fields(ir.IntType())))}}}
+		src := &ast.ParenExpr{Lparen: 4, Rparen: 8, X: macro.Src}
+		got, ok := (&ir.ParenExpr{Src: src, X: macro}).Specialise(spec)
+		if ok {
+			t.Fatalf("Specialise(macro) = (%v, true), want false", got)
+		}
+		if gotParen, isParen := got.(*ir.ParenExpr); !isParen || gotParen.Src != src {
+			t.Errorf("Specialise(macro) = (%v, %T), want *ir.ParenExpr with Src=%p", got, got, src)
+		}
+	})
+}
+
 type testUnroller struct{ subst, fail *ir.Ident }
 
 func (u *testUnroller) SubstituteIdent(_ ir.Fetcher, id *ir.Ident) (ast.Expr, bool) {
