@@ -1475,3 +1475,21 @@ func TestInterfaceInspectionHelpers(t *testing.T) {
 		t.Errorf("AnyType().IMethods() = %v, want empty", got)
 	}
 }
+
+func TestNewInterfacePreservesIFace(t *testing.T) {
+	fileA := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "a"}}}
+	fileB := &ir.File{Package: &ir.Package{Name: &ast.Ident{Name: "b"}}}
+	methA, methB := newTestIMethod("A"), newTestIMethod("B")
+
+	ifaceA := ir.NewInterface(nil, nil, []*ir.IMethod{methA})
+	ifaceA.FFile = fileA
+	ifaceB := ir.NewInterface(nil, nil, []*ir.IMethod{methA, methB})
+	ifaceB.FFile = fileB
+
+	if methA.IFace != ifaceA || methA.File() != fileA {
+		t.Errorf("methA.IFace/File = (%p, %v), want (%p, %v)", methA.IFace, methA.File(), ifaceA, fileA)
+	}
+	if methB.IFace != ifaceB || methB.File() != fileB {
+		t.Errorf("methB.IFace/File = (%p, %v), want (%p, %v)", methB.IFace, methB.File(), ifaceB, fileB)
+	}
+}
