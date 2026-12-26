@@ -158,7 +158,9 @@ func NewInterface(src *ast.InterfaceType, types []Type, meths []*IMethod) *Inter
 		methods:  meths,
 	}
 	for _, meth := range meths {
-		meth.IFace = iface
+		if meth.IFace == nil {
+			meth.IFace = iface
+		}
 	}
 	return iface
 }
