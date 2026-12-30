@@ -107,8 +107,8 @@ func ToBFloat16(cst engine.Constant) (bfloat16.BFloat16, bool) {
 
 // ConvertOk converts an element to a Go value if possible.
 func ConvertOk[T gotype.Supported](cvt ConverterT[T], el ir.Element) (T, bool) {
-	cstEl, ok := ir.BareValue(el).(engine.ConstantElement)
-	if !ok {
+	cstEl, ok, err := coreiface.CastOk[engine.ConstantElement](el)
+	if err != nil || !ok {
 		var zero T
 		return zero, false
 	}
