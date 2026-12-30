@@ -402,3 +402,101 @@ func TestSliceCompevalVarArgsStride() [compevalSliceVarArgsStride(1, 2, 3, 4, 5)
 	// }
 }
 
+func TestSliceChained2DAndStride() ([][]int64, [][]int64, [][]int64, [][]int64, []int64) {
+	s := [][]int64{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}}
+	t := s[0:2]
+	return s[0:2][1:3], s[::2][1:4:2], (s[0:2])[0:1], t[0:1], s[0:2][1]
+	// Want:
+	// 0: [][]int64{
+	// 	{2, 3},
+	// 	{6, 7},
+	// }
+	// 1: [][]int64{
+	// 	{2, 4},
+	// 	{10, 12},
+	// }
+	// 2: [][]int64{
+	// 	{1, 2, 3, 4},
+	// }
+	// 3: [][]int64{
+	// 	{1, 2, 3, 4},
+	// }
+	// 4: []int64{5, 6, 7, 8}
+}
+
+func TestSliceChained3D() [][][]int64 {
+	s := [][][]int64{
+		{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}},
+		{{10, 11, 12}, {13, 14, 15}},
+	}
+	return s[0:2][0:2][1::2]
+	// Want:
+	// [][][]int64{
+	// 	{
+	// 		{2},
+	// 		{5},
+	// 	},
+	// 	{
+	// 		{11},
+	// 		{14},
+	// 	},
+	// }
+}
+
+func TestSliceChainedRagged() ([][]int64, [][]int64) {
+	s := [][]int64{{1}, {2, 3, 4, 5}, {6, 7}}
+	return s[1:][1:2], s[1:3][2:]
+	// Want:
+	// 0: [][]int64{
+	// 	{3},
+	// 	{7},
+	// }
+	// 1: [][]int64{
+	// 	{4, 5},
+	// 	{},
+	// }
+}
+
+type RowSlice []int
+type GridSlice []RowSlice
+
+func sliceVarArgs2D(xs ...[]int) ([]int, []int) {
+	s := xs[0:2][1:4:2]
+	return s[0], s[1]
+}
+
+func TestSliceChainedNamedAndVarArgs() (GridSlice, []int, []int) {
+	g := GridSlice([]RowSlice{RowSlice([]int{1, 2, 3}), RowSlice([]int{4, 5, 6})})
+	r0, r1 := sliceVarArgs2D([]int{1, 2, 3, 4}, []int{5, 6, 7, 8}, []int{9})
+	return g[0:2][1:3], r0, r1
+	// Want:
+	// 0: GridSlice([]RowSlice{
+	// 	RowSlice([]int{2, 3}),
+	// 	RowSlice([]int{5, 6}),
+	// })
+	// 1: []int{2, 4}
+	// 2: []int{6, 8}
+}
+
+//gx:compeval
+func TestCompevalSliceChained2D() ([][]int64, [][]int64, [][]int64, []int64) {
+	s := [][]int64{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}}
+	return s[0:2][1:3], s[::2][1:4:2], (s[0:2])[0:1], s[0:2][1]
+	// Want:
+	// 0: [][]int64{[]int64{2, 3}, []int64{6, 7}}
+	// 1: [][]int64{[]int64{2, 4}, []int64{10, 12}}
+	// 2: [][]int64{[]int64{1, 2, 3, 4}}
+	// 3: []int64{5, 6, 7, 8}
+}
+
+//gx:compeval
+func compevalSlice2DLen(s [][]int) int {
+	return len(s[0])
+}
+
+func TestSliceCompevalChained2D() [compevalSlice2DLen([][]int{{1, 2, 3, 4}, {5, 6, 7, 8}}[0:2][1:4:2])]int32 {
+	return [2]int32{8, 9}
+	// Want:
+	// [2]int32{8, 9}
+}
+

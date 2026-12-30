@@ -149,3 +149,51 @@ func testSliceTypeAsExpr() int {
 func testSliceCastIncompatible(x MyInt) []int {
 	return []int(x) // ERROR cannot convert MyInt to []int
 }
+
+type RowSlice []int
+type GridSlice []RowSlice
+
+func testSliceRankExceeded1D(s []int) []int {
+	return s[0:1][0:1] // ERROR cannot slice 2 axes on s ([]int)
+}
+
+func testSliceRankExceededNamed(g GridSlice) GridSlice {
+	return g[0:1][0:1][0:1] // ERROR cannot slice 3 axes on g (GridSlice)
+}
+
+func testSliceRankExceededVarArgs(xs ...[]int) [][]int {
+	return xs[0:1][0:1][0:1] // ERROR cannot slice 3 axes on xs ([][]int)
+}
+
+func testSliceInnerNonIntBound(s [][]int) [][]int {
+	return s[0:1][float32(1):] // ERROR slice index float32(1) (of type float32) must be integer
+}
+
+func testSliceInnerNonIntStride(s [][]int) [][]int {
+	return s[0:1][::"a"] // ERROR slice index "a" (of type string) must be integer
+}
+
+//gx:compeval
+func sliceLen2D(s [][]int) int {
+	return len(s)
+}
+
+func testSliceCompevalPerRowOOBLow() [sliceLen2D([][]int{{1, 2, 3}, {4}}[0:2][2:])]int32 { // ERROR lower slice bound out of range [2:1]
+	return [0]int32{}
+}
+
+func testSliceCompevalPerRowOOBHigh() [sliceLen2D([][]int{{1, 2, 3}, {4}}[0:2][:2])]int32 { // ERROR higher slice bound out of range [:2] with 1 elements
+	return [0]int32{}
+}
+
+func testSliceCompevalPerRowLowGreaterThanHigh() [sliceLen2D([][]int{{1, 2, 3}, {4}}[0:2][2:1])]int32 { // ERROR invalid slice bounds: 2 > 1
+	return [0]int32{}
+}
+
+func testSliceCompevalPerRowZeroStride() [sliceLen2D([][]int{{1, 2}}[0:1][::0])]int32 { // ERROR slice stride 0 must be positive
+	return [0]int32{}
+}
+
+func testSliceCompevalPerRowNegativeStride() [sliceLen2D([][]int{{1, 2}}[0:1][::-1])]int32 { // ERROR slice stride -1 must be positive
+	return [0]int32{}
+}

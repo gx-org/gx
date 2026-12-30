@@ -16,6 +16,7 @@ package builder
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gx-org/gx/build/ir"
@@ -118,29 +119,66 @@ func (n *sliceLitExpr) String() string {
 	return n.typ.String() + n.lit.String()
 }
 
-type sliceExpr struct {
+type sliceAxis struct {
 	src               *ast.SliceExpr
-	x                 exprNode
 	low, high, stride exprNode
 }
 
-func processSliceExpr(pscope procScope, src *ast.SliceExpr) (exprNode, bool) {
-	n := &sliceExpr{src: src}
-	var xOk bool
-	n.x, xOk = processExpr(pscope, src.X)
+type sliceExpr struct {
+	src  *ast.SliceExpr
+	x    exprNode
+	axes []sliceAxis
+}
+
+func processSliceAxis(pscope procScope, src *ast.SliceExpr) (sliceAxis, bool) {
+	axis := sliceAxis{src: src}
 	lowOk := true
 	if src.Low != nil {
-		n.low, lowOk = processExpr(pscope, src.Low)
+		axis.low, lowOk = processExpr(pscope, src.Low)
 	}
 	highOk := true
 	if src.High != nil {
-		n.high, highOk = processExpr(pscope, src.High)
+		axis.high, highOk = processExpr(pscope, src.High)
 	}
 	strideOk := true
 	if src.Max != nil {
-		n.stride, strideOk = processExpr(pscope, src.Max)
+		axis.stride, strideOk = processExpr(pscope, src.Max)
 	}
-	return n, xOk && lowOk && highOk && strideOk
+	return axis, lowOk && highOk && strideOk
+}
+
+func processSliceExpr(pscope procScope, src *ast.SliceExpr) (exprNode, bool) {
+	var chain []*ast.SliceExpr
+	cur := ast.Expr(src)
+	for {
+		sliceAST, isSlice := cur.(*ast.SliceExpr)
+		if !isSlice {
+			break
+		}
+		chain = append(chain, sliceAST)
+		cur = sliceAST.X
+	}
+	slices.Reverse(chain)
+	n := &sliceExpr{
+		src:  src,
+		axes: make([]sliceAxis, len(chain)),
+	}
+	var ok bool
+	n.x, ok = processExpr(pscope, cur)
+	for i, sliceAST := range chain {
+		var axisOk bool
+		n.axes[i], axisOk = processSliceAxis(pscope, sliceAST)
+		ok = ok && axisOk
+	}
+	return n, ok
+}
+
+func sliceRank(typ ir.Type) int {
+	typT, ok := ir.Underlying(typ).(*ir.SliceType)
+	if !ok || typT.Rank <= 0 {
+		return 0
+	}
+	return typT.Rank + sliceRank(typT.DType.Val())
 }
 
 func (n *sliceExpr) source() ast.Node {
@@ -170,7 +208,11 @@ func buildBound(rscope resolveScope, b exprNode) (ir.Expr, bool) {
 }
 
 func (n *sliceExpr) buildExpr(rscope resolveScope) (ir.Expr, bool) {
-	ext := &ir.SliceExpr{Src: n.src, Typ: ir.InvalidType()}
+	ext := &ir.SliceExpr{
+		Src:  n.src,
+		Axes: make([]ir.SliceAxis, len(n.axes)),
+		Typ:  ir.InvalidType(),
+	}
 	var xOk bool
 	ext.X, xOk = buildExpr(rscope, n.x)
 	if xOk {
@@ -184,34 +226,48 @@ func (n *sliceExpr) buildExpr(rscope resolveScope) (ir.Expr, bool) {
 			from := rscope.fileScope().File()
 			xOk = rscope.Err().Appendf(ext.Node(), "cannot slice %s (%s)", ext.X.SourceString(from), resultType.ReferString(from))
 		}
+		if xOk && len(n.axes) > sliceRank(ext.Typ) {
+			from := rscope.fileScope().File()
+			xOk = rscope.Err().Appendf(ext.Node(), "cannot slice %d axes on %s (%s)", len(n.axes), ext.X.SourceString(from), resultType.ReferString(from))
+		}
 	}
-	low, lowOk := buildBound(rscope, n.low)
-	high, highOk := buildBound(rscope, n.high)
-	stride, strideOk := buildBound(rscope, n.stride)
-	ext.Axes = []ir.SliceAxis{{
-		Src:    n.src,
-		Low:    low,
-		High:   high,
-		Stride: stride,
-	}}
-	return ext, xOk && lowOk && highOk && strideOk
+	axesOk := true
+	for i, axis := range n.axes {
+		low, lowOk := buildBound(rscope, axis.low)
+		high, highOk := buildBound(rscope, axis.high)
+		stride, strideOk := buildBound(rscope, axis.stride)
+		ext.Axes[i] = ir.SliceAxis{
+			Src:    axis.src,
+			Low:    low,
+			High:   high,
+			Stride: stride,
+		}
+		axesOk = axesOk && lowOk && highOk && strideOk
+	}
+	return ext, xOk && axesOk
 }
 
 func (n *sliceExpr) String() string {
-	low := ""
-	if n.low != nil {
-		low = n.low.String()
-	}
-	high := ""
-	if n.high != nil {
-		high = n.high.String()
-	}
-	if n.stride != nil || (n.src != nil && n.src.Slice3) {
-		stride := ""
-		if n.stride != nil {
-			stride = n.stride.String()
+	var b strings.Builder
+	b.WriteString(n.x.String())
+	for _, axis := range n.axes {
+		low := ""
+		if axis.low != nil {
+			low = axis.low.String()
 		}
-		return fmt.Sprintf("%s[%s:%s:%s]", n.x.String(), low, high, stride)
+		high := ""
+		if axis.high != nil {
+			high = axis.high.String()
+		}
+		if axis.stride != nil || (axis.src != nil && axis.src.Slice3) {
+			stride := ""
+			if axis.stride != nil {
+				stride = axis.stride.String()
+			}
+			fmt.Fprintf(&b, "[%s:%s:%s]", low, high, stride)
+			continue
+		}
+		fmt.Fprintf(&b, "[%s:%s]", low, high)
 	}
-	return fmt.Sprintf("%s[%s:%s]", n.x.String(), low, high)
+	return b.String()
 }
