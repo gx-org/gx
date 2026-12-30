@@ -29,8 +29,10 @@ import (
 	"github.com/gx-org/gx/internal/interp/compeval/surrogates"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/grapheval"
-	"github.com/gx-org/gx/interp"
 )
+
+// ErrSliceParameter is returned by Build when a parameter type contains a slice.
+var ErrSliceParameter = errors.New("slice parameter requires concrete argument")
 
 // Build returns proxy values for the parameters of a function given the values of its
 // generic parameters. The function evaluator is used to evaluate the types of the parameters.
@@ -68,19 +70,54 @@ func Build(fe *grapheval.FuncEval, fn *ir.FuncDecl, genArgs []hostio.Value) ([]h
 	}
 	proxies := make([]hostio.Value, len(params))
 	for i, param := range params {
-		if proxies[i], err = proxyFor(fitp, param); err != nil {
+		typ, err := concrete.Concrete(fitp, param.Type())
+		if err != nil {
+			return nil, errors.Errorf("cannot build a proxy for parameter %s of %s: %v", param.Name, fn.Name(), err)
+		}
+		hasSlice, err := hasSliceType(typ)
+		if err != nil {
+			return nil, errors.Errorf("cannot build a proxy for parameter %s of %s: %v", param.Name, fn.Name(), err)
+		}
+		if hasSlice {
+			return nil, errors.Wrapf(ErrSliceParameter, "cannot build a proxy for parameter %s of %s", param.Name, fn.Name())
+		}
+		if proxies[i], err = proxyFor(param, typ); err != nil {
 			return nil, errors.Errorf("cannot build a proxy for parameter %s of %s: %v", param.Name, fn.Name(), err)
 		}
 	}
 	return proxies, nil
 }
 
-// proxyFor returns a surrogate with the concrete type of a parameter.
-func proxyFor(ev *interp.Interpreter, param *ir.Field) (hostio.Value, error) {
-	typ, err := concrete.Concrete(ev, param.Type())
-	if err != nil {
-		return nil, err
+func hasSliceType(typ ir.Type) (bool, error) {
+	seen := map[*ir.NamedType]bool{}
+	var check func(ir.Type) (bool, error)
+	check = func(t ir.Type) (bool, error) {
+		switch t := t.(type) {
+		case *ir.SliceType:
+			return true, nil
+		case *ir.NamedType:
+			if seen[t] {
+				return false, nil
+			}
+			seen[t] = true
+			if t.Underlying == nil {
+				return false, errors.Errorf("named type %s has no underlying type", t.ReferString(nil))
+			}
+			return check(t.Underlying.Val())
+		case *ir.StructType:
+			for _, field := range t.Fields.Fields() {
+				if ok, err := check(field.Type()); err != nil || ok {
+					return ok, err
+				}
+			}
+		}
+		return false, nil
 	}
+	return check(typ)
+}
+
+// proxyFor returns a surrogate with the concrete type of a parameter.
+func proxyFor(param *ir.Field, typ ir.Type) (hostio.Value, error) {
 	surrogate, err := surrogates.New(storepath.NewRoot(param, param.Storage()), typ)
 	if err != nil {
 		return nil, err
