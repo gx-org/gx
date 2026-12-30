@@ -235,6 +235,22 @@ func f() bool {
 		},
 		testbuild.Decl{
 			Src: `
+func f() int64 {
+	trace = 1 // ERROR cannot assign to trace
+	return 0
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
+func f() int64 {
+	varargsindex = 1 // ERROR cannot assign to varargsindex
+	return 0
+}
+`,
+		},
+		testbuild.Decl{
+			Src: `
 func f() (int, float32) {
 	a := 1
 	a, b := float32(2), float32(3) // ERROR cannot use float32 as int value in assignment

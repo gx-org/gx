@@ -12,6 +12,42 @@ func TestDefineBuiltin() bool {
 	// bool(false)
 }
 
+func TestDefineBuiltinFunc() (float32, int32) {
+	trace := float32(2)
+	len := int32(3)
+	return trace * 3, len
+	// Want:
+	// 0: float32(6)
+	// 1: int32(3)
+}
+
+func TestDefineBuiltinFuncInBlock() [2]float32 {
+	x := [2]float32{1, 2}
+	if true {
+		append := x + 1
+		x = append
+	}
+	return x
+	// Want:
+	// [2]float32{2, 3}
+}
+
+func TestDefineBuiltinMacro() int32 {
+	varargsindex := int32(4)
+	return varargsindex
+	// Want:
+	// int32(4)
+}
+
+func TestDefineBuiltinMacroFuncLit() int32 {
+	varargsindex := func() int32 {
+		return 7
+	}
+	return varargsindex()
+	// Want:
+	// int32(7)
+}
+
 func TestAssignNumber() int32 {
 	a := int32(5)
 	a = 4
