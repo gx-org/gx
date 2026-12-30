@@ -1493,3 +1493,45 @@ func TestNewInterfacePreservesIFace(t *testing.T) {
 		t.Errorf("methB.IFace/File = (%p, %v), want (%p, %v)", methB.IFace, methB.File(), ifaceB, fileB)
 	}
 }
+
+func TestGenericTypeParamEqual(t *testing.T) {
+	fieldA := irhelper.Field("T", ir.AnyType(), nil)
+	fieldA.Pos = 0
+	fieldB := irhelper.Field("T", ir.AnyType(), nil)
+	fieldB.Pos = 0
+	clonedFieldA := &ir.Field{
+		Group: fieldA.Group,
+		Name:  fieldA.Name,
+		Pos:   fieldA.Pos,
+		Orig:  fieldA,
+	}
+
+	paramA1 := ir.NewGenericTypeParam(fieldA)
+	paramA2 := ir.NewGenericTypeParam(fieldA)
+	paramAClone := ir.NewGenericTypeParam(clonedFieldA)
+	paramB := ir.NewGenericTypeParam(fieldB)
+	nilParam1 := ir.NewGenericTypeParam(nil)
+	nilParam2 := ir.NewGenericTypeParam(nil)
+
+	cases := []struct {
+		name string
+		a, b *ir.GenericTypeParam
+		want bool
+	}{
+		{"same_field", paramA1, paramA2, true},
+		{"cloned_field_same_origin", paramA1, paramAClone, true},
+		{"different_fields_same_pos", paramA1, paramB, false},
+		{"nil_fields", nilParam1, nilParam2, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.a.Equal(nil, tc.b)
+			if err != nil {
+				t.Fatalf("Equal() unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("Equal() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

@@ -172,10 +172,6 @@ func (*genericParamCore) node()           {}
 func (*genericParamCore) storage()        {}
 func (s *genericParamCore) genericIdent() {}
 
-func (s *genericParamCore) pos() int {
-	return s.field.Pos
-}
-
 func (s *genericParamCore) OrigField() *Field {
 	return s.field
 }
@@ -253,9 +249,7 @@ func (s *GenericTypeParam) Zero() Expr {
 func (s *GenericTypeParam) equal(tpcmp TypeEval, typ Type) (bool, error) {
 	switch typT := typ.(type) {
 	case *GenericTypeParam:
-		if s.pos() == typT.pos() {
-			return true, nil
-		}
+		return s.OrigField() != nil && s.OrigField() == typT.OrigField(), nil
 	case *NamedType, *Interface:
 		return s.typ().Equal(tpcmp, typ)
 	case ArrayType:
