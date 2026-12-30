@@ -294,3 +294,65 @@ func TestEvalSliceExprNonSlicer(t *testing.T) {
 		})
 	}
 }
+
+func TestFuncTypeErrorWithPos(t *testing.T) {
+	pkg, itp, env := buildTestInterp(t, `package testpkg
+
+type floats interface {
+	float32 | float64
+}
+
+func makeLit[T floats]() func(T) T {
+	return func(x T) T { return x }
+}
+
+func ident(x float32) float32 { return x }
+
+func callFn[T floats](fn func(T) T, x T) T {
+	return fn(x)
+}
+`)
+	fitp, err := itp.ForFile(pkg.File(""))
+	if err != nil {
+		t.Fatalf("ForFile() unexpected error: %v", err)
+	}
+	identFn := pkg.FindFunc("ident").(*ir.FuncDecl)
+	badFitp, err := fitp.SubInterp(nil, map[string]ir.Element{
+		"T":  newInt32Element(t, env, 1),
+		"fn": elements.NewFunc(identFn, nil),
+	})
+	if err != nil {
+		t.Fatalf("SubInterp() unexpected error: %v", err)
+	}
+
+	makeLitDecl := pkg.FindFunc("makeLit").(*ir.FuncDecl)
+	retExpr := makeLitDecl.Body.List[0].(*ir.ReturnStmt).Results[0]
+	if fv, isFV := retExpr.(*ir.FuncValExpr); isFV {
+		retExpr = fv.X()
+	}
+	lit := retExpr.(*ir.FuncLit)
+
+	callFnDecl := pkg.FindFunc("callFn").(*ir.FuncDecl)
+	callExpr := callFnDecl.Body.List[0].(*ir.ReturnStmt).Results[0].(*ir.FuncCallExpr)
+
+	for _, tc := range []struct {
+		name     string
+		expr     ir.Expr
+		wantLine string
+	}{
+		{name: "func_lit", expr: lit, wantLine: ":8:"},
+		{name: "func_call", expr: callExpr, wantLine: ":14:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := badFitp.EvalExpr(tc.expr)
+			if err == nil {
+				t.Fatalf("EvalExpr() = %v, want error", got)
+			}
+			for _, sub := range []string{tc.wantLine, "is not a type"} {
+				if !strings.Contains(err.Error(), sub) {
+					t.Errorf("EvalExpr() error = %q, want substring %q", err.Error(), sub)
+				}
+			}
+		})
+	}
+}

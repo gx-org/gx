@@ -1908,6 +1908,23 @@ func collectConcrete(xs ...float32) []float32 { return xs }
 		if gotFT := got.(*ir.FuncType); gotFT == tc.genericFT || tc.extract(gotFT) != tc.gotStr || tc.extract(tc.genericFT) != tc.origStr {
 			t.Errorf("%s got=%q orig=%q same=%v, want (%q, %q, false)", tc.name, tc.extract(gotFT), tc.extract(tc.genericFT), gotFT == tc.genericFT, tc.gotStr, tc.origStr)
 		}
+		if got, err := concrete.FuncType(fitp, tc.concreteFT); err != nil || got != tc.concreteFT {
+			t.Errorf("%s concrete.FuncType = (%p, %v), want (%p, nil)", tc.name, got, err, tc.concreteFT)
+		}
+		gotFT, err := concrete.FuncType(subFitp, tc.genericFT)
+		if err != nil {
+			t.Fatalf("%s concrete.FuncType(generic) failed: %v", tc.name, err)
+		}
+		if gotFT == tc.genericFT || tc.extract(gotFT) != tc.gotStr || tc.extract(tc.genericFT) != tc.origStr {
+			t.Errorf("%s FuncType got=%q orig=%q same=%v, want (%q, %q, false)", tc.name, tc.extract(gotFT), tc.extract(tc.genericFT), gotFT == tc.genericFT, tc.gotStr, tc.origStr)
+		}
+	}
+	badFitp, err := fitp.SubInterp(nil, map[string]ir.Element{"A": aEl, "T": aEl})
+	if err != nil {
+		t.Fatalf("SubInterp(bad) failed: %v", err)
+	}
+	if got, err := concrete.FuncType(badFitp, pkg.IR().FindFunc("collectVar").(*ir.FuncDecl).FType); err == nil || got != nil || !strings.Contains(err.Error(), "is not a type") {
+		t.Errorf("concrete.FuncType(non-type T) = (%v, %v), want (nil, error containing %q)", got, err, "is not a type")
 	}
 	bt := &ir.BuiltinType{}
 	if got, err := concrete.Concrete(fitp, bt); err != nil || got != bt {

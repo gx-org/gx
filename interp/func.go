@@ -19,7 +19,7 @@ import (
 	"github.com/gx-org/gx/api/hostio"
 	"github.com/gx-org/gx/build/fmterr"
 	"github.com/gx-org/gx/build/ir"
-	"github.com/gx-org/gx/internal/base/cast"
+	"github.com/gx-org/gx/internal/concrete"
 	"github.com/gx-org/gx/interp/context"
 	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -81,11 +81,11 @@ func ConcreteFuncType(env *engine.Env, callee *ir.FuncValExpr, genArgs []ir.Elem
 	defer ctx.PopFrame()
 	assignTypeParameters(ctx, callee, frame, genArgs)
 	fitp := newInterp(env.Registry(), ctx, env.Engine())
-	cType, err := concretizeType(fitp, callee, callee.FuncType())
+	fType, err := concrete.FuncType(fitp.compEval(), callee.FuncType())
 	if err != nil {
-		return nil, err
+		return nil, fmterr.Error(fitp.File().FileSet(), callee.Node(), err)
 	}
-	return cast.To[*ir.FuncType](cType)
+	return fType, nil
 }
 
 func assignArgumentValues(ftype *ir.FuncType, funcFrame *context.Frame, args []ir.Element) error {
