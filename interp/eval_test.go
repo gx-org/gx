@@ -13,6 +13,7 @@ import (
 	"github.com/gx-org/gx/internal/interp/compeval/cmp"
 	"github.com/gx-org/gx/internal/undef"
 	"github.com/gx-org/gx/interp/elements"
+	"github.com/gx-org/gx/interp/engine"
 	"github.com/gx-org/gx/interp/grapheval"
 	"github.com/gx-org/gx/src/gx/ast"
 )
@@ -489,4 +490,140 @@ func TestEvalSliceExprMultiAxis(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNamedTypeNumberSingleWrapping(t *testing.T) {
+	pkg, itp, _ := buildTestInterp(t, `package testpkg
+
+type T int32
+
+const c T = 2
+
+func FromConst() T {
+	return c
+}
+
+func FromCastLit() T {
+	return T(2)
+}
+
+func FromCastConst() T {
+	return T(c)
+}
+
+func FromUnary() T {
+	return -c
+}
+
+func FromBinary() T {
+	return c + 1
+}
+`)
+	cases := []struct {
+		fn      string
+		wantStr string
+	}{
+		{fn: "FromConst", wantStr: "T(2)"},
+		{fn: "FromCastLit", wantStr: "T(2)"},
+		{fn: "FromCastConst", wantStr: "T(2)"},
+		{fn: "FromUnary", wantStr: "T(-2)"},
+		{fn: "FromBinary", wantStr: "T(3)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.fn, func(t *testing.T) {
+			out, _ := evalNoArgFunc(t, itp, pkg, tc.fn)
+			named, ok := ir.BareValue(out).(*elements.NamedType)
+			if !ok {
+				t.Fatalf("%s() bare value = %T, want *elements.NamedType", tc.fn, ir.BareValue(out))
+			}
+			under := named.Underlying()
+			if _, doubleWrapped := ir.BareValue(under).(engine.NamedType); doubleWrapped {
+				t.Errorf("%s() double-wrapped *elements.NamedType: underlying is %T", tc.fn, under)
+			}
+			if gotStr := ir.DefineString(pkg.File(""), named); gotStr != tc.wantStr {
+				t.Errorf("%s() = %q, want %q", tc.fn, gotStr, tc.wantStr)
+			}
+		})
+	}
+}
+
+func TestEvalIndexWithNamedIntConst(t *testing.T) {
+	src := `package testpkg
+
+type Idx int
+
+const idx Idx = 1
+
+func IndexArray() int32 {
+	a := [3]int32{10, 20, 30}
+	return a[idx]
+}
+
+func IndexSlice() int32 {
+	s := []int32{10, 20, 30}
+	return s[idx]
+}
+`
+	t.Run("slice_compeval", func(t *testing.T) {
+		pkg, itp, _ := buildTestInterp(t, src)
+		out, _ := evalNoArgFunc(t, itp, pkg, "IndexSlice")
+		if got := ir.DefineString(nil, out); got != "int32(20)" {
+			t.Errorf("IndexSlice() = %q, want %q", got, "int32(20)")
+		}
+	})
+
+	t.Run("array_grapheval", func(t *testing.T) {
+		bld := builder.New()
+		pkg := bld.NewIncrementalPackage("testpkg")
+		if err := pkg.Build(src); err != nil {
+			t.Fatalf("pkg.Build() unexpected error: %v", err)
+		}
+		rtm, err := backend.New(bld)
+		if err != nil {
+			t.Fatalf("backend.New() unexpected error: %v", err)
+		}
+		t.Cleanup(rtm.Backend().Finalize)
+		dev, err := rtm.Device(0)
+		if err != nil {
+			t.Fatalf("rtm.Device(0) unexpected error: %v", err)
+		}
+		fn := pkg.IR().FindFunc("IndexArray").(*ir.FuncDecl)
+		outs, err := grapheval.TraceAndRun(dev, fn, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatalf("grapheval.TraceAndRun(IndexArray) unexpected error: %v", err)
+		}
+		if len(outs) != 1 {
+			t.Fatalf("len(outs) = %d, want 1", len(outs))
+		}
+		hostOut, ok := outs[0].(*hostio.HostArray)
+		if !ok {
+			t.Fatalf("outs[0] = %T, want *hostio.HostArray", outs[0])
+		}
+		got, err := hostio.ToAtom[int32](hostOut)
+		if err != nil {
+			t.Fatalf("hostio.ToAtom[int32]() unexpected error: %v", err)
+		}
+		if got != 20 {
+			t.Errorf("IndexArray() = %d, want 20", got)
+		}
+	})
+
+	t.Run("array_bounds_check", func(t *testing.T) {
+		bld := builder.New()
+		oobPkg := bld.NewIncrementalPackage("oobpkg")
+		err := oobPkg.Build(`package oobpkg
+
+type Idx int
+
+const oob Idx = 3
+
+func IndexOOB() int32 {
+	a := [3]int32{10, 20, 30}
+	return a[oob]
+}
+`)
+		if err == nil || !strings.Contains(err.Error(), "index out of range: 3 >= 3") {
+			t.Fatalf("pkg.Build() error = %v, want error containing %q", err, "index out of range: 3 >= 3")
+		}
+	})
 }

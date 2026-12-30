@@ -543,6 +543,14 @@ func evalCastToArrayExpr(fitp *Interpreter, expr ir.TypeCastExpr, x engine.Numer
 	return reshape, nil
 }
 
+func wrapIfNamed(cType ir.Type, el ir.Element) ir.Element {
+	nType, ok := cType.(*ir.NamedType)
+	if !ok {
+		return el
+	}
+	return elements.NewNamedType(nType, el)
+}
+
 func evalCastExprTo(fitp *Interpreter, expr ir.TypeCastExpr, target ir.Type, x ir.Element) (ir.Element, error) {
 	if targetT, ok := target.(*ir.NamedType); ok {
 		if _, isSlice := ir.Underlying(targetT).(*ir.SliceType); isSlice {
@@ -551,6 +559,15 @@ func evalCastExprTo(fitp *Interpreter, expr ir.TypeCastExpr, target ir.Type, x i
 				return nil, err
 			}
 			return elements.WrapNamedType(targetT, under), nil
+		}
+		if named, ok := ir.BareValue(x).(engine.NamedType); ok {
+			eq, err := targetT.Equal(fitp, named.Type())
+			if err != nil {
+				return nil, err
+			}
+			if eq {
+				return named, nil
+			}
 		}
 		return elements.NewNamedType(targetT, x), nil
 	}
@@ -596,7 +613,11 @@ func evalUnaryExpression(fitp *Interpreter, expr *ir.UnaryExpr) (ir.Element, err
 	if err != nil {
 		return nil, err
 	}
-	return x.UnaryOp(fitp.env, expr, cType)
+	el, err := x.UnaryOp(fitp.env, expr, cType)
+	if err != nil {
+		return nil, err
+	}
+	return wrapIfNamed(cType, el), nil
 }
 
 func evalBinaryExpression(fitp *Interpreter, expr *ir.BinaryExpr) (ir.Element, error) {
@@ -612,7 +633,11 @@ func evalBinaryExpression(fitp *Interpreter, expr *ir.BinaryExpr) (ir.Element, e
 	if err != nil {
 		return nil, err
 	}
-	return x.BinaryOp(fitp.env, expr, y, cType)
+	el, err := x.BinaryOp(fitp.env, expr, y, cType)
+	if err != nil {
+		return nil, err
+	}
+	return wrapIfNamed(cType, el), nil
 }
 
 func evalCompositeLiteral(fitp *Interpreter, expr *ir.StructLitExpr) (ir.Element, error) {
@@ -881,7 +906,11 @@ func evalNumberCastExpr(fitp *Interpreter, expr *ir.NumberCastExpr) (ir.Element,
 	if err != nil {
 		return nil, err
 	}
-	return fitp.engine().ElementFromHostValue(fitp.env.ExprEval(), n.Cast(cType))
+	el, err := fitp.engine().ElementFromHostValue(fitp.env.ExprEval(), n.Cast(cType))
+	if err != nil {
+		return nil, err
+	}
+	return wrapIfNamed(cType, el), nil
 }
 
 func evalSelectorExpr(fitp *Interpreter, ref *ir.SelectorExpr) (ir.Element, error) {
@@ -909,11 +938,15 @@ func evalIndexExpr(fitp *Interpreter, indexExpr *ir.IndexExpr) (ir.Element, erro
 	if err != nil {
 		return nil, err
 	}
+	indexUnder, err := coreiface.Underlying(index)
+	if err != nil {
+		return nil, err
+	}
 	typ, err := concretizeType(fitp, indexExpr, indexExpr.Typ)
 	if err != nil {
 		return nil, err
 	}
-	switch indexT := index.(type) {
+	switch indexT := indexUnder.(type) {
 	case engine.NumericalElement:
 		slicer, err := cast.To[engine.Slicer](xUnder)
 		if err != nil {

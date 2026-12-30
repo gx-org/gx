@@ -1,0 +1,72 @@
+package namedtype06
+
+type T int32
+
+const (
+	c  T = 2
+	c2   = c + 1
+)
+
+func (t T) f() int32 {
+	return int32(t) + 1
+}
+
+func g(t T) int32 {
+	return t.f()
+}
+
+func TestMethodOfConstant() int32 {
+	return c.f()
+	// Want:
+	// int32(3)
+}
+
+func TestMethodOfConstantAssigned() int32 {
+	t := c
+	return t.f()
+	// Want:
+	// int32(3)
+}
+
+func TestMethodOfConstantArgument() int32 {
+	return g(c)
+	// Want:
+	// int32(3)
+}
+
+func TestMethodOfLiteralArgument() int32 {
+	return g(2)
+	// Want:
+	// int32(3)
+}
+
+func TestMethodOfZeroValue() int32 {
+	var t T
+	return t.f()
+	// Want:
+	// int32(1)
+}
+
+func TestMethodOfUnaryExpr() int32 {
+	return (-c).f()
+	// Want:
+	// int32(-1)
+}
+
+func TestMethodOfBinaryExpr() int32 {
+	return (c + 1).f()
+	// Want:
+	// int32(4)
+}
+
+func TestMethodOfDerivedConstant() int32 {
+	return c2.f()
+	// Want:
+	// int32(4)
+}
+
+func TestMethodOfCastLiteral() int32 {
+	return T(2).f()
+	// Want:
+	// int32(3)
+}
