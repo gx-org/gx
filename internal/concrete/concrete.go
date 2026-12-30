@@ -478,6 +478,16 @@ func Concrete(fr ir.Evaluator, tp ir.Type) (ir.Type, error) {
 	return concreteType(fr, tp, concretized{})
 }
 
+// FuncType computes the concrete type of a function type.
+func FuncType(fr ir.Evaluator, ft *ir.FuncType) (*ir.FuncType, error) {
+	cType, err := Concrete(fr, ft)
+	if err != nil {
+		return nil, err
+	}
+	// The concrete type of a function type is always a function type.
+	return cType.(*ir.FuncType), nil
+}
+
 func concreteType(fr ir.Evaluator, tp ir.Type, done concretized) (_ ir.Type, err error) {
 	defer func() {
 		if err != nil {

@@ -43,13 +43,9 @@ func concretizeType(fitp *Interpreter, node ir.Node, tp ir.Type) (ir.Type, error
 }
 
 func evalFuncLit(fitp *Interpreter, lit *ir.FuncLit) (engine.Func, error) {
-	cType, err := concretizeType(fitp, lit, lit.FuncType())
+	fType, err := concrete.FuncType(fitp.compEval(), lit.FuncType())
 	if err != nil {
-		return nil, err
-	}
-	fType, err := cast.To[*ir.FuncType](cType)
-	if err != nil {
-		return nil, err
+		return nil, fmterr.Error(fitp.File().FileSet(), lit.Node(), err)
 	}
 	return NewFuncLit(lit, fType, fitp.Context()), nil
 }
@@ -1006,13 +1002,9 @@ func evalCall(fitp *Interpreter, expr *ir.FuncCallExpr) ([]ir.Element, *ir.FuncT
 	if err != nil {
 		return nil, nil, err
 	}
-	cType, err := concretizeType(fitp, expr, expr.Callee.FuncType())
+	ftype, err := concrete.FuncType(fitp.compEval(), expr.Callee.FuncType())
 	if err != nil {
-		return nil, nil, err
-	}
-	ftype, err := cast.To[*ir.FuncType](cType)
-	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmterr.Error(fitp.File().FileSet(), expr.Node(), err)
 	}
 	var args, varargs []ir.Element
 	// Evaluate the arguments to pass to the function.
