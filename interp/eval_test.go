@@ -356,3 +356,63 @@ func callFn[T floats](fn func(T) T, x T) T {
 		})
 	}
 }
+
+func TestGenericMethodValueBindsReceiverParams(t *testing.T) {
+	pkg, itp, _ := buildTestInterp(t, `package testpkg
+
+type floats interface {
+	float32 | float64
+}
+
+type Box[T floats] struct {
+	v T
+}
+
+func (b Box[T]) Get() T {
+	var zero T
+	return b.v + zero
+}
+
+func CallMethodVal() float32 {
+	b := Box[float32]{v: 5}
+	fn := b.Get
+	return fn()
+}
+
+type Vec[N int] struct {
+	v [N]float32
+}
+
+func (v Vec[N]) AxisLen() int32 {
+	a := [N]float32{}
+	return int32(len(a))
+}
+
+func CallNonTypeMethodVal() int32 {
+	v := Vec[2]{v: [2]float32{3, 4}}
+	fn := v.AxisLen
+	return fn()
+}
+`)
+	fitp, err := itp.ForFile(pkg.File(""))
+	if err != nil {
+		t.Fatalf("ForFile() unexpected error: %v", err)
+	}
+	for _, tc := range []struct {
+		fn, want string
+	}{
+		{"CallMethodVal", "float32(5)"},
+		{"CallNonTypeMethodVal", "int32(2)"},
+	} {
+		t.Run(tc.fn, func(t *testing.T) {
+			fn := pkg.FindFunc(tc.fn).(*ir.FuncDecl)
+			outs, err := fitp.EvalFunc(fn, nil, nil)
+			if err != nil || len(outs) != 1 {
+				t.Fatalf("EvalFunc(%s) = (%v, %v), want 1 output", tc.fn, outs, err)
+			}
+			if got := ir.DefineString(nil, outs[0]); got != tc.want {
+				t.Errorf("EvalFunc(%s) = %q, want %q", tc.fn, got, tc.want)
+			}
+		})
+	}
+}
