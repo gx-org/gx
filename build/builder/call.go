@@ -311,7 +311,7 @@ func (n *callExpr) callMacroKeyword(rscope resolveScope, callee *ir.MacroKeyword
 func (n *callExpr) buildExpr(rscope resolveScope) (ir.Expr, bool) {
 	callee, calleeOk := buildCoreExpr(rscope, n.callee)
 	if !calleeOk {
-		return nil, false
+		return invalidExpr(), false
 	}
 	return n.buildCallExpr(rscope, callee)
 }
