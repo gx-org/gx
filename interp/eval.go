@@ -954,7 +954,7 @@ func evalCallee(fitp *Interpreter, callee ir.Callee) (engine.Func, []ir.Element,
 		if !ok {
 			return nil, nil, fmterr.Errorf(fitp.File().FileSet(), callee.Node(), "%T is not callable", fnNode)
 		}
-		tpArgs, err := evalTypeArgumentExprs(fitp, calleeT)
+		tpArgs, err := evalGenericValues(fitp, calleeT.FuncType().GenParams.Values)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -984,10 +984,12 @@ func evalCallExpr(fitp *Interpreter, expr *ir.FuncCallExpr) (ir.Element, error) 
 	}
 }
 
-func evalTypeArgumentExprs(fitp *Interpreter, callee *ir.FuncValExpr) ([]ir.Element, error) {
-	genVals := callee.FuncType().GenParams.Values
+func evalGenericValues(fitp *Interpreter, genVals []ir.GenericValue) ([]ir.Element, error) {
 	tpArgs := make([]ir.Element, len(genVals))
 	for i, expr := range genVals {
+		if expr == nil {
+			continue
+		}
 		var err error
 		tpArgs[i], err = fitp.compEvalExpr(expr.Value())
 		if err != nil {

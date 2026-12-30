@@ -37,6 +37,15 @@ func (runners) FuncDecl(fn *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr,
 	if fn.Body == nil {
 		return nil, fmterr.Errorf(fn.File().FileSet(), fn.Node(), "missing function body")
 	}
+	fitp := newInterp(env.Registry(), env.Context(), env.Engine())
+	if len(genArgs) == 0 && recv != nil {
+		if named, ok := recv.Type().(*ir.NamedType); ok && len(named.GenParams.Values) > 0 {
+			var err error
+			if genArgs, err = evalGenericValues(fitp, named.GenParams.Values); err != nil {
+				return nil, err
+			}
+		}
+	}
 	// Create a new function frame.
 	funcFrame, err := env.Context().PushFuncFrame(fn)
 	if err != nil {
@@ -58,12 +67,11 @@ func (runners) FuncDecl(fn *ir.FuncDecl, env *engine.Env, call *ir.FuncCallExpr,
 			funcFrame.Define(recvField.Name, recv)
 		}
 	}
-	assignTypeParameters(env.Context(), call.Callee, funcFrame, genArgs)
+	assignTypeParameters(ftype, funcFrame, genArgs)
 	if err := assignArgumentValues(ftype, funcFrame, args); err != nil {
 		return nil, err
 	}
 	// Evaluate the function within the frame.
-	fitp := newInterp(env.Registry(), env.Context(), env.Engine())
 	return evalFuncBody(fitp, fn.Body)
 }
 

@@ -39,25 +39,16 @@ func fieldNames(fields []*ir.FieldGroup) (r []*ast.Ident) {
 	return
 }
 
-func assignTypeParameters(ctx *context.Context, callee ir.Callee, funcFrame *context.Frame, genArgs []ir.Element) {
-	funRef, ok := callee.(*ir.FuncValExpr)
-	if !ok {
+func assignTypeParameters(ftype *ir.FuncType, funcFrame *context.Frame, genArgs []ir.Element) {
+	if ftype == nil {
 		return
 	}
-	genVals := funRef.FuncType().GenParams.Values
-	var origFields []*ir.Field
-	if orig := funRef.Func().FuncType(); orig != nil {
-		origFields = orig.GenParams.Fields.Fields()
-	}
+	fields := ftype.GenParams.Fields.Fields()
 	for i, genArg := range genArgs {
-		if genArg == nil {
+		if genArg == nil || i >= len(fields) || fields[i].Name == nil {
 			continue
 		}
-		if i < len(genVals) && genVals[i] != nil {
-			funcFrame.Define(genVals[i].Generic().NameDef(), genArg)
-		} else if i < len(origFields) && origFields[i].Name != nil {
-			funcFrame.Define(origFields[i].Name, genArg)
-		}
+		funcFrame.Define(fields[i].Name, genArg)
 	}
 }
 
@@ -79,7 +70,11 @@ func ConcreteFuncType(env *engine.Env, callee *ir.FuncValExpr, genArgs []ir.Elem
 		}
 	}
 	defer ctx.PopFrame()
-	assignTypeParameters(ctx, callee, frame, genArgs)
+	ftype := fn.FuncType()
+	if ftype == nil {
+		ftype = callee.FuncType()
+	}
+	assignTypeParameters(ftype, frame, genArgs)
 	fitp := newInterp(env.Registry(), ctx, env.Engine())
 	fType, err := concrete.FuncType(fitp.compEval(), callee.FuncType())
 	if err != nil {
