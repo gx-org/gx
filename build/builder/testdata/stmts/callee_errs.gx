@@ -1,0 +1,21 @@
+package callee_errs
+
+type T struct{}
+
+func (t T) f(x int32) T {
+	return t
+}
+
+func (t T) g()
+
+func undefinedFunction() {
+	h() // ERROR undefined: h
+}
+
+func undefinedMethod(t T) {
+	t.h() // ERROR t.h undefined
+}
+
+func methodOfInvalidCall(t T) {
+	t.f([2]int32{}).g() // ERROR cannot use type [2]int32 as int32
+}
