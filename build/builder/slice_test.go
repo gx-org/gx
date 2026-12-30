@@ -40,6 +40,19 @@ func TestSlice(t *testing.T) {
 			Typ:  irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1),
 		}
 	}
+	int64Lit := func(v int64) ir.Expr { return irhelper.IntNumberAs(v, ir.Int64Type()) }
+	sliceLit2D := func(rows ...[]int64) *ir.SliceLitExpr {
+		elts := make([]ir.Expr, len(rows))
+		for i, row := range rows {
+			vals := make([]ir.Expr, len(row))
+			for j, v := range row {
+				vals[j] = irhelper.IntNumberAs(v, ir.Int32Type())
+			}
+			elts[i] = &ir.SliceLitExpr{Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 1), Elts: vals}
+		}
+		return &ir.SliceLitExpr{Typ: irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 2), Elts: elts}
+	}
+	slice2DType := irhelper.SliceType(ir.TypeExpr(nil, ir.Int32Type()), 2)
 	testbuild.Run(t,
 		testbuild.Expr{
 			Src: `[]int32{1, 2, 3}`,
@@ -135,6 +148,28 @@ func TestSlice(t *testing.T) {
 			Src:      `[]int32{1, 2, 3}[::]`,
 			Want:     wantSlice123(ir.SliceAxis{}),
 			WantType: "[]int32",
+		},
+		testbuild.Expr{
+			Src:      `[][]int32{{1, 2, 3}, {4, 5, 6}}[0:2][1:3:2]`,
+			WantType: "[][]int32",
+			Want: &ir.SliceExpr{
+				X:    sliceLit2D([]int64{1, 2, 3}, []int64{4, 5, 6}),
+				Axes: []ir.SliceAxis{{Low: int64Lit(0), High: int64Lit(2)}, {Low: int64Lit(1), High: int64Lit(3), Stride: int64Lit(2)}},
+				Typ:  slice2DType,
+			},
+		},
+		testbuild.Expr{
+			Src:      `([][]int32{{1, 2}, {3, 4}}[0:2])[0:1]`,
+			WantType: "[][]int32",
+			Want: &ir.SliceExpr{
+				X: &ir.ParenExpr{X: &ir.SliceExpr{
+					X:    sliceLit2D([]int64{1, 2}, []int64{3, 4}),
+					Axes: []ir.SliceAxis{{Low: int64Lit(0), High: int64Lit(2)}},
+					Typ:  slice2DType,
+				}},
+				Axes: []ir.SliceAxis{{Low: int64Lit(0), High: int64Lit(1)}},
+				Typ:  slice2DType,
+			},
 		},
 		testbuild.Decl{
 			Src: `
@@ -331,14 +366,14 @@ func f[K, M int, S []int](
 	a [S[K+1:M][0]]float32,
 	b [S[K+1:M]...]float32,
 	c [S[1:3]...]float32,
-	d [S[1:][1:][0]]float32,
-	e [S[1:][1:]...]float32,
-) ([S[1+K:M][0]]float32, [S[1+K:M]...]float32, [S[1:3]...]float32, [S[1:][1:][0]]float32, [S[1:][1:]...]float32) {
+	d [(S[1:])[1:][0]]float32,
+	e [(S[1:])[1:]...]float32,
+) ([S[1+K:M][0]]float32, [S[1+K:M]...]float32, [S[1:3]...]float32, [(S[1:])[1:][0]]float32, [(S[1:])[1:]...]float32) {
 	return [S[1+K:M][0]]float32(a),
 		[S[1+K:M]...]float32(b),
 		[S[1:3]...]float32(c),
-		[S[1:][1:][0]]float32(d),
-		[S[1:][1:]...]float32(e)
+		[(S[1:])[1:][0]]float32(d),
+		[(S[1:])[1:]...]float32(e)
 }
 
 func test() ([3]float32, [3][4]float32, [3][4]float32, [4]float32, [4][5]float32) {
@@ -437,6 +472,21 @@ func f[A, B int, S []int](x [S[A]]float32) [S[B]]float32 {
 	return [S[B]]float32(x) // ERROR cannot convert [S[A]]float32 to [S[B]]float32
 }
 `},
+		testbuild.Decl{Src: `
+func f[S [][]int](x [S[0:2][1:3][0][0]]float32) [S[0:2][1:3][0][0]]float32 {
+	return [S[0:2][1:3][0][0]]float32(x)
+}
+`},
+		testbuild.Decl{Src: `
+func f[S [][]int](x [S[0:2][1:3][0][0]]float32) [S[0:2][0:2][0][0]]float32 {
+	return [S[0:2][0:2][0][0]]float32(x) // ERROR cannot convert [S[0:2][1:3][0][0]]float32 to [S[0:2][0:2][0][0]]float32
+}
+`},
+		testbuild.Decl{Src: `
+func f[S [][]int](x [S[0:2][1:3][0][0]]float32) [(S[0:2])[1:3][0][0]]float32 {
+	return [(S[0:2])[1:3][0][0]]float32(x) // ERROR cannot convert [S[0:2][1:3][0][0]]float32 to [(S[0:2])[1:3][0][0]]float32
+}
+`},
 	)
 }
 
@@ -453,6 +503,12 @@ func f() int64 {
 func f(s []int) int {
 	_ = [2][]int(s) // ERROR array of slices is not supported
 	return 0
+}
+`},
+		testbuild.Decl{
+			Src: `
+func f(s [][]int) [][]int {
+	return s[0:1][0:1][0:1] // ERROR cannot slice 3 axes on s ([][]int)
 }
 `},
 	)
