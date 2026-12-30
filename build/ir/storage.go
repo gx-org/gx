@@ -105,6 +105,13 @@ func BuiltinKeywordMacro(name string, impl MacroKeywordImpl) StorageWithValue {
 
 // IsBuiltin returns true if the storage is GX language builtin (e.g. true, float32, append, ...)
 func IsBuiltin(stor Storage) bool {
+	switch stor.(type) {
+	case *FuncKeyword, *MacroKeyword:
+		// Builtin functions (e.g. append, len, trace) and keyword macros
+		// (e.g. varargsindex) are created per interpreter rather than
+		// registered in builtins.
+		return true
+	}
 	return builtins[stor]
 }
 
