@@ -17,6 +17,7 @@ package revgraph
 import (
 	"fmt"
 	"go/token"
+	"slices"
 
 	"github.com/gx-org/gx/build/ir"
 	"github.com/gx-org/gx/src/gx/ast"
@@ -664,8 +665,28 @@ type ident struct {
 	fwd expr
 }
 
+// isStaticVar reports whether vr is a package level static variable rather
+// than a local variable declaration, which also uses *ir.VarExpr.
+func isStaticVar(vr *ir.VarExpr) bool {
+	if vr == nil || vr.Decl == nil || vr.Decl.FFile == nil || vr.Decl.FFile.Package == nil || vr.Decl.FFile.Package.Decls == nil {
+		return false
+	}
+	return slices.Contains(vr.Decl.FFile.Package.Decls.Vars, vr.Decl)
+}
+
+func isConstStorage(stor ir.Storage) bool {
+	switch s := stor.(type) {
+	case *ir.ConstExpr:
+		return true
+	case *ir.VarExpr:
+		return isStaticVar(s)
+	default:
+		return false
+	}
+}
+
 func (p *processor) processIdent(isrc *ir.Ident) (expr, bool) {
-	if _, isConst := isrc.Stor.(*ir.ConstExpr); isConst {
+	if isConstStorage(isrc.Stor) {
 		return &constRef{
 			node: newNodeNoID[ir.Expr](p, isrc),
 		}, true
@@ -920,11 +941,12 @@ type selectorExpr struct {
 }
 
 func (p *processor) processSelectorExpr(isrc *ir.SelectorExpr) (expr, bool) {
-	switch stor := isrc.Store().(type) {
-	case *ir.ConstExpr:
+	if isConstStorage(isrc.Store()) {
 		return &constRef{
 			node: newNodeNoID[ir.Expr](p, isrc),
 		}, true
+	}
+	switch stor := isrc.Store().(type) {
 	case *ir.FieldStorage:
 		x, xOk := p.processExpr(isrc.X)
 		return &selectorExpr{
