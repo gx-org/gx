@@ -416,3 +416,77 @@ func CallNonTypeMethodVal() int32 {
 		})
 	}
 }
+
+func TestEvalSliceExprMultiAxis(t *testing.T) {
+	pkg, itp, _ := buildTestInterp(t, "package testpkg\n")
+	fitp, err := itp.ForFile(pkg.File(""))
+	if err != nil {
+		t.Fatalf("ForFile() unexpected error: %v", err)
+	}
+	intLiteral := func(val int64) ir.Expr {
+		return &ir.NumberCastExpr{X: &ir.NumberInt{Val: big.NewInt(val)}, Typ: ir.IntType()}
+	}
+	slice1DType := ir.IntSliceType()
+	slice2DType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.IntType()), Rank: 2}
+	rowLiteral := func(values ...int64) ir.Expr {
+		elements := make([]ir.Expr, len(values))
+		for i, value := range values {
+			elements[i] = intLiteral(value)
+		}
+		return &ir.SliceLitExpr{Typ: slice1DType, Elts: elements}
+	}
+	slice2DLiteral := &ir.SliceLitExpr{
+		Typ:  slice2DType,
+		Elts: []ir.Expr{rowLiteral(1, 2, 3, 4), rowLiteral(5), rowLiteral(6, 7, 8, 9)},
+	}
+	cases := []struct {
+		name       string
+		axes       []ir.SliceAxis
+		wantString string
+		wantErr    string
+	}{
+		{
+			name:       "strided_2d_ragged",
+			axes:       []ir.SliceAxis{{Stride: intLiteral(2)}, {Low: intLiteral(1), High: intLiteral(4), Stride: intLiteral(2)}},
+			wantString: "[][]int{\n\t{int(2), int(4)},\n\t{int(7), int(9)},\n}",
+		},
+		{
+			name:       "empty_outer_skips_ragged_inner_bounds",
+			axes:       []ir.SliceAxis{{Low: intLiteral(2), High: intLiteral(2)}, {Low: intLiteral(0), High: intLiteral(10)}},
+			wantString: "[][]int{}",
+		},
+		{
+			name:    "inner_oob_error",
+			axes:    []ir.SliceAxis{{Low: intLiteral(0), High: intLiteral(2)}, {Low: intLiteral(1), High: intLiteral(3)}},
+			wantErr: "higher slice bound out of range [:3] with 1 elements",
+		},
+		{
+			name:    "inner_zero_stride_error",
+			axes:    []ir.SliceAxis{{Low: intLiteral(0), High: intLiteral(2)}, {Stride: intLiteral(0)}},
+			wantErr: "slice stride 0 must be positive",
+		},
+		{
+			name:    "inner_stride_eval_error",
+			axes:    []ir.SliceAxis{{Low: intLiteral(0), High: intLiteral(1)}, {Stride: &ir.Ident{Src: &ast.Ident{Name: "missing"}}}},
+			wantErr: "undefined: missing",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			expr := &ir.SliceExpr{X: slice2DLiteral, Axes: tc.axes, Typ: slice2DType}
+			got, err := fitp.EvalExpr(expr)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("EvalExpr() = (%v, %v), want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("EvalExpr() unexpected error: %v", err)
+			}
+			if gotString := ir.DefineString(nil, got); gotString != tc.wantString {
+				t.Errorf("EvalExpr() =\n%s\nwant:\n%s", gotString, tc.wantString)
+			}
+		})
+	}
+}
