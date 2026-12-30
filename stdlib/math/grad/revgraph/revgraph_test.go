@@ -812,3 +812,79 @@ func Target(x [2]float32, s float32) [2]float32 {
 		t.Errorf("expected unqualified SumAll call in processed block")
 	}
 }
+
+func TestProcessStaticVsLocalVar(t *testing.T) {
+	const src = `
+package testpkg
+
+var N int
+
+func Target(x float32) float32 {
+	var y float32 = x
+	return y + float32(N)
+}
+`
+	pkg := builder.New().NewIncrementalPackage("testpkg")
+	if err := pkg.Build(src); err != nil {
+		t.Fatalf("Build() failed: %v", err)
+	}
+	fn := pkg.IR().FindFunc("Target").(*ir.FuncDecl)
+	macro := &ir.Macro{
+		MetaCore: ir.MetaCore{
+			Src:   &ast.FuncDecl{Name: &ast.Ident{Name: "Reverse"}},
+			FFile: fn.File(),
+		},
+	}
+	macroCall := elements.NewMacroCall(macro, fn.File(), nil)
+	g, err := New(&macroCall, fn)
+	if err != nil {
+		t.Fatalf("New() failed: %v", err)
+	}
+	fetcher := &testFetcher{
+		t:    t,
+		file: fn.File(),
+		errs: (&fmterr.Errors{}).NewAppender(fn.File().FileSet()),
+	}
+	p := &processor{Graph: g, fetcher: fetcher}
+
+	staticVar := pkg.IR().FindStatic("N")
+	if staticVar == nil {
+		t.Fatalf("static var N not found")
+	}
+	gotStatic, ok := p.processIdent(&ir.Ident{Src: staticVar.VName, Stor: staticVar})
+	if !ok {
+		t.Fatalf("processIdent(N) failed: %v", fetcher.errs.Errors())
+	}
+	if _, isConst := gotStatic.(*constRef); !isConst {
+		t.Errorf("processIdent(N) = %T, want *constRef", gotStatic)
+	}
+
+	localVar := fn.Body.List[0].(*ir.DeclStmt).Decls[0].Exprs[0]
+	gotLocal, ok := p.processIdent(&ir.Ident{Src: localVar.VName, Stor: localVar})
+	if !ok {
+		t.Fatalf("processIdent(y) failed: %v", fetcher.errs.Errors())
+	}
+	if _, isIdent := gotLocal.(*ident); !isIdent {
+		t.Errorf("processIdent(y) = %T, want *ident", gotLocal)
+	}
+
+	staticSel := &ir.SelectorExpr{
+		Src:  &ast.SelectorExpr{X: &ast.Ident{Name: "p"}, Sel: staticVar.VName},
+		Stor: staticVar,
+	}
+	gotStaticSel, ok := p.processSelectorExpr(staticSel)
+	if !ok {
+		t.Fatalf("processSelectorExpr(staticVar) failed: %v", fetcher.errs.Errors())
+	}
+	if _, isConst := gotStaticSel.(*constRef); !isConst {
+		t.Errorf("processSelectorExpr(staticVar) = %T, want *constRef", gotStaticSel)
+	}
+
+	localSel := &ir.SelectorExpr{
+		Src:  &ast.SelectorExpr{X: &ast.Ident{Name: "p"}, Sel: localVar.VName},
+		Stor: localVar,
+	}
+	if _, ok := p.processSelectorExpr(localSel); ok {
+		t.Errorf("processSelectorExpr(localVar) succeeded, want error")
+	}
+}

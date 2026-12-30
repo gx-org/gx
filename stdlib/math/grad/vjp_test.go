@@ -3239,3 +3239,116 @@ func vjpF(x [2]float32, s float32) ([2]float32, func(res [2]float32) [2]float32,
 		},
 	)
 }
+
+func TestVJPStaticVars(t *testing.T) {
+	testbuild.RunWith(t,
+		tests.Importers,
+		testgrad.Reverse{
+			Imports: []string{"num"},
+			Src: `
+var N int
+
+func F(x [N]float32) float32 {
+	return num.SumAll(x*x) / float32(N)
+}
+`,
+			Want: `
+func vjpF(x [N]float32) (float32, func(res float32) [N]float32) {
+	fwd0 := x * x
+	fwd1, SumAllVJP := grad.Reverse(num.SumAll)(fwd0)
+	fwd2 := float32(N)
+	fwd3 := fwd1 / fwd2
+	selfVJPFunc := func(res float32) [N]float32 {
+		bck3x := res / fwd2
+		bck1 := SumAllVJP(bck3x)
+		bck0y := x * bck1
+		bck0x := bck1 * x
+		return bck0x + bck0y
+	}
+	return fwd3, selfVJPFunc
+}
+`,
+		},
+		testgrad.Reverse{
+			Src: `
+var S, B float32
+
+func F(x [2]float32) [2]float32 {
+	return x*S + B
+}
+`,
+			Want: `
+func vjpF(x [2]float32) ([2]float32, func(res [2]float32) [2]float32) {
+	fwd0 := x * S
+	fwd1 := fwd0 + B
+	selfVJPFunc := func(res [2]float32) [2]float32 {
+		bck0x := res * S
+		return bck0x
+	}
+	return fwd1, selfVJPFunc
+}
+`,
+		},
+	)
+
+	bld := testbuild.NewLocalBuilder(tests.Importers...)
+	bld.Continue(t, testbuild.DeclarePackage{
+		Src: `
+package cfg
+
+var (
+	Scale  float32
+	localN int
+)
+
+func Loss(x float32) float32 {
+	return x * Scale / float32(localN)
+}
+`,
+	})
+	pkg, err := bld.Build("", `
+package repro
+
+import (
+	"cfg"
+	"math/grad"
+	"num"
+)
+
+func loss(x [N]float32) float32 {
+	return num.SumAll(x*x) / float32(N)
+}
+
+func Step(x [N]float32) float32 {
+	val, bwd := grad.Reverse(loss)(x)
+	_ = bwd(float32(1))
+	return val
+}
+
+// Declared after loss to confirm declaration order does not matter.
+var N int
+
+func CrossPkg(x float32) (float32, float32) {
+	val, bwd := grad.Reverse(cfg.Loss)(x)
+	return val, bwd(float32(1))
+}
+
+//gx:=grad.Reverse(cfg.Loss)
+func vjpCfgLoss()
+`)
+	if err != nil {
+		t.Fatalf("Build failed: %+v", err)
+	}
+	for _, name := range []string{"Step", "CrossPkg", "vjpCfgLoss"} {
+		fn := pkg.IR().FindFunc(name).(*ir.FuncDecl)
+		if fn.Body == nil {
+			t.Fatalf("%s has nil Body", name)
+		}
+	}
+	for _, name := range []string{"Step", "CrossPkg"} {
+		fn := pkg.IR().FindFunc(name).(*ir.FuncDecl)
+		if got := countBuiltVJPMacros(t, fn.Body); got < 1 {
+			t.Errorf("%s: checked %d macro call(s), want >= 1", name, got)
+		}
+	}
+}
