@@ -29,6 +29,6 @@ func SampleBool(seed int64) [100]bool {
 // SampleUniformFloat64 a million uniform float64s from a number generator.
 func SampleUniformFloat64(seed int64) [1000000]float64 {
 	rnd := rand.New(rand.NewSource(seed))
-	_, sample := rnd.Float64MinMax[[]int{1000000}](0, 1000)
+	_, sample := rnd.MinMax[[]int{1000000}](float64(0), float64(1000))
 	return sample
 }

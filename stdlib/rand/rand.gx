@@ -42,40 +42,44 @@ func (rnd Rand) Bool[Dims []int]() (Rand, [Dims...]bool) {
 	return Rand{src: src}, vals > (math.MaxUint32 / 2)
 }
 
-// Int returns uniformly distributed bits for 32- or 64-bit integer types.
-func (rnd Rand) Int[Dims []int, T dtype.Ints]() (Rand, [Dims...]T) {
+// Uniform returns pseudo-random values for any numeric data type.
+// Integer types receive uniformly distributed bits; floating-point types are sampled from [0, 1).
+func (rnd Rand) Uniform[Dims []int, T dtype.Nums]() (Rand, [Dims...]T) {
 	if dtype.IsSame[T, uint32]() || dtype.IsSame[T, int32]() {
-		src, vals := rnd.src.Uint32[Dims]()
-		return Rand{src: src}, dtype.Reinterpret[T, uint32](vals)
+		rnd, vals := rnd.Uint32[Dims]()
+		return rnd, dtype.Reinterpret[T, uint32](vals)
 	}
-	src, vals := rnd.src.Uint64[Dims]()
-	return Rand{src: src}, dtype.Reinterpret[T, uint64](vals)
+	if dtype.IsSame[T, uint64]() || dtype.IsSame[T, int64]() || dtype.IsSame[T, int]() {
+		rnd, vals := rnd.Uint64[Dims]()
+		return rnd, dtype.Reinterpret[T, uint64](vals)
+	}
+	if dtype.IsSame[T, float64]() {
+		rnd, vals := rnd.Float64[Dims]()
+		return rnd, [Dims...]T(vals)
+	}
+	rnd, vals := rnd.Float32[Dims]()
+	return rnd, [Dims...]T(vals)
 }
 
-// FloatMinMax samples uniform pseudo-random values in [min, max).
-func (rnd Rand) FloatMinMax[Dims []int, T dtype.Floats](min, max T) (Rand, [Dims...]T) {
+// MinMax samples uniform pseudo-random values in [min, max).
+func (rnd Rand) MinMax[Dims []int, T dtype.Floats](min, max T) (Rand, [Dims...]T) {
+	// Emulate JAX: The strategy here is to randomize only the mantissa bits with an exponent of
+	// 1 (after applying the bias), then shift and scale to the desired range.
 	if dtype.IsSame[T, float64]() {
 		nbits, nmant := 64, 52
 		minF64, maxF64 := float64(min), float64(max)
-		rnd, bits := rnd.Int[Dims, uint64]()
+		rnd, bits := rnd.Uint64[Dims]()
 		floatBits := (bits >> uint64(nbits-nmant)) | dtype.Reinterpret[uint64, float64](float64(1.0))
 		floats := dtype.Reinterpret[float64, uint64](floatBits) - 1.0
 		return rnd, [Dims...]T(math.Max(floats*(maxF64-minF64)+minF64, minF64))
 	}
 	nbits, nmant := 32, 23
 	minF32, maxF32 := float32(min), float32(max)
-	rnd, bits := rnd.Int[Dims, uint32]()
+	rnd, bits := rnd.Uint32[Dims]()
 	floatBits := (bits >> uint32(nbits-nmant)) | dtype.Reinterpret[uint32, float32](float32(1.0))
 	floats := dtype.Reinterpret[float32, uint32](floatBits) - 1.0
 	return rnd, [Dims...]T(math.Max(floats*(maxF32-minF32)+minF32, minF32))
 }
-
-// Float samples uniform pseudo-random values in [0, 1).
-func (rnd Rand) Float[Dims []int, T dtype.Floats]() (Rand, [Dims...]T) {
-	return rnd.FloatMinMax[Dims, T](0.0, 1.0)
-}
-
-// TODO(b/600118891): Remove Uint32, Uint64, Int32, Int64, Float64MinMax, Float64, Float32MinMax, and Float32 once callers migrate.
 
 // Uint32 returns pseudo-random 32-bit values as an array of uint32.
 func (rnd Rand) Uint32[Dims []int]() (Rand, [Dims...]uint32) {
@@ -101,46 +105,22 @@ func (rnd Rand) Int64[Dims []int]() (Rand, [Dims...]int64) {
 	return Rand{src: src}, [...]int64(vals)
 }
 
-// Float64MinMax samples uniform pseudo-random values in [min, max).
-func (rnd Rand) Float64MinMax[Dims []int](min, max float64) (Rand, [Dims...]float64) {
-	nbits, nmant := 64, 52
-
-	// Emulate JAX: The strategy here is to randomize only the mantissa bits with an exponent of
-	// 1 (after applying the bias), then shift and scale to the desired range.
-	rnd, bits := rnd.Uint64[Dims]()
-	floatBits := (bits >> uint64(nbits-nmant)) | dtype.Reinterpret[uint64, float64](float64(1.0))
-	floats := dtype.Reinterpret[float64, uint64](floatBits) - 1.0
-	return rnd, math.Max(floats*(max-min)+min, min)
-}
-
 // Float64 returns pseudo-random values as an array of float64
 // uniformly distributed from [0.0, 1.0) (1.0 being excluded).
 func (rnd Rand) Float64[Dims []int]() (Rand, [Dims...]float64) {
-	return rnd.Float64MinMax[Dims](0.0, 1.0)
-}
-
-// Float32MinMax samples uniform pseudo-random values in [min, max).
-func (rnd Rand) Float32MinMax[Dims []int](min, max float32) (Rand, [Dims...]float32) {
-	nbits, nmant := 32, 23
-
-	// Emulate JAX: The strategy here is to randomize only the mantissa bits with an exponent of
-	// 1 (after applying the bias), then shift and scale to the desired range.
-	rnd, bits := rnd.Uint32[Dims]()
-	floatBits := (bits >> uint32(nbits-nmant)) | dtype.Reinterpret[uint32, float32](float32(1.0))
-	floats := dtype.Reinterpret[float32, uint32](floatBits) - 1.0
-	return rnd, math.Max(floats*(max-min)+min, min)
+	return rnd.MinMax[Dims, float64](0.0, 1.0)
 }
 
 // Float32 returns pseudo-random values as an array of float32
 // uniformly distributed from [0.0, 1.0) (1.0 being excluded).
 func (rnd Rand) Float32[Dims []int]() (Rand, [Dims...]float32) {
-	return rnd.Float32MinMax[Dims](0.0, 1.0)
+	return rnd.MinMax[Dims, float32](0.0, 1.0)
 }
 
 // Gumbel returns pseudo-random values from a Gumbel distribution as an array of floats.
 // See https://en.wikipedia.org/wiki/Gumbel_distribution.
 func Gumbel[Shape []int, T dtype.Floats](rnd Rand) (Rand, [Shape...]T) {
-	rnd, uniform := rnd.Float[Shape, T]()
+	rnd, uniform := rnd.Uniform[Shape, T]()
 	return rnd, -math.Log(-math.Log(uniform))
 }
 

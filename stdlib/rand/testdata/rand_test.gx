@@ -99,7 +99,7 @@ func TestRandUniformFloat32WithSize() [Size]float32 {
 
 func TestFloat32MinMax() ([5]bool, [5]bool, bool) {
 	rnd := rand.New(rand.NewSource(0))
-	_, a := rnd.Float32MinMax[[]int{5}](-100.5, 100.75)
+	_, a := rnd.MinMax[[]int{5}](float32(-100.5), float32(100.75))
 	return a > -100.5, a < 100.75, num.Sum[[]int{0}](math.Abs[float32](a)) > 50
 	// Want:
 	// 0: [5]bool{true, true, true, true, true}
@@ -109,7 +109,7 @@ func TestFloat32MinMax() ([5]bool, [5]bool, bool) {
 
 func TestFloat64MinMax() [5]float64 {
 	rnd := rand.New(rand.NewSource(0))
-	_, a := rnd.Float64MinMax[[]int{5}](-100, 100.75)
+	_, a := rnd.MinMax[[]int{5}](float64(-100), float64(100.75))
 	return a
 	// Want:
 	// [5]float64{-39.1233905713, 67.0834894428, -93.5118532834, -38.9040065512, 5.7039784557}
@@ -134,10 +134,10 @@ func TestCategorical() bool {
 
 func TestRandGenericInt32AndUint32() ([2]int32, [2]uint32, [2][3]int32, bool) {
 	rnd := rand.New(rand.NewSource(0))
-	_, i2 := rnd.Int[[]int{2}, int32]()
-	_, u2 := rnd.Int[[]int{2}, uint32]()
-	_, i23 := rnd.Int[[]int{2, 3}, int32]()
-	_, u23 := rnd.Int[[]int{2, 3}, uint32]()
+	_, i2 := rnd.Uniform[[]int{2}, int32]()
+	_, u2 := rnd.Uniform[[]int{2}, uint32]()
+	_, i23 := rnd.Uniform[[]int{2, 3}, int32]()
+	_, u23 := rnd.Uniform[[]int{2, 3}, uint32]()
 	return i2, u2, i23, num.ReduceLogicalAnd[[]int{0, 1}](i23 == dtype.Reinterpret[int32](u23))
 	// Want:
 	// 0: [2]int32{1087794774, 1302431116}
@@ -151,9 +151,9 @@ func TestRandGenericInt32AndUint32() ([2]int32, [2]uint32, [2][3]int32, bool) {
 
 func TestRandGenericInt64AndUint64() ([2][3]int64, bool, bool) {
 	rnd := rand.New(rand.NewSource(0))
-	_, i64 := rnd.Int[[]int{2, 3}, int64]()
-	_, u64 := rnd.Int[[]int{2, 3}, uint64]()
-	_, i := rnd.Int[[]int{2, 3}, int]()
+	_, i64 := rnd.Uniform[[]int{2, 3}, int64]()
+	_, u64 := rnd.Uniform[[]int{2, 3}, uint64]()
+	_, i := rnd.Uniform[[]int{2, 3}, int]()
 	return i64, num.ReduceLogicalAnd[[]int{0, 1}](i64 == dtype.Reinterpret[int64](u64)), num.ReduceLogicalAnd[[]int{0, 1}](i64 == [2][3]int64(i))
 	// Want:
 	// 0: [2][3]int64{
@@ -164,14 +164,15 @@ func TestRandGenericInt64AndUint64() ([2][3]int64, bool, bool) {
 	// 2: bool(true)
 }
 
-func TestRandGenericFloatAndGumbel() ([2][3]bfloat16, [2][3]float32, [5]float64, [5]bool, [3]float64) {
+func TestRandGenericFloatAndGumbel() ([2][3]bfloat16, [2][3]float32, [2][3]float64, [5]float64, [5]bool, [3]float64) {
 	rnd := rand.New(rand.NewSource(0))
-	_, bf16 := rnd.Float[[]int{2, 3}, bfloat16]()
-	_, f32 := rnd.Float[[]int{2, 3}, float32]()
-	_, f64mm := rnd.FloatMinMax[[]int{5}](float64(-100), float64(100.75))
-	_, bf16mm := rnd.FloatMinMax[[]int{5}](bfloat16(-10), bfloat16(10))
+	_, bf16 := rnd.Uniform[[]int{2, 3}, bfloat16]()
+	_, f32 := rnd.Uniform[[]int{2, 3}, float32]()
+	_, f64 := rnd.Uniform[[]int{2, 3}, float64]()
+	_, f64mm := rnd.MinMax[[]int{5}](float64(-100), float64(100.75))
+	_, bf16mm := rnd.MinMax[[]int{5}](bfloat16(-10), bfloat16(10))
 	_, g64 := rand.Gumbel[[]int{3}, float64](rnd)
-	return bf16, f32, f64mm, (bf16mm >= bfloat16(-10)) && (bf16mm <= bfloat16(10)), g64
+	return bf16, f32, f64, f64mm, (bf16mm >= bfloat16(-10)) && (bf16mm <= bfloat16(10)), g64
 	// Want:
 	// 0: [2][3]bfloat16{
 	// 	{0.25390625, 0.30273438, 0.50390625},
@@ -181,7 +182,11 @@ func TestRandGenericFloatAndGumbel() ([2][3]bfloat16, [2][3]float32, [5]float64,
 	// 	{0.253272, 0.303246, 0.504397},
 	// 	{0.832296, 0.245392, 0.032319},
 	// }
-	// 2: [5]float64{-39.1233905713, 67.0834894428, -93.5118532834, -38.9040065512, 5.7039784557}
-	// 3: [5]bool{true, true, true, true, true}
-	// 4: [3]float64{-0.176648272, 1.6951770342, -1.2331674887}
+	// 2: [2][3]float64{
+	// 	{0.3032458751, 0.832296336, 0.0323195353},
+	// 	{0.3043386971, 0.5265453472, 0.9680470893},
+	// }
+	// 3: [5]float64{-39.1233905713, 67.0834894428, -93.5118532834, -38.9040065512, 5.7039784557}
+	// 4: [5]bool{true, true, true, true, true}
+	// 5: [3]float64{-0.176648272, 1.6951770342, -1.2331674887}
 }
