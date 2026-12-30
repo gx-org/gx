@@ -120,7 +120,7 @@ func sliceUnsupportedError(env *engine.Env, expr *ir.SliceExpr, el ir.Element) e
 }
 
 // Slice returns a slice of a slice.
-func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
+func (n *Slice) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
 	if len(axes) == 0 {
 		return nil, fmterr.Internalf("slice expression has no axes")
 	}
@@ -148,11 +148,48 @@ func (n *Slice) Slice(_ *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis
 	if stride != 1 {
 		values = stridedValues(n.values, lowIndex, highIndex, stride)
 	}
+	if len(axes) > 1 {
+		values, err = sliceSubElements(env, expr, values, axes[1:], underTyp)
+		if err != nil {
+			return nil, err
+		}
+	}
 	res, err := NewSlice(underTyp, values)
 	if err != nil {
 		return nil, err
 	}
 	return WrapNamedType(typ, res), nil
+}
+
+func sliceSubElements(env *engine.Env, expr *ir.SliceExpr, values []ir.Element, subAxes []engine.SliceAxis, underTyp ir.Type) ([]ir.Element, error) {
+	sliceType, ok := underTyp.(*ir.SliceType)
+	if !ok {
+		return nil, fmterr.Internalf("cannot slice %T across multiple axes", underTyp)
+	}
+	elementType, ok := sliceType.ElementType()
+	if !ok {
+		return nil, fmterr.Internalf("cannot get element type of %s", sliceType.ReferString(nil))
+	}
+	var subExpr *ir.SliceExpr
+	if expr != nil {
+		exprCopy := *expr
+		if len(exprCopy.Axes) > 1 {
+			exprCopy.Axes = exprCopy.Axes[1:]
+		} else {
+			exprCopy.Axes = nil
+		}
+		exprCopy.Typ = elementType
+		subExpr = &exprCopy
+	}
+	slicedValues := make([]ir.Element, len(values))
+	for i, element := range values {
+		var err error
+		slicedValues[i], err = SliceElement(env, subExpr, element, subAxes, elementType)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return slicedValues, nil
 }
 
 // WrapNamedType recursively wraps el in NamedType elements matching any outer NamedType layers of typ.

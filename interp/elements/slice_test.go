@@ -411,6 +411,321 @@ func TestSliceNamedAndVarArgsType(t *testing.T) {
 	})
 }
 
+func mustTypedSlice(t *testing.T, typ ir.Type, items ...ir.Element) *elements.Slice {
+	t.Helper()
+	val, err := elements.NewSlice(typ, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return val
+}
+
+func TestSliceMultiAxis(t *testing.T) {
+	bound := func(value int) engine.NumericalElement { return intConstEl(t, value) }
+	row := func(values ...int32) *elements.Slice {
+		items := make([]ir.Element, len(values))
+		for i, value := range values {
+			items[i] = testInt(value)
+		}
+		return mustSlice(t, items...)
+	}
+
+	file := &ir.File{Package: &ir.Package{Name: irhelper.IdentAST("slicetest")}}
+	slice2DType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.IntType()), Rank: 2}
+	slice3DType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.IntType()), Rank: 3}
+	rowType := &ir.NamedType{Src: &ast.TypeSpec{Name: irhelper.IdentAST("Row")}, FFile: file, Underlying: ir.TypeExpr(nil, ir.IntSliceType())}
+	outerRowType := &ir.NamedType{Src: &ast.TypeSpec{Name: irhelper.IdentAST("OuterRow")}, FFile: file, Underlying: ir.TypeExpr(nil, rowType)}
+	named2DType := &ir.NamedType{Src: &ast.TypeSpec{Name: irhelper.IdentAST("Named2D")}, FFile: file, Underlying: ir.TypeExpr(nil, slice2DType)}
+	outerRowSliceType := &ir.SliceType{DType: ir.TypeExpr(nil, outerRowType), Rank: 1}
+	gridType := &ir.NamedType{Src: &ast.TypeSpec{Name: irhelper.IdentAST("Grid")}, FFile: file, Underlying: ir.TypeExpr(nil, outerRowSliceType)}
+	varArgs2DType := &ir.VarArgsType{Typ: &ir.SliceType{DType: ir.TypeExpr(nil, ir.IntSliceType()), Rank: 1}}
+
+	ragged2D := mustTypedSlice(t, slice2DType, row(1), row(10, 20, 30, 40), row(2))
+	raggedLowEqual := mustTypedSlice(t, slice2DType, row(1, 2), row(10, 20, 30))
+	grid2D := mustTypedSlice(t, slice2DType, row(1, 2, 3, 4), row(5, 6, 7, 8), row(9, 10, 11, 12), row(13, 14, 15, 16))
+	cube3D := mustTypedSlice(t, slice3DType,
+		mustTypedSlice(t, slice2DType, row(1, 2, 3), row(4, 5, 6), row(7, 8, 9)),
+		mustTypedSlice(t, slice2DType, row(10, 11, 12)),
+		mustTypedSlice(t, slice2DType, row(20, 21, 22), row(23, 24, 25), row(26, 27, 28)),
+	)
+	wrapOuterRow := func(values ...int32) ir.Element {
+		return elements.NewNamedType(outerRowType, elements.NewNamedType(rowType, row(values...)))
+	}
+	namedInner := mustTypedSlice(t, outerRowSliceType, wrapOuterRow(1, 2, 3), wrapOuterRow(4, 5, 6))
+
+	cases := []struct {
+		name       string
+		slice      *elements.Slice
+		axes       []engine.SliceAxis
+		typ        ir.Type
+		wantType   ir.Type
+		wantString string
+		wantErr    string
+	}{
+		{
+			name:       "ragged_skipped_short_rows",
+			slice:      ragged2D,
+			axes:       []engine.SliceAxis{{Low: bound(1), High: bound(2)}, {Low: bound(2), High: bound(4)}},
+			wantString: "[][]int{\n\t{30, 40},\n}",
+		},
+		{
+			name:       "ragged_empty_outer_selection",
+			slice:      ragged2D,
+			axes:       []engine.SliceAxis{{Low: bound(1), High: bound(1)}, {Low: bound(0), High: bound(5)}},
+			wantString: "[][]int{}",
+		},
+		{
+			name:       "ragged_low_equal_rowlen",
+			slice:      raggedLowEqual,
+			axes:       []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Low: bound(2)}},
+			wantString: "[][]int{\n\t{},\n\t{30},\n}",
+		},
+		{
+			name:       "ragged_low_and_high_equal_rowlen",
+			slice:      raggedLowEqual,
+			axes:       []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Low: bound(2), High: bound(2)}},
+			wantString: "[][]int{\n\t{},\n\t{},\n}",
+		},
+		{
+			name:       "strided_2d",
+			slice:      grid2D,
+			axes:       []engine.SliceAxis{{Stride: bound(2)}, {Low: bound(1), High: bound(4), Stride: bound(2)}},
+			wantString: "[][]int{\n\t{2, 4},\n\t{10, 12},\n}",
+		},
+		{
+			name:       "strided_3d",
+			slice:      cube3D,
+			typ:        slice3DType,
+			axes:       []engine.SliceAxis{{Stride: bound(2)}, {Low: bound(0), High: bound(3), Stride: bound(2)}, {Low: bound(1), Stride: bound(2)}},
+			wantString: "[][][]int{\n\t{\n\t\t{2},\n\t\t{8},\n\t},\n\t{\n\t\t{21},\n\t\t{27},\n\t},\n}",
+		},
+		{
+			name:       "named_outer_2d",
+			slice:      ragged2D,
+			typ:        named2DType,
+			axes:       []engine.SliceAxis{{Low: bound(1), High: bound(2)}, {Low: bound(1), High: bound(3)}},
+			wantString: "Named2D([][]int{\n\t{20, 30},\n})",
+		},
+		{
+			name:       "named_inner_2d",
+			slice:      namedInner,
+			typ:        outerRowSliceType,
+			axes:       []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Low: bound(1), High: bound(3)}},
+			wantString: "[]OuterRow{\n\tOuterRow(Row([]int{2, 3})),\n\tOuterRow(Row([]int{5, 6})),\n}",
+		},
+		{
+			name:       "named_nested_outer_and_inner",
+			slice:      namedInner,
+			typ:        gridType,
+			axes:       []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Stride: bound(2)}},
+			wantString: "Grid([]OuterRow{\n\tOuterRow(Row([]int{1, 3})),\n\tOuterRow(Row([]int{4, 6})),\n})",
+		},
+		{
+			name:       "varargs_2d",
+			slice:      grid2D,
+			typ:        varArgs2DType,
+			wantType:   varArgs2DType.Typ,
+			axes:       []engine.SliceAxis{{Low: bound(1), High: bound(3)}, {Low: bound(1), High: bound(3)}},
+			wantString: "[][]int{\n\t{6, 7},\n\t{10, 11},\n}",
+		},
+		{
+			name:    "per_row_high_oob",
+			slice:   mustTypedSlice(t, slice2DType, row(1, 2, 3), row(4)),
+			axes:    []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Low: bound(1), High: bound(3)}},
+			wantErr: "higher slice bound out of range [:3] with 1 elements",
+		},
+		{
+			name:    "per_row_low_oob",
+			slice:   mustTypedSlice(t, slice2DType, row(1, 2, 3), row(4)),
+			axes:    []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Low: bound(2)}},
+			wantErr: "lower slice bound out of range [2:1]",
+		},
+		{
+			name:    "per_row_invalid_stride_zero",
+			slice:   raggedLowEqual,
+			axes:    []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Stride: bound(0)}},
+			wantErr: "slice stride 0 must be positive",
+		},
+		{
+			name:    "per_row_invalid_stride_negative",
+			slice:   raggedLowEqual,
+			axes:    []engine.SliceAxis{{Low: bound(0), High: bound(2)}, {Stride: bound(-2)}},
+			wantErr: "slice stride -2 must be positive",
+		},
+		{
+			name:    "non_slice_type_multi_axis",
+			slice:   raggedLowEqual,
+			typ:     ir.IntType(),
+			axes:    []engine.SliceAxis{{}, {}},
+			wantErr: "cannot slice *ir.intType across multiple axes",
+		},
+		{
+			name:    "rank_zero_slice_type_multi_axis",
+			slice:   raggedLowEqual,
+			typ:     &ir.SliceType{DType: ir.TypeExpr(nil, ir.IntType()), Rank: 0},
+			axes:    []engine.SliceAxis{{}, {}},
+			wantErr: "cannot get element type",
+		},
+		{
+			name:    "non_slicer_element_multi_axis",
+			slice:   row(1, 2),
+			typ:     ir.IntSliceType(),
+			axes:    []engine.SliceAxis{{}, {}},
+			wantErr: "slice expression not supported",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			typ := tc.typ
+			if typ == nil {
+				typ = slice2DType
+			}
+			got, err := tc.slice.Slice(nil, &ir.SliceExpr{}, tc.axes, typ)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Slice() = (%v, %v), want error containing %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Slice() unexpected error: %v", err)
+			}
+			wantType := tc.wantType
+			if wantType == nil {
+				wantType = typ
+			}
+			if got.Type() != wantType {
+				t.Errorf("Slice().Type() = %v, want %v", got.Type(), wantType)
+			}
+			if gotString := ir.DefineString(file, got); gotString != tc.wantString {
+				t.Errorf("Slice() =\n%s\nwant:\n%s", gotString, tc.wantString)
+			}
+		})
+	}
+
+	t.Run("non_mutation_of_original_slices", func(t *testing.T) {
+		originalRow0 := row(1, 2, 3)
+		originalRow1 := row(4, 5, 6)
+		original := mustTypedSlice(t, slice2DType, originalRow0, originalRow1)
+		originalString := original.DefineString(nil)
+
+		for _, stride := range []int{1, 2} {
+			got, err := original.Slice(nil, &ir.SliceExpr{}, []engine.SliceAxis{
+				{Low: bound(0), High: bound(2), Stride: bound(stride)},
+				{Low: bound(0), High: bound(2), Stride: bound(stride)},
+			}, slice2DType)
+			if err != nil {
+				t.Fatalf("Slice(stride=%d) unexpected error: %v", stride, err)
+			}
+			gotSlice := got.(*elements.Slice)
+			if err := gotSlice.Elements()[0].(*elements.Slice).SetAt(bound(0), testInt(99)); err != nil {
+				t.Fatalf("SetAt() inner unexpected error: %v", err)
+			}
+			if err := gotSlice.SetAt(bound(0), row(77)); err != nil {
+				t.Fatalf("SetAt() outer unexpected error: %v", err)
+			}
+		}
+		if gotOriginal := original.DefineString(nil); gotOriginal != originalString {
+			t.Errorf("original outer slice mutated:\ngot:\n%s\nwant:\n%s", gotOriginal, originalString)
+		}
+		if gotRow0, wantRow0 := originalRow0.DefineString(nil), "[]int{1, 2, 3}"; gotRow0 != wantRow0 {
+			t.Errorf("original inner row0 mutated: got %q, want %q", gotRow0, wantRow0)
+		}
+	})
+}
+
+type spySlicer struct {
+	gotEnv  *engine.Env
+	gotExpr *ir.SliceExpr
+	gotAxes []engine.SliceAxis
+	gotType ir.Type
+}
+
+var _ engine.Slicer = (*spySlicer)(nil)
+
+func (*spySlicer) Type() ir.Type { return ir.IntSliceType() }
+
+func (*spySlicer) SliceAt(*engine.Env, *ir.IndexExpr, engine.NumericalElement, ir.Type) (ir.Element, error) {
+	return nil, errors.New("unexpected SliceAt")
+}
+
+func (s *spySlicer) Slice(env *engine.Env, expr *ir.SliceExpr, axes []engine.SliceAxis, typ ir.Type) (ir.Element, error) {
+	s.gotEnv = env
+	s.gotExpr = expr
+	s.gotAxes = axes
+	s.gotType = typ
+	return elements.NewSlice(ir.IntSliceType(), []ir.Element{testInt(42)})
+}
+
+func TestSliceMultiAxisSubExpr(t *testing.T) {
+	slice2DType := &ir.SliceType{DType: ir.TypeExpr(nil, ir.IntType()), Rank: 2}
+	axis0 := ir.SliceAxis{Low: irhelper.IntNumberAs(0, ir.Int64Type())}
+	axis1 := ir.SliceAxis{Low: irhelper.IntNumberAs(1, ir.Int64Type()), High: irhelper.IntNumberAs(2, ir.Int64Type())}
+	engineAxes := []engine.SliceAxis{{Low: intConstEl(t, 0)}, {Low: intConstEl(t, 1)}}
+
+	cases := []struct {
+		name        string
+		expr        *ir.SliceExpr
+		wantNilExpr bool
+		wantSubAxes []ir.SliceAxis
+	}{
+		{
+			name:        "shifts_axes_and_updates_type",
+			expr:        &ir.SliceExpr{X: irhelper.IntNumberAs(0, ir.IntType()), Axes: []ir.SliceAxis{axis0, axis1}, Typ: slice2DType},
+			wantSubAxes: []ir.SliceAxis{axis1},
+		},
+		{
+			name:        "single_axis_expr_clears_sub_axes",
+			expr:        &ir.SliceExpr{Axes: []ir.SliceAxis{axis0}, Typ: slice2DType},
+			wantSubAxes: nil,
+		},
+		{
+			name:        "nil_expr_stays_nil",
+			expr:        nil,
+			wantNilExpr: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spy := &spySlicer{}
+			outer := mustTypedSlice(t, slice2DType, spy)
+			env := &engine.Env{}
+			if _, err := outer.Slice(env, tc.expr, engineAxes, slice2DType); err != nil {
+				t.Fatalf("Slice() unexpected error: %v", err)
+			}
+			if spy.gotEnv != env {
+				t.Errorf("sub-slice env = %p, want %p", spy.gotEnv, env)
+			}
+			if len(spy.gotAxes) != 1 || spy.gotAxes[0] != engineAxes[1] {
+				t.Errorf("sub-slice axes = %v, want %v", spy.gotAxes, engineAxes[1:])
+			}
+			if gotType, wantType := spy.gotType.ReferString(nil), "[]int"; gotType != wantType {
+				t.Errorf("sub-slice typ = %q, want %q", gotType, wantType)
+			}
+			if tc.wantNilExpr {
+				if spy.gotExpr != nil {
+					t.Errorf("sub-slice expr = %v, want nil", spy.gotExpr)
+				}
+				return
+			}
+			if spy.gotExpr == nil || spy.gotExpr == tc.expr {
+				t.Fatalf("sub-slice expr = %p, want distinct non-nil copy of %p", spy.gotExpr, tc.expr)
+			}
+			if !slices.Equal(spy.gotExpr.Axes, tc.wantSubAxes) {
+				t.Errorf("sub-slice expr.Axes = %v, want %v", spy.gotExpr.Axes, tc.wantSubAxes)
+			}
+			if gotExprType := spy.gotExpr.Typ.ReferString(nil); gotExprType != "[]int" {
+				t.Errorf("sub-slice expr.Typ = %q, want %q", gotExprType, "[]int")
+			}
+			if tc.expr.Typ != slice2DType {
+				t.Errorf("original expr.Typ mutated to %v, want %v", tc.expr.Typ, slice2DType)
+			}
+		})
+	}
+}
+
 type failingUnderElement struct {
 	err error
 }
